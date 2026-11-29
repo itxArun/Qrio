@@ -425,6 +425,13 @@ window.initAdminData = function() {
             allOrders.push(d);
         });
 
+        // 🕒 LATEST ORDERS FIRST SORTING
+        allOrders.sort((a, b) => {
+            const timeA = a.timestamp ? a.timestamp.toMillis() : 0;
+            const timeB = b.timestamp ? b.timestamp.toMillis() : 0;
+            return timeB - timeA;
+        });
+
         allOrders.forEach((data) => {
             const date = data.timestamp ? data.timestamp.toDate() : new Date();
             const todayDate = new Date();
@@ -669,9 +676,10 @@ window.initAdminData = function() {
         const totCustomers = document.getElementById('total-customers');
         if(totCustomers) totCustomers.innerText = window.crmCustomersMap.size;
         
-        // 🔥 MASTER ORDERS LIST UPDATE & CRM TABLE RENDER
+        // 🔥 MASTER ORDERS LIST UPDATE, TABLES & CRM TABLE RENDER
         window.allOrdersMaster = allOrders;
         window.renderPastOrdersList();
+        if (typeof window.renderTables === 'function') window.renderTables();
 
         const crmBody = document.getElementById('crm-body');
         if(crmBody) {
@@ -1978,22 +1986,7 @@ window.switchTab = async (tabId, element = null) => {
     }
 };
 
-// =======================================================
-// 🔄 VIP AUTO-REFRESH ENGINE FOR LIVE TABLES
-// =======================================================
-setTimeout(() => {
-    if (window.currentRestaurantId) {
-        const qLiveTableOrders = query(collection(db, "orders"), where("restaurantId", "==", window.currentRestaurantId));
-        
-        onSnapshot(qLiveTableOrders, () => {
-            if (typeof window.renderTables === 'function') {
-                setTimeout(() => {
-                    window.renderTables();
-                }, 500); 
-            }
-        });
-    }
-}, 2000);
+
 // =======================================================
 // 🔒 SECURE PAYMENT VERIFICATION HANDLER
 // =======================================================
