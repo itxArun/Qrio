@@ -119,17 +119,19 @@
                     </div>
                 </div>
                 <div class="crm-widget glass-box w-square">
-                    <div class="w-title">Pending</div>
-                    <h1 class="w-amount" style="color: #f5a623; font-size: 38px;">03</h1>
-                    <div class="w-sub">New Requests</div>
+                    <div class="w-title">Trial Clients</div>
+                    <h1 class="w-amount" id="dashTrialClients" style="color: #f5a623; font-size: 38px;">0</h1>
+                    <div class="w-sub">On 14-Days Trial</div>
                 </div>
                 <div class="crm-widget table-widget glass-box w-large">
                     <div class="w-title">Recently Onboarded Clients</div>
                     <table class="mini-table">
-                        <tr><th>Client Name</th><th>Join Date</th><th>Status</th></tr>
-                        <tr><td>Food Station</td><td>18 Aug 2026</td><td class="t-done">Active</td></tr>
-                        <tr><td>FoodVilla</td><td>12 Aug 2026</td><td class="t-done">Active</td></tr>
-                        <tr><td>Demo Cafe</td><td>05 Aug 2026</td><td class="t-wait">Trial Phase</td></tr>
+                        <thead>
+                            <tr><th>Client Name</th><th>City</th><th>Status</th></tr>
+                        </thead>
+                        <tbody id="recentClientsBody">
+                            <tr><td colspan="3" style="color:#8b94a7;">Loading clients...</td></tr>
+                        </tbody>
                     </table>
                 </div>
                 <div class="crm-widget glass-box w-tall">
@@ -153,17 +155,17 @@
                     <div class="crm-widget table-widget glass-box w-large" style="padding: 30px;">
                         <p class="section-sub" style="margin-top: 0;">Enter restaurant details to generate QR menu access.</p>
                         <div class="form-grid">
-                            <div class="input-group"><label>Restaurant/Cafe Name</label><input type="text" id="clientNameInput" placeholder="e.g. Spice Route"></div>
-                            <div class="input-group"><label>Owner Name</label><input type="text" placeholder="Full Name"></div>
+                            <div class="input-group"><label>Restaurant/Cafe Name *</label><input type="text" id="clientNameInput" placeholder="e.g. Spice Route"></div>
+                            <div class="input-group"><label>Owner Name</label><input type="text" id="clientOwnerInput" placeholder="Full Name"></div>
                             <div class="input-group">
-                                <label>Email Address (Login ID)</label>
+                                <label>Email Address (Login ID) *</label>
                                 <input type="email" id="clientEmailInput" placeholder="client@hotel.com">
                             </div>
                             <div class="input-group">
-                                <label>Set Password (For Owner)</label>
+                                <label>Set Password (For Owner) *</label>
                                 <input type="text" id="clientPassInput" placeholder="e.g. Burger@123">
                             </div>
-                            <div class="input-group"><label>Phone Number</label><input type="tel" placeholder="+91 "></div>
+                            <div class="input-group"><label>Phone Number</label><input type="tel" id="clientPhoneInput" placeholder="+91 "></div>
                             <div class="input-group"><label>City / Location</label><input type="text" id="clientCityInput" placeholder="e.g. Patna, Bihar"></div>
                             <div class="input-group">
                                 <label>Subscription Plan</label>
@@ -208,23 +210,23 @@
                     <!-- Quick Stat 1 (Square) -->
                     <div class="crm-widget glass-box w-square">
                         <div class="w-title">Total Clients</div>
-                        <h1 class="w-amount" style="color: #38bdf8; font-size: 38px;">12</h1>
+                        <h1 class="w-amount" id="listTotalClients" style="color: #38bdf8; font-size: 38px;">0</h1>
                     </div>
                     
                     <!-- Quick Stat 2 (Square) -->
                     <div class="crm-widget glass-box w-square">
                         <div class="w-title">Active Plans</div>
-                        <h1 class="w-amount" style="color: #00d084; font-size: 38px;">09</h1>
+                        <h1 class="w-amount" id="listActiveClients" style="color: #00d084; font-size: 38px;">0</h1>
                     </div>
                     
                     <!-- Alert Widget (Wide Box) -->
                     <div class="crm-widget glass-box w-wide">
-                        <div class="w-title">Trial Expiring Soon</div>
+                        <div class="w-title">Trial Accounts Status</div>
                         <div style="display: flex; align-items: center; gap: 15px; margin-top: 10px;">
                             <div class="stat-icon" style="color: #f5a623; background: rgba(245, 166, 35, 0.1); width: 50px; height: 50px; font-size: 24px;"><i class="ph ph-clock"></i></div>
                             <div>
-                                <h2 style="font-size: 18px; color:#fff; margin:0;">Demo Cafe</h2>
-                                <p style="margin: 3px 0 0; font-size: 11px; color: #8b94a7;">Expires in 2 days</p>
+                                <h2 id="trialAlertTitle" style="font-size: 18px; color:#fff; margin:0;">No Trial Clients</h2>
+                                <p id="trialAlertSub" style="margin: 3px 0 0; font-size: 11px; color: #8b94a7;">All clients are on active plans</p>
                             </div>
                         </div>
                     </div>
