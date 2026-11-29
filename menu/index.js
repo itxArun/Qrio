@@ -458,11 +458,17 @@ window.confirmCancelOrder = async () => {
 window.filterCategory = function(cat, element) { window.activeCategory = cat; document.querySelectorAll('.cat-pill').forEach(p => p.classList.remove('active')); element.classList.add('active'); window.applyFilters(); };
 
 window.applyFilters = function() {
-    const queryText = document.getElementById('searchInput').value.toLowerCase(); let filtered = window.allDishes;
-    if (window.activeCategory === 'Veg Only') filtered = filtered.filter(d => (d.emoji && d.emoji.includes('🟢')) || d.category === 'Veg' || d.category === 'Desserts' || d.category === 'Drinks');
-    else if (window.activeCategory === 'Non-Veg Only') filtered = filtered.filter(d => (d.emoji && d.emoji.includes('🔴')) || d.category === 'Non-Veg');
-    else if (window.activeCategory === 'Trending') filtered = filtered.filter(d => window.trendingIds.includes(d.id));
-    else if (window.activeCategory !== 'All') filtered = filtered.filter(dish => dish.category === window.activeCategory);
+    const queryText = document.getElementById('searchInput').value.toLowerCase();
+    let filtered = window.allDishes;
+    if (window.activeCategory === 'Veg Only') {
+        filtered = filtered.filter(d => d.foodType === 'Veg' || (!d.foodType && ((d.emoji && d.emoji.includes('🟢')) || d.category === 'Veg' || d.category === 'Desserts' || d.category === 'Drinks')));
+    } else if (window.activeCategory === 'Non-Veg Only') {
+        filtered = filtered.filter(d => d.foodType === 'Non-Veg' || (d.emoji && d.emoji.includes('🔴')) || d.category === 'Non-Veg');
+    } else if (window.activeCategory === 'Trending') {
+        filtered = filtered.filter(d => window.trendingIds.includes(d.id));
+    } else if (window.activeCategory !== 'All') {
+        filtered = filtered.filter(dish => dish.category === window.activeCategory);
+    }
     if (queryText) filtered = filtered.filter(dish => dish.name.toLowerCase().includes(queryText));
     window.renderSidebar(filtered);
 };
@@ -523,8 +529,17 @@ window.renderSidebar = function(dishesToRender) {
 
 window.loadDish = function(data) {
     window.currentDish = data; window.currentVariant = 'full'; 
-    let iconClass = 'ph-circle'; let iconColor = 'var(--text-sub)';
-    if (data.category === 'Veg') { iconClass = 'ph-circle'; iconColor = 'var(--green)'; } else if (data.category === 'Non-Veg') { iconClass = 'ph-triangle'; iconColor = 'var(--danger)'; } else if (data.category === 'Drinks') { iconClass = 'ph-brandy'; iconColor = '#007AFF'; } else if (data.category === 'Desserts') { iconClass = 'ph-ice-cream'; iconColor = 'var(--warning)'; }
+    let iconClass = 'ph-circle'; let iconColor = 'var(--green)';
+    if (data.foodType === 'Non-Veg' || data.category === 'Non-Veg' || (data.emoji && data.emoji.includes('🔴'))) {
+        iconClass = 'ph-triangle';
+        iconColor = 'var(--danger)';
+    } else if (data.category === 'Drinks') {
+        iconClass = 'ph-brandy';
+        iconColor = '#007AFF';
+    } else if (data.category === 'Desserts') {
+        iconClass = 'ph-ice-cream';
+        iconColor = 'var(--warning)';
+    }
 
     document.getElementById('display-type-icon').innerHTML = `<i class="ph-fill ${iconClass}" style="color:${iconColor}"></i>`;
     document.getElementById('display-name').innerText = data.name; 
