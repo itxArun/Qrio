@@ -580,6 +580,20 @@
                                 <button id="btnSaveUpi" onclick="saveHotelUPI()" style="background: var(--primary); color: white; border: none; padding: 12px 20px; border-radius: 10px; font-weight: 700; margin-top: 15px; cursor: pointer;">Save UPI Settings</button>
                             </div>
 
+                            <!-- 🧾 GST / TAX SETTINGS -->
+                            <div class="input-group" style="max-width: 400px; margin-top: 20px; padding-top: 18px; border-top: 1px solid #f1f5f9;">
+                                <label style="font-size: 12px; font-weight: 700;">GST Percentage (%) — 0 for No GST</label>
+                                <div class="input-box" style="background: #f8fafc; padding: 12px; border-radius: 12px; border: 1px solid #e2e8f0; display: flex; gap: 8px; margin-bottom: 10px;">
+                                    <i class="ph-bold ph-percent"></i>
+                                    <input type="number" id="adminGstInput" placeholder="e.g., 5 (or 0)" min="0" max="28" step="0.5" style="border: none; background: transparent; width: 100%; outline: none;">
+                                </div>
+                                <div class="input-box" style="background: #f8fafc; padding: 12px; border-radius: 12px; border: 1px solid #e2e8f0; display: flex; gap: 8px;">
+                                    <i class="ph-bold ph-buildings"></i>
+                                    <input type="text" id="adminGstinInput" placeholder="GSTIN Number (Optional)" style="border: none; background: transparent; width: 100%; outline: none; text-transform: uppercase;">
+                                </div>
+                                <button id="btnSaveTax" onclick="saveHotelTax()" style="background: #2b3674; color: white; border: none; padding: 12px 20px; border-radius: 10px; font-weight: 700; margin-top: 12px; cursor: pointer;">Save Tax Settings</button>
+                            </div>
+
                             <div style="display: flex; justify-content: space-between; align-items: center; padding: 15px 0; border-top: 1px solid #f1f5f9;">
                                 <div>
                                     <strong style="font-size: 14px; display: block;">Sound Alerts</strong>

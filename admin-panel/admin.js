@@ -1981,21 +1981,77 @@ window.saveHotelUPI = async () => {
     }
 };
 
+window.merchantTaxSettings = { gstPercent: 0, gstin: '' };
+
+window.saveHotelTax = async () => {
+    const gstVal = parseFloat(document.getElementById('adminGstInput')?.value) || 0;
+    const gstinVal = (document.getElementById('adminGstinInput')?.value || '').trim().toUpperCase();
+    const btn = document.getElementById('btnSaveTax');
+
+    if (gstVal < 0 || gstVal > 28) {
+        alert("Please enter a valid GST percentage between 0 and 28.");
+        return;
+    }
+
+    const originalText = btn ? btn.innerHTML : 'Save Tax Settings';
+    if (btn) {
+        btn.innerHTML = '<i class="ph-bold ph-spinner ph-spin"></i> Saving...';
+        btn.disabled = true;
+    }
+
+    try {
+        const q = query(collection(db, "merchants"), where("restaurantId", "==", window.currentRestaurantId));
+        const snap = await getDocs(q);
+
+        if (!snap.empty) {
+            await updateDoc(doc(db, "merchants", snap.docs[0].id), {
+                gstPercent: gstVal,
+                gstin: gstinVal
+            });
+            window.merchantTaxSettings = { gstPercent: gstVal, gstin: gstinVal };
+
+            if (btn) {
+                btn.innerHTML = '<i class="ph-bold ph-check"></i> Tax Saved!';
+                btn.style.background = 'var(--success)';
+                setTimeout(() => {
+                    btn.innerHTML = originalText;
+                    btn.style.background = '#2b3674';
+                    btn.disabled = false;
+                }, 2500);
+            }
+        }
+    } catch (e) {
+        alert("Failed to save tax settings: " + e.message);
+        if (btn) {
+            btn.innerHTML = originalText;
+            btn.disabled = false;
+        }
+    }
+};
+
 const originalSwitchTab = window.switchTab;
 window.switchTab = async (tabId, element = null) => {
     originalSwitchTab(tabId, element);
-    
+
     if (tabId === 'settings') {
-        const upiBox = document.getElementById('adminUpiInput');
-        if (upiBox && !upiBox.value) {
-            try {
-                const q = query(collection(db, "merchants"), where("restaurantId", "==", window.currentRestaurantId));
-                const snap = await getDocs(q);
-                if (!snap.empty && snap.docs[0].data().upiId) {
-                    upiBox.value = snap.docs[0].data().upiId;
-                }
-            } catch(e) {}
-        }
+        try {
+            const q = query(collection(db, "merchants"), where("restaurantId", "==", window.currentRestaurantId));
+            const snap = await getDocs(q);
+            if (!snap.empty) {
+                const mData = snap.docs[0].data();
+                const upiBox = document.getElementById('adminUpiInput');
+                const gstBox = document.getElementById('adminGstInput');
+                const gstinBox = document.getElementById('adminGstinInput');
+
+                if (upiBox && !upiBox.value && mData.upiId) upiBox.value = mData.upiId;
+                if (gstBox && mData.gstPercent !== undefined) gstBox.value = mData.gstPercent;
+                if (gstinBox && mData.gstin) gstinBox.value = mData.gstin;
+                window.merchantTaxSettings = {
+                    gstPercent: Number(mData.gstPercent) || 0,
+                    gstin: mData.gstin || ''
+                };
+            }
+        } catch (e) {}
     }
 };
 
@@ -2060,48 +2116,65 @@ setInterval(() => {
     });
 }, 1000);
 // =======================================================
-// 🖨️ PRINT CONSOLIDATED FULL TABLE BILL (ALL ORDERS MERGED)
+// 🖨️ PRINT CONSOLIDATED FULL TABLE BILL (WITH GST SUPPORT)
 // =======================================================
 window.printTableBill = (tableNum) => {
-    let activeOrders = window.allOrdersMaster.filter(o => 
-        o.tableNumber == tableNum && 
+    let activeOrders = window.allOrdersMaster.filter(o =>
+        o.tableNumber == tableNum &&
         (o.status === 'New' || o.status === 'Accepted' || o.status === 'Preparing' || o.status === 'Ready' || o.status === 'Served')
     );
-    
-    if(activeOrders.length === 0) return;
+
+    if (activeOrders.length === 0) return;
 
     let consolidatedItems = {};
+    let itemsSubtotal = 0;
+    let recordedGstTotal = 0;
     let grandTotal = 0;
     let customerName = "Guest";
 
-    // 🧠 MAGIC: Sab orders ke items ko ek jagah jodo aur same items ki quantity badhao
     activeOrders.forEach(o => {
         if (o.customerName && o.customerName !== 'N/A') customerName = o.customerName;
         grandTotal += (o.totalAmount || 0);
-        
+        recordedGstTotal += (o.gstAmount || 0);
+
         (o.items || []).forEach(item => {
             let key = item.name + (item.variant ? `_${item.variant}` : '');
             if (!consolidatedItems[key]) {
                 consolidatedItems[key] = { name: item.name, variant: item.variant, price: item.price, qty: 0 };
             }
-            consolidatedItems[key].qty += item.qty; // Same dish multiple times order hui toh jud jayegi
+            consolidatedItems[key].qty += item.qty;
+            itemsSubtotal += (item.price * item.qty);
         });
     });
 
+    const taxInfo = window.merchantTaxSettings || { gstPercent: 0, gstin: '' };
+    if (recordedGstTotal === 0 && grandTotal === itemsSubtotal && taxInfo.gstPercent > 0) {
+        recordedGstTotal = Math.round((itemsSubtotal * taxInfo.gstPercent) / 100);
+        grandTotal = itemsSubtotal + recordedGstTotal;
+    }
+
     const cachedName = localStorage.getItem('crave_hotel_name_cache') || 'Restaurant Bill';
+    const gstinLine = taxInfo.gstin ? `<div class="order-info">GSTIN: ${taxInfo.gstin}</div>` : '';
+    const gstRowsHtml = recordedGstTotal > 0 ? `
+        <div class="divider"></div>
+        <div class="item-row"><span>Subtotal:</span><span>₹${itemsSubtotal}</span></div>
+        <div class="item-row"><span>GST (${taxInfo.gstPercent || 'Tax'}%):</span><span>₹${recordedGstTotal}</span></div>
+    ` : '';
+
     let printWindow = window.open('', '', 'width=320,height=600');
-    
+
     printWindow.document.write(`
         <html><head><style>
             body { font-family: 'Courier New', Courier, monospace; text-align: left; margin: 0; padding: 15px; color: #000; }
             .kot-header { text-align: center; font-size: 22px; font-weight: 900; border-bottom: 2px dashed #000; padding-bottom: 10px; margin-bottom: 10px; }
-            .order-info { font-size: 14px; margin-bottom: 5px; font-weight: bold; }
-            .item-row { font-size: 14px; font-weight: bold; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: flex-start;}
+            .order-info { font-size: 13px; margin-bottom: 4px; font-weight: bold; }
+            .item-row { font-size: 14px; font-weight: bold; margin-bottom: 6px; display: flex; justify-content: space-between; align-items: flex-start;}
             .divider { border-bottom: 2px dashed #000; margin: 10px 0; }
-            .total-row { font-size: 18px; font-weight: 900; text-align: right; margin-top: 10px; }
+            .total-row { font-size: 18px; font-weight: 900; text-align: right; margin-top: 8px; }
         </style></head><body>
         
         <div class="kot-header">${cachedName}</div>
+        ${gstinLine}
         <div class="order-info">Table: ${tableNum}</div>
         <div class="order-info">Customer: ${customerName}</div>
         <div class="order-info">Date: ${new Date().toLocaleDateString()} ${new Date().toLocaleTimeString()}</div>
@@ -2120,18 +2193,19 @@ window.printTableBill = (tableNum) => {
     });
 
     printWindow.document.write(`
+        ${gstRowsHtml}
         <div class="divider"></div>
         <div class="total-row">Grand Total: ₹${grandTotal}</div>
         <div class="divider"></div>
         <div style="text-align: center; font-size: 12px; margin-top: 10px;">Thank You! Visit Again</div>
         </body></html>
     `);
-    
+
     printWindow.document.close();
     printWindow.focus();
-    setTimeout(() => { 
-        printWindow.print(); 
-        printWindow.close(); 
+    setTimeout(() => {
+        printWindow.print();
+        printWindow.close();
     }, 500);
 };
 
