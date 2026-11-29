@@ -299,42 +299,81 @@ const auth = firebase.auth();
 let clientsData = [];
 
 const startClientsListener = () => {
-    if (clientsUnsubscribe) return; // Duplicate listener rokne ke liye
+    if (clientsUnsubscribe) return;
 
     clientsUnsubscribe = db.collection("merchants").onSnapshot((snapshot) => {
         clientsData = [];
         let totalClientsCount = 0;
         let activeClientsCount = 0;
+        let trialClients = [];
 
         snapshot.forEach((doc) => {
             const data = doc.data();
-            clientsData.push({
+            const statusVal = data.status || 'Active';
+            const clientObj = {
                 dbId: doc.id,
                 id: data.restaurantId || data.id || 'QRIO-???',
                 name: data.restaurantName || data.name || 'Unknown',
+                ownerName: data.ownerName || '',
+                phone: data.phone || '',
                 city: data.city || 'N/A',
                 plan: data.plan || 'Free Tier',
-                status: data.status || 'Active',
-                statusClass: data.statusClass || 'active-badge'
-            });
+                status: statusVal,
+                statusClass: data.statusClass || (statusVal === 'Trial Phase' ? 'trial-badge' : 'active-badge'),
+                createdMillis: data.createdAt ? data.createdAt.toMillis() : 0
+            };
 
+            clientsData.push(clientObj);
             totalClientsCount++;
-            if (data.status === 'Active' || !data.status) {
+
+            if (statusVal === 'Active') {
                 activeClientsCount++;
+            } else if (statusVal === 'Trial Phase') {
+                trialClients.push(clientObj);
             }
         });
 
+        // Latest onboarded clients ko sabse upar rakho
+        clientsData.sort((a, b) => b.createdMillis - a.createdMillis);
+
         renderTable();
 
-        const dashTotal = document.getElementById('dashTotalClients');
-        const dashActive = document.getElementById('dashActiveClients');
-        const dashRev = document.getElementById('dashRevenue');
+        // 1. Overview & Client List ke Counters Update Karo
+        const setElText = (id, val) => {
+            const el = document.getElementById(id);
+            if (el) el.innerText = val;
+        };
 
-        if (dashTotal) dashTotal.innerText = totalClientsCount;
-        if (dashActive) dashActive.innerText = activeClientsCount;
+        setElText('dashTotalClients', totalClientsCount);
+        setElText('dashActiveClients', activeClientsCount);
+        setElText('dashTrialClients', trialClients.length);
+        setElText('listTotalClients', totalClientsCount);
+        setElText('listActiveClients', activeClientsCount);
 
         const estimatedRevenue = activeClientsCount * 1500;
-        if (dashRev) dashRev.innerText = "₹" + estimatedRevenue.toLocaleString("en-IN");
+        setElText('dashRevenue', "₹" + estimatedRevenue.toLocaleString("en-IN"));
+
+        // 2. Trial Alert Card Update Karo
+        if (trialClients.length > 0) {
+            setElText('trialAlertTitle', trialClients[0].name);
+            setElText('trialAlertSub', `${trialClients.length} restaurant(s) currently in Trial Phase`);
+        } else {
+            setElText('trialAlertTitle', 'No Trial Clients');
+            setElText('trialAlertSub', 'All clients are on active plans');
+        }
+
+        // 3. Recently Onboarded Clients Mini Table Update Karo (Top 4)
+        const recentBody = document.getElementById('recentClientsBody');
+        if (recentBody) {
+            if (clientsData.length === 0) {
+                recentBody.innerHTML = '<tr><td colspan="3" style="color:#8b94a7;">No clients onboarded yet.</td></tr>';
+            } else {
+                recentBody.innerHTML = clientsData.slice(0, 4).map(c => {
+                    const statusColorClass = c.status === 'Active' ? 't-done' : 't-wait';
+                    return `<tr><td>${c.name}</td><td>${c.city}</td><td class="${statusColorClass}">${c.status}</td></tr>`;
+                }).join('');
+            }
+        }
     });
 };
 
@@ -369,46 +408,43 @@ window.filterTable = (query) => {
 };
 
 // ==========================================
-// 🥷 NINJA TRICK: CRASH-PROOF SECONDARY APP
+// 🏪 ONBOARD NEW CLIENT (SAVE OWNER & PHONE)
 // ==========================================
-let secondaryApp;
-if (firebase.apps.find(app => app.name === "SecondaryApp")) {
-    secondaryApp = firebase.app("SecondaryApp");
-} else {
-    secondaryApp = firebase.initializeApp(firebaseConfig, "SecondaryApp");
-}
-const secondaryAuth = secondaryApp.auth();
-
 window.saveNewClient = () => {
     const name = document.getElementById('clientNameInput');
+    const owner = document.getElementById('clientOwnerInput');
     const email = document.getElementById('clientEmailInput');
     const pass = document.getElementById('clientPassInput');
+    const phone = document.getElementById('clientPhoneInput');
     const city = document.getElementById('clientCityInput');
     const plan = document.getElementById('clientPlanInput');
-    
-    // Yahan safety lock hai, agar HTML me dabbe nahi milenge to error nahi dega
-    if(!name || !email || !pass) { 
-        showToast("System Error: Form ke inputs HTML me nahi mil rahe!", "error"); 
-        return; 
+
+    if (!name || !email || !pass) {
+        showToast("System Error: Form ke inputs HTML me nahi mil rahe!", "error");
+        return;
     }
 
-    const nameVal = name.value;
-    const emailVal = email.value;
-    const passVal = pass.value;
-    const cityVal = city ? city.value : 'N/A';
-    const planVal = plan ? plan.value : 'Free Tier';
+    const nameVal = name.value.trim();
+    const ownerVal = owner ? owner.value.trim() : '';
+    const emailVal = email.value.trim();
+    const passVal = pass.value.trim();
+    const phoneVal = phone ? phone.value.trim() : '';
+    const cityVal = city && city.value.trim() ? city.value.trim() : 'N/A';
+    const planVal = plan ? plan.value : '14-Days Trial';
 
-    if(!nameVal || !emailVal || !passVal) { 
-        showToast("Restaurant Name, Email aur Password zaruri hai!", "error"); 
-        return; 
+    if (!nameVal || !emailVal || !passVal) {
+        showToast("Restaurant Name, Email aur Password zaruri hai!", "error");
+        return;
     }
 
-    // 🚀 STEALTH ID GENERATOR (Premium 4-Digit Look)
+    const isTrial = planVal.toLowerCase().includes('trial');
+    const initialStatus = isTrial ? 'Trial Phase' : 'Active';
+    const initialBadge = isTrial ? 'trial-badge' : 'active-badge';
     const randomId = 'QRIO-' + Math.floor(Math.random() * 9000 + 1000);
+
     showToast("Creating Secure Login & Database... ⏳", "success");
 
-    // 🛡️ THE ULTIMATE ANTI-LOGOUT FIX: Using REST API to silently create user
-    const apiKey = "AIzaSyDHfU0QaryYKy7zfhFXQdMEqh1KdIApNXY"; // Tumhari Firebase API Key
+    const apiKey = "AIzaSyDHfU0QaryYKy7zfhFXQdMEqh1KdIApNXY";
     const url = `https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=${apiKey}`;
 
     fetch(url, {
@@ -417,36 +453,37 @@ window.saveNewClient = () => {
         body: JSON.stringify({
             email: emailVal,
             password: passVal,
-            returnSecureToken: false // 👈 Ye Firebase ko bolega "Naye user ko login mat karna!"
+            returnSecureToken: false
         })
     })
     .then(response => response.json())
     .then(data => {
         if (data.error) throw new Error(data.error.message);
-        
-        // User successfully ban gaya, ab Database me save karo
+
         return db.collection("merchants").add({
             restaurantId: randomId,
             restaurantName: nameVal,
-            email: emailVal, 
-            upiId: "Not Provided", 
+            ownerName: ownerVal || 'N/A',
+            phone: phoneVal || 'N/A',
+            email: emailVal,
+            upiId: "",
             city: cityVal,
             plan: planVal,
-            status: 'Active',
-            statusClass: 'active-badge',
-            createdAt: firebase.firestore.FieldValue.serverTimestamp() 
+            status: initialStatus,
+            statusClass: initialBadge,
+            createdAt: firebase.firestore.FieldValue.serverTimestamp()
         });
     })
-        .then(() => {
-            showToast("Hotel Created & Owner Account Ready! 🚀", "success");
-            const inputs = document.querySelectorAll('#addClientSection input');
-            inputs.forEach(input => input.value = '');
-            setTimeout(() => { switchTab('list'); }, 1500);
-        })
-        .catch((error) => {
-            showToast("Error: " + error.message, "error");
-            console.error(error);
-        });
+    .then(() => {
+        showToast(`Hotel Created! ID: ${randomId} 🚀`, "success");
+        const inputs = document.querySelectorAll('#addClientSection input');
+        inputs.forEach(input => input.value = '');
+        setTimeout(() => { switchTab('list'); }, 1500);
+    })
+    .catch((error) => {
+        showToast("Error: " + error.message, "error");
+        console.error(error);
+    });
 };
 
 window.exportToCSV = () => {
