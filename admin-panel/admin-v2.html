@@ -689,22 +689,34 @@
                     <div class="input-box" style="background: #f8fafc; padding: 12px; border-radius: 12px; border: 1px solid #e2e8f0; display: flex; gap: 8px; align-items: center;"><i class="ph-bold ph-cube text-sub"></i><input type="text" id="dishModel" placeholder="Paste .glb URL" style="border: none; background: transparent; width: 100%; outline: none; font-family: 'Poppins';"></div>
                 </div>
 
-                <!-- Photos -->
-                <div class="input-group" style="margin-bottom: 0;">
-                    <label style="font-size: 12px; font-weight: 700; color: var(--text-main); margin-bottom: 5px; display: block;">Image 1 (Main)</label>
-                    <div class="input-box" style="background: #f8fafc; padding: 12px; border-radius: 12px; border: 1px solid #e2e8f0; display: flex; gap: 8px; align-items: center;"><i class="ph-bold ph-image text-sub"></i><input type="text" id="dishPhoto1" placeholder="Image URL" style="border: none; background: transparent; width: 100%; outline: none; font-family: 'Poppins';"></div>
-                </div>
-                <div class="input-group" style="margin-bottom: 0;">
-                    <label style="font-size: 12px; font-weight: 700; color: var(--text-main); margin-bottom: 5px; display: block;">Image 2</label>
-                    <div class="input-box" style="background: #f8fafc; padding: 12px; border-radius: 12px; border: 1px solid #e2e8f0; display: flex; gap: 8px; align-items: center;"><i class="ph-bold ph-image text-sub"></i><input type="text" id="dishPhoto2" placeholder="Image URL" style="border: none; background: transparent; width: 100%; outline: none; font-family: 'Poppins';"></div>
-                </div>
-                <div style="display: flex; gap: 15px;">
-                    <div class="input-group" style="margin-bottom: 0; flex:1;">
-                        <div class="input-box" style="background: #f8fafc; padding: 12px; border-radius: 12px; border: 1px solid #e2e8f0;"><input type="text" id="dishPhoto3" placeholder="Image 3 URL" style="border: none; background: transparent; width: 100%; outline: none; font-family: 'Poppins';"></div>
+                <!-- 📸 1-CLICK PHOTO UPLOAD & PREVIEW -->
+                <div style="background: #f8fafc; padding: 14px; border-radius: 14px; border: 1px dashed #cbd5e1;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+                        <label style="font-size: 12px; font-weight: 800; color: var(--text-main); margin: 0;">
+                            <i class="ph-fill ph-camera" style="color: var(--primary);"></i> Dish Photos (Max 4)
+                        </label>
+                        <label for="bulkPhotoPicker" style="background: var(--primary); color: white; padding: 6px 12px; border-radius: 8px; font-size: 11px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 5px;">
+                            <i class="ph-bold ph-upload-simple"></i> Upload Photos
+                        </label>
+                        <input type="file" id="bulkPhotoPicker" accept="image/*" multiple style="display: none;" onchange="handleDishPhotoUpload(this)">
                     </div>
-                    <div class="input-group" style="margin-bottom: 0; flex:1;">
-                        <div class="input-box" style="background: #f8fafc; padding: 12px; border-radius: 12px; border: 1px solid #e2e8f0;"><input type="text" id="dishPhoto4" placeholder="Image 4 URL" style="border: none; background: transparent; width: 100%; outline: none; font-family: 'Poppins';"></div>
+
+                    <!-- 4 Photo Preview Slots -->
+                    <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 10px;">
+                        <div id="preview-slot-1" style="aspect-ratio: 1/1; border-radius: 10px; background: #e2e8f0; display: flex; align-items: center; justify-content: center; position: relative; overflow: hidden; font-size: 10px; font-weight: 700; color: #64748b;">Main</div>
+                        <div id="preview-slot-2" style="aspect-ratio: 1/1; border-radius: 10px; background: #e2e8f0; display: flex; align-items: center; justify-content: center; position: relative; overflow: hidden; font-size: 10px; font-weight: 700; color: #64748b;">+2</div>
+                        <div id="preview-slot-3" style="aspect-ratio: 1/1; border-radius: 10px; background: #e2e8f0; display: flex; align-items: center; justify-content: center; position: relative; overflow: hidden; font-size: 10px; font-weight: 700; color: #64748b;">+3</div>
+                        <div id="preview-slot-4" style="aspect-ratio: 1/1; border-radius: 10px; background: #e2e8f0; display: flex; align-items: center; justify-content: center; position: relative; overflow: hidden; font-size: 10px; font-weight: 700; color: #64748b;">+4</div>
                     </div>
+
+                    <!-- Optional Direct URL Input (Backup) -->
+                    <div class="input-box" style="background: #ffffff; padding: 8px 12px; border-radius: 10px;">
+                        <i class="ph-bold ph-link"></i>
+                        <input type="text" id="dishPhoto1" placeholder="Or paste Main Image URL here..." oninput="refreshPhotoPreviews()">
+                    </div>
+                    <input type="hidden" id="dishPhoto2">
+                    <input type="hidden" id="dishPhoto3">
+                    <input type="hidden" id="dishPhoto4">
                 </div>
             </div>
             
@@ -1076,6 +1088,84 @@
                 if (b) b.style.display = 'none';
             }
         });
+    </script>
+
+    <!-- 📸 IMAGE COMPRESSOR & PREVIEW ENGINE -->
+    <script>
+        function compressImageFile(file) {
+            return new Promise((resolve) => {
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    const img = new Image();
+                    img.onload = () => {
+                        const canvas = document.createElement('canvas');
+                        const maxWidth = 700;
+                        const scale = img.width > maxWidth ? maxWidth / img.width : 1;
+                        canvas.width = img.width * scale;
+                        canvas.height = img.height * scale;
+                        const ctx = canvas.getContext('2d');
+                        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+                        resolve(canvas.toDataURL('image/jpeg', 0.78));
+                    };
+                    img.src = e.target.result;
+                };
+                reader.readAsDataURL(file);
+            });
+        }
+
+        window.refreshPhotoPreviews = () => {
+            for (let i = 1; i <= 4; i++) {
+                const input = document.getElementById('dishPhoto' + i);
+                const slot = document.getElementById('preview-slot-' + i);
+                if (!input || !slot) continue;
+
+                const val = input.value.trim();
+                if (val) {
+                    slot.innerHTML = `
+                        <img src="${val}" style="width:100%; height:100%; object-fit:cover;">
+                        <button type="button" onclick="clearPhotoSlot(${i})" style="position:absolute; top:3px; right:3px; width:18px; height:18px; border-radius:50%; border:none; background:rgba(0,0,0,0.75); color:#fff; font-size:11px; font-weight:800; cursor:pointer; display:flex; align-items:center; justify-content:center;">×</button>
+                    `;
+                } else {
+                    slot.innerHTML = i === 1 ? 'Main' : `+${i}`;
+                }
+            }
+        };
+
+        window.clearPhotoSlot = (slotNum) => {
+            const input = document.getElementById('dishPhoto' + slotNum);
+            if (input) input.value = '';
+            window.refreshPhotoPreviews();
+        };
+
+        window.handleDishPhotoUpload = async (fileInput) => {
+            const files = Array.from(fileInput.files || []);
+            if (files.length === 0) return;
+
+            for (const file of files) {
+                let emptySlot = null;
+                for (let i = 1; i <= 4; i++) {
+                    const inp = document.getElementById('dishPhoto' + i);
+                    if (inp && !inp.value.trim()) {
+                        emptySlot = inp;
+                        break;
+                    }
+                }
+                if (!emptySlot) emptySlot = document.getElementById('dishPhoto1');
+
+                const compressedDataUrl = await compressImageFile(file);
+                emptySlot.value = compressedDataUrl;
+                window.refreshPhotoPreviews();
+            }
+            fileInput.value = '';
+        };
+
+        // Edit Dish khulne par bhi thumbnails sync rakho
+        setInterval(() => {
+            const modal = document.getElementById('addModal');
+            if (modal && modal.classList.contains('show')) {
+                window.refreshPhotoPreviews();
+            }
+        }, 600);
     </script>
 </body>
 </html>
