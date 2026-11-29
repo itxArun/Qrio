@@ -499,7 +499,7 @@
                     <button class="btn-download" onclick="downloadQR()"><i class="ph-bold ph-download-simple"></i> Download Print Version</button>
                 </div>
                 
-                <!-- 🚪 Safe Logout Button -->
+               <!-- 🚪 Safe Logout Button -->
                 <div onclick="triggerLogout()" style="cursor: pointer; margin: 20px 20px 40px 20px; text-align: center; background: rgba(229, 57, 53, 0.1); border-radius: 16px; padding: 15px; border: 1px solid rgba(229,57,53,0.2);">
                     <div style="color: #E53935; font-weight: 700; font-size: 16px; display: flex; justify-content: center; align-items: center; gap: 8px;">
                         <i class="ph-bold ph-sign-out" style="font-size: 20px;"></i> Logout
@@ -508,6 +508,8 @@
             </div>
         </div>
     </div>
+
+
 
 
     <!-- 📱 BOTTOM NAV TABS -->
@@ -550,16 +552,25 @@
                 </div>
             </div>
 
-            <div class="form-group">
-                <label>Category</label>
-                <select id="dishCategory" class="input-field">
-                    <option value="Starters">🔥 Starters</option>
-                    <option value="Main Course">🍛 Main Course</option>
-                    <option value="Breads">🥖 Breads</option>
-                    <option value="Rice">🍚 Rice</option>
-                    <option value="Drinks">🥤 Drinks</option>
-                    <option value="Desserts">🍰 Desserts</option>
-                </select>
+            <div style="display: flex; gap: 12px;">
+                <div class="form-group" style="flex: 1;">
+                    <label>Category</label>
+                    <select id="dishCategory" class="input-field">
+                        <option value="Starters">🔥 Starters</option>
+                        <option value="Main Course">🍛 Main Course</option>
+                        <option value="Breads">🥖 Breads</option>
+                        <option value="Rice">🍚 Rice</option>
+                        <option value="Drinks">🥤 Drinks</option>
+                        <option value="Desserts">🍰 Desserts</option>
+                    </select>
+                </div>
+                <div class="form-group" style="flex: 1;">
+                    <label>Food Type</label>
+                    <select id="dishFoodType" class="input-field">
+                        <option value="Veg">🟢 Veg</option>
+                        <option value="Non-Veg">🔴 Non-Veg</option>
+                    </select>
+                </div>
             </div>
             
             <div style="display: flex; gap: 12px;">
@@ -579,7 +590,7 @@
 
             <div class="form-group">
                 <label>3D Model URL (.glb)</label>
-                <input type="url" id="dishModel" class="input-field" placeholder="https://raw.githubusercontent.com/..." required>
+                <input type="url" id="dishModel" class="input-field" placeholder="https://raw.githubusercontent.com/...">
             </div>
 
             <div class="form-group" style="background: var(--input-bg); padding: 20px; border-radius: 16px; border: 1px dashed var(--border);">
@@ -587,9 +598,9 @@
                 <p style="font-size: 11px; color: var(--text-sub); margin-top: -5px; margin-bottom: 15px; font-weight:500;">Provide image URLs. Customers can swipe these photos.</p>
                 
                 <input type="url" id="dishPhoto1" class="input-field" placeholder="1. Main Photo URL (Required)" style="margin-bottom: 12px; background: var(--bg-card);" required>
-                <input type="url" id="dishPhoto2" class="input-field" placeholder="2. Extra Photo URL (Optional)" style="margin-bottom: 12px; background: var(--bg-card);" required>
-                <input type="url" id="dishPhoto3" class="input-field" placeholder="3. Extra Photo URL (Optional)" style="margin-bottom: 12px; background: var(--bg-card);" required>
-                <input type="url" id="dishPhoto4" class="input-field" placeholder="4. Extra Photo URL (Optional)" style="background: var(--bg-card);" required>
+                <input type="url" id="dishPhoto2" class="input-field" placeholder="2. Extra Photo URL (Optional)" style="margin-bottom: 12px; background: var(--bg-card);">
+                <input type="url" id="dishPhoto3" class="input-field" placeholder="3. Extra Photo URL (Optional)" style="margin-bottom: 12px; background: var(--bg-card);">
+                <input type="url" id="dishPhoto4" class="input-field" placeholder="4. Extra Photo URL (Optional)" style="background: var(--bg-card);">
             </div>
 
             <!-- 🔥 Save & Cancel Dual Action Row -->
