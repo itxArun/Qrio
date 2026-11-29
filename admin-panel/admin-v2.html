@@ -2,47 +2,71 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Qrio - Smart Dashboard</title>
-    <!-- Premium Font (Poppins) -->
-    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <!-- Phosphor Icons (Best icons for SaaS) -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Qrio - Smart Partner Dashboard</title>
+
+    <link href="https://fonts.googleapis.com/css2?family=Okra:wght@600;700;800&family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <script src="https://unpkg.com/@phosphor-icons/web"></script>
-    <!-- Linking our new CSS -->
-    <link rel="stylesheet" href="admin-v2.css">
-    
-    <style>
-        /* 🔥 FIX: Removed action-center-container so Waiter Calls can show up! */
-        #logoutConfirmModal, #deleteConfirmModal, #customerHistoryModal, #forgotPassModal, #changePassModal, #addTableModal, #deleteTableModal { display: none !important; }
-    </style>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.0.0"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🍔</text></svg>">
+    <link rel="manifest" href="./manifest.json">
+    <meta name="theme-color" content="#FF6B00">
+
+    <link rel="stylesheet" href="admin-v2.css?v=2">
+
+    <!-- 🚀 0ms DASHBOARD NAME & ZERO-FLASH AUTH SHIELD -->
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const cachedName = localStorage.getItem('crave_hotel_name_cache');
+            if (cachedName) {
+                const logoEl = document.getElementById('admin-restaurant-name');
+                const ownerEl = document.getElementById('header-owner-name');
+                if (logoEl) logoEl.innerText = cachedName;
+                if (ownerEl) ownerEl.innerText = cachedName;
+                document.title = cachedName + " - Qrio Dashboard";
+            }
+        });
+
+        if (localStorage.getItem('pos_is_logged_in') === 'true') {
+            const style = document.createElement('style');
+            style.id = 'zeroFlashShield';
+            style.innerHTML = '#loginScreen { display: none !important; }';
+            document.head.appendChild(style);
+        }
+    </script>
 </head>
 <body>
+
+    <!-- 🎵 Premium Notification Sounds -->
+    <audio id="orderSound" src="https://assets.mixkit.co/active_storage/sfx/2870/2870-preview.mp3" preload="auto"></audio>
+    <audio id="waiterSound" src="https://assets.mixkit.co/active_storage/sfx/2869/2869-preview.mp3" preload="auto"></audio>
+
     <!-- ==================================
-         QRIO PREMIUM LOGIN SCREEN (V2)
+         🔐 QRIO PREMIUM LOGIN SCREEN (V2)
     ================================== -->
     <div id="loginScreen" class="premium-login-wrapper">
         <div class="login-container">
-            
-            <!-- Left Side: Branding -->
             <div class="login-brand-side">
                 <h2><i class="ph-fill ph-pizza"></i> Qrio.</h2>
                 <h1>Manage Your<br>Restaurant<br>Like a Pro.</h1>
                 <p>Login to access your smart dashboard, track live orders, and grow your revenue.</p>
             </div>
-            
-            <!-- Right Side: Form -->
+
             <div class="login-form-side">
                 <div class="login-header">
                     <h2>Welcome Back! 👋</h2>
                     <p>Enter your details to sign in to your panel.</p>
                 </div>
 
-                <!-- Error Box (JS will show this if wrong password) -->
-                <div id="loginErrorBox" style="display: none; background: #fee2e2; color: #ef4444; padding: 12px; border-radius: 8px; font-size: 13px; font-weight: 600; margin-bottom: 20px;">
-                    <i class="ph-bold ph-warning-circle"></i> <span id="loginErrorText">Error message here</span>
+                <div id="loginErrorBox" style="display: none; background: #fee2e2; color: #ef4444; padding: 12px; border-radius: 10px; font-size: 13px; font-weight: 600; margin-bottom: 18px; align-items: center; gap: 8px;">
+                    <i class="ph-bold ph-warning-circle" style="font-size: 18px;"></i>
+                    <span id="loginErrorText">Invalid credentials</span>
                 </div>
 
-                <!-- Email Input -->
                 <div class="input-group">
                     <label>Email Address</label>
                     <div class="input-box">
@@ -51,7 +75,6 @@
                     </div>
                 </div>
 
-                <!-- Password Input -->
                 <div class="input-group">
                     <label>Password</label>
                     <div class="input-box">
@@ -62,56 +85,45 @@
                 </div>
 
                 <div class="forgot-pass">
-                    <a href="#" onclick="showForgotPassword()">Forgot Password?</a>
+                    <a href="#" onclick="event.preventDefault(); showForgotPassword();">Forgot Password?</a>
                 </div>
 
-                <!-- Login Button -->
-                <button id="loginBtn" class="premium-login-btn">
+                <button id="loginBtn" class="premium-login-btn" onclick="loginAdmin()">
                     Login to Dashboard <i class="ph-bold ph-arrow-right"></i>
                 </button>
             </div>
-            
         </div>
     </div>
-    
+
+    <!-- Mobile Sidebar Backdrop -->
+    <div id="sidebarBackdrop" class="sidebar-backdrop" onclick="toggleSidebarV2()"></div>
+
     <div class="app-container">
-        
-        <!-- PART A: The Clean Sidebar -->
-        <aside class="sidebar">
+
+        <!-- PART A: Clean Sidebar -->
+        <aside class="sidebar" id="v2Sidebar">
             <div class="sidebar-logo">
-                <!-- 🔥 ID ADDED: admin.js ab yahan automatically Hotel ka naam dalega -->
                 <h2><i class="ph-fill ph-pizza"></i> <span id="admin-restaurant-name">Qrio.</span></h2>
             </div>
+
             <nav class="sidebar-nav">
-                
-                <nav class="sidebar-nav">
-                
-                <!-- CATEGORY 1: CORE -->
                 <div class="nav-heading">Main Menu</div>
-                <a href="#" id="nav-dashboard" class="nav-item active" onclick="switchView('dashboard')"><i class="ph-bold ph-squares-four"></i> Dashboard</a>
-                <a href="#" id="nav-live-orders" class="nav-item" onclick="switchView('live-orders')"><i class="ph-bold ph-receipt"></i> Live Orders</a>
-                <a href="#" id="nav-menus" class="nav-item" onclick="switchView('menus')"><i class="ph-bold ph-fork-knife"></i> Menus</a>
+                <a href="#" id="nav-dashboard" class="nav-item active" onclick="event.preventDefault(); switchView('dashboard')"><i class="ph-bold ph-squares-four"></i> Dashboard</a>
+                <a href="#" id="nav-live-orders" class="nav-item" onclick="event.preventDefault(); switchView('live-orders')"><i class="ph-bold ph-receipt"></i> Live Orders</a>
+                <a href="#" id="nav-history" class="nav-item" onclick="event.preventDefault(); switchView('history')"><i class="ph-bold ph-clock-counter-clockwise"></i> Order History</a>
+                <a href="#" id="nav-menus" class="nav-item" onclick="event.preventDefault(); switchView('menus')"><i class="ph-bold ph-fork-knife"></i> Menus</a>
 
-                <!-- CATEGORY 2: MANAGEMENT -->
-                <div class="nav-heading">Management</div>
-                <a href="#" id="nav-tables" class="nav-item" onclick="switchView('tables')"><i class="ph-bold ph-grid-four"></i> Table & QR</a>
-                <a href="#" id="nav-inventory" class="nav-item" onclick="switchView('inventory')"><i class="ph-bold ph-box-arrow-down"></i> Inventory</a>
-                <a href="#" id="nav-staff" class="nav-item" onclick="switchView('staff')"><i class="ph-bold ph-users-three"></i> Staff</a>
+                <div class="nav-heading">Operations</div>
+                <a href="#" id="nav-tables" class="nav-item" onclick="event.preventDefault(); switchView('tables')"><i class="ph-bold ph-grid-four"></i> Table & QR</a>
+                <a href="#" id="nav-customers" class="nav-item" onclick="event.preventDefault(); switchView('customers')"><i class="ph-bold ph-users"></i> Customers</a>
 
-                <!-- CATEGORY 3: GROWTH -->
-                <div class="nav-heading">Growth & Sales</div>
-                <a href="#" id="nav-customers" class="nav-item" onclick="switchView('customers')"><i class="ph-bold ph-users"></i> Customers</a>
-                <a href="#" id="nav-offers" class="nav-item" onclick="switchView('offers')"><i class="ph-bold ph-ticket"></i> Offers</a>
-                <a href="#" id="nav-reviews" class="nav-item" onclick="switchView('reviews')"><i class="ph-bold ph-star"></i> Reviews</a>
-
-                <!-- CATEGORY 4: SYSTEM -->
-                <div class="nav-heading">System</div>
-                <a href="#" id="nav-analytics" class="nav-item" onclick="switchView('analytics')"><i class="ph-bold ph-chart-line-up"></i> Analytics</a>
-                <a href="#" id="nav-settings" class="nav-item" onclick="switchView('settings')"><i class="ph-bold ph-gear"></i> Settings</a>
-
+                <div class="nav-heading">Insights & Store</div>
+                <a href="#" id="nav-analytics" class="nav-item" onclick="event.preventDefault(); switchView('analytics')"><i class="ph-bold ph-chart-line-up"></i> Analytics</a>
+                <a href="#" id="nav-settings" class="nav-item" onclick="event.preventDefault(); switchView('settings')"><i class="ph-bold ph-gear"></i> Settings</a>
             </nav>
-            <div style="margin-top: auto; padding-top: 20px; border-top: 1px solid #f1f5f9;">
-                <a href="#" class="nav-item" onclick="executeLogout()" style="color: #ef4444;">
+
+            <div style="margin-top: auto; padding-top: 15px; border-top: 1px solid rgba(143, 155, 186, 0.15);">
+                <a href="#" class="nav-item" onclick="event.preventDefault(); triggerLogout();" style="color: #ef4444;">
                     <i class="ph-bold ph-sign-out"></i> Logout
                 </a>
             </div>
@@ -119,73 +131,61 @@
 
         <!-- PART B: Main Content Area -->
         <main class="main-content">
-            
-           <!-- The Premium Header -->
+
+            <!-- Top Header -->
             <header class="top-header">
-                <!-- Left Side: Menu & Search -->
                 <div class="header-left">
-                    <button class="hamburger-btn"><i class="ph-bold ph-list"></i></button>
+                    <button class="hamburger-btn" onclick="toggleSidebarV2()" title="Toggle Menu"><i class="ph-bold ph-list"></i></button>
                     <div class="search-bar">
                         <i class="ph-bold ph-magnifying-glass"></i>
-                        <input type="text" id="adminSearchInput" placeholder="Search menu here..." onkeyup="filterAdminMenu()">
+                        <input type="text" id="adminSearchInput" placeholder="Search menu dishes..." onkeyup="filterAdminMenu(); if(this.value.trim()) switchView('menus');">
                     </div>
                 </div>
-                
-                <!-- Right Side: Action Icons, Add Table & Profile -->
+
                 <div class="header-right">
-                    
-                    <!-- 🔥 NAYA: Add Table Button (V2 Style) -->
-                    <button id="addTableBtn" style="background: var(--primary); color: white; border: none; padding: 10px 18px; border-radius: 10px; font-weight: 700; cursor: pointer; display: flex; align-items: center; gap: 8px; font-size: 13px; box-shadow: 0 4px 12px rgba(255, 107, 0, 0.3); transition: 0.3s;">
-                        <i class="ph-bold ph-plus-circle" style="font-size: 18px;"></i> Add Table
+                    <button onclick="switchView('tables'); addNewTable();" style="background: var(--primary); color: white; border: none; padding: 10px 16px; border-radius: 12px; font-weight: 700; cursor: pointer; display: flex; align-items: center; gap: 6px; font-size: 13px; box-shadow: 0 4px 12px rgba(255, 107, 0, 0.3);">
+                        <i class="ph-bold ph-plus-circle" style="font-size: 18px;"></i> <span class="hide-mobile">Add Table</span>
                     </button>
 
                     <div class="action-icons">
-                        <div class="icon-btn icon-purple"><i class="ph-bold ph-qr-code"></i></div>
-                        <div class="icon-btn icon-blue">
+                        <div class="icon-btn icon-purple" onclick="switchView('settings')" title="Table QR"><i class="ph-bold ph-qr-code"></i></div>
+                        <div class="icon-btn icon-blue" onclick="switchView('live-orders')" title="Incoming Orders">
                             <i class="ph-bold ph-bell"></i>
-                            <span class="badge" id="nav-bell-badge" style="display:none;">0</span>
+                            <span class="badge" id="nav-bell-badge" style="display:none; width:16px; height:16px; top:-4px; right:-4px; font-size:9px; color:white; font-weight:800; align-items:center; justify-content:center;">0</span>
                         </div>
-                        <div class="icon-btn icon-lightblue"><i class="ph-bold ph-chat-teardrop-dots"></i></div>
-                        <div class="icon-btn icon-orange"><i class="ph-bold ph-gear"></i></div>
+                        <div class="icon-btn icon-orange" onclick="switchView('settings')" title="Settings"><i class="ph-bold ph-gear"></i></div>
                     </div>
-                    
-                    <!-- 🔥 NAYA: Profile with Dropdown -->
-                    <div class="header-profile" style="position: relative;">
+
+                    <div class="header-profile">
                         <div class="profile-text">
-                            <span class="greeting">Hello,</span>
-                            <span class="name">Arun</span>
+                            <span class="greeting">Partner POS</span>
+                            <span class="name" id="header-owner-name">Manager</span>
                         </div>
                         <div class="profile-pic">
-                            <img src="https://ui-avatars.com/api/?name=Arun&background=FF6B00&color=fff" alt="Profile">
+                            <img src="https://ui-avatars.com/api/?name=Qrio+POS&background=FF6B00&color=fff" alt="Profile">
                         </div>
-                        
-                        <!-- The Hover Dropdown Menu -->
+
                         <div class="profile-dropdown">
-                            <a href="#"><i class="ph-bold ph-user"></i> My Profile</a>
-                            <a href="#"><i class="ph-bold ph-gear"></i> Settings</a>
+                            <a href="#" onclick="event.preventDefault(); switchView('settings');"><i class="ph-bold ph-qr-code"></i> Store & QR</a>
+                            <a href="#" onclick="event.preventDefault(); document.getElementById('changePassModal').classList.add('show');"><i class="ph-bold ph-lock-key"></i> Change Password</a>
                             <div class="dropdown-divider"></div>
-                            <!-- Logout Button Here -->
-                            <a href="#" onclick="executeLogout()" style="color: #ef4444;"><i class="ph-bold ph-sign-out"></i> Logout</a>
+                            <a href="#" onclick="event.preventDefault(); triggerLogout();" style="color: #ef4444;"><i class="ph-bold ph-sign-out"></i> Logout</a>
                         </div>
                     </div>
+                </div>
             </header>
-            
-            <!-- PART C: The Workspace -->
+
+            <!-- PART C: Workspace -->
             <div class="dashboard-workspace">
-                
+
                 <!-- ==================================
                      🔥 VIEW 1: MAIN DASHBOARD
                 ================================== -->
                 <div id="view-dashboard">
-                
-                    <!-- The 4 Features / KPI Cards with Circles -->
                     <div class="kpi-grid">
-                        
-                        <!-- Card 1: Total Menu -->
-                        <div class="kpi-card">
+                        <div class="kpi-card" onclick="switchView('menus')" style="cursor:pointer;">
                             <div class="kpi-info">
                                 <p>Total Menu</p>
-                                <!-- 🔥 ID ADDED -->
                                 <h3 id="total-dishes">0</h3>
                             </div>
                             <div class="circle-graph" style="background: conic-gradient(#FF6B00 75%, #FFF0E6 75%);">
@@ -193,11 +193,9 @@
                             </div>
                         </div>
 
-                        <!-- Card 2: Total Revenue -->
-                        <div class="kpi-card">
+                        <div class="kpi-card" onclick="switchView('analytics')" style="cursor:pointer;">
                             <div class="kpi-info">
-                                <p>Total Revenue</p>
-                                <!-- 🔥 ID ADDED -->
+                                <p>Today's Revenue</p>
                                 <h3 id="total-revenue">₹0</h3>
                             </div>
                             <div class="circle-graph" style="background: conic-gradient(#20c997 85%, #E6F9F3 85%);">
@@ -205,11 +203,9 @@
                             </div>
                         </div>
 
-                        <!-- Card 3: Total Orders -->
-                        <div class="kpi-card">
+                        <div class="kpi-card" onclick="switchView('live-orders')" style="cursor:pointer;">
                             <div class="kpi-info">
-                                <p>Total Orders</p>
-                                <!-- 🔥 ID ADDED -->
+                                <p>Active Orders</p>
                                 <h3 id="total-orders">0</h3>
                             </div>
                             <div class="circle-graph" style="background: conic-gradient(#4361ee 60%, #EBEEFD 60%);">
@@ -217,43 +213,36 @@
                             </div>
                         </div>
 
-                        <!-- Card 4: Total Customers -->
-                        <div class="kpi-card">
+                        <div class="kpi-card" onclick="switchView('customers')" style="cursor:pointer;">
                             <div class="kpi-info">
                                 <p>Total Customers</p>
-                                <!-- 🔥 ID ADDED -->
                                 <h3 id="total-customers">0</h3>
                             </div>
                             <div class="circle-graph" style="background: conic-gradient(#f5b700 90%, #FEF8E6 90%);">
                                 <div class="circle-inner" style="color: #f5b700;"><i class="ph-bold ph-users"></i></div>
                             </div>
                         </div>
-
                     </div>
-                    
-                    <!-- MIDDLE SECTION: Trending, Chart & Stats -->
+
+                    <!-- Middle Section -->
                     <div class="middle-grid">
-                        
-                        <!-- 1. Left Column: Trending Items -->
                         <div class="dashboard-card trending-card">
                             <div class="card-header">
-                                <h3>Trending Items</h3>
-                                <i class="ph-bold ph-dots-three"></i>
+                                <h3>Top Selling</h3>
+                                <i class="ph-fill ph-fire" style="color: var(--primary);"></i>
                             </div>
-                            
                             <div class="trending-list">
                                 <div class="trending-item">
                                     <span class="item-rank">#1</span>
-                                    <img src="https://images.unsplash.com/photo-1589302168068-964664d93cb0?w=100&h=100&fit=crop" alt="Biryani" class="item-img">
+                                    <img src="https://images.unsplash.com/photo-1589302168068-964664d93cb0?w=100&h=100&fit=crop" alt="Top Dish" class="item-img">
                                     <div class="item-details">
                                         <h4 id="top-dish-name" class="skeleton">Loading...</h4>
-                                        <p><span class="badge-cat" id="top-cat-name" class="skeleton">Loading...</span></p>
+                                        <p><span class="badge-cat" id="top-cat-name">Trending</span></p>
                                     </div>
                                 </div>
                             </div>
                         </div>
 
-                        <!-- 2. Middle Column: Revenue Chart Area -->
                         <div class="dashboard-card revenue-card">
                             <div class="card-header">
                                 <h3>Revenue Overview</h3>
@@ -265,16 +254,13 @@
                                     </select>
                                 </div>
                             </div>
-                            
-                            <div class="chart-container" style="position: relative; height: 260px; width: 100%; margin-top: 10px;">
+                            <div class="chart-container" style="position: relative; height: 230px; width: 100%; margin-top: 10px;">
                                 <canvas id="revenueBarChart"></canvas>
                             </div>
+                            <p id="best-day-text" style="font-size: 12px; font-weight: 700; color: #10b981; margin-top: 10px; text-align: center;"></p>
                         </div>
 
-                        <!-- 3. Rightmost Column: Sessions & Customer Rate -->
                         <div class="right-column">
-                            
-                            <!-- Top Mini Card: Total Sessions -->
                             <div class="stats-mini-card">
                                 <div class="stats-header">
                                     <div>
@@ -290,11 +276,10 @@
                                 </div>
                             </div>
 
-                            <!-- Bottom Mini Card: Customer Rate -->
                             <div class="stats-mini-card">
                                 <div class="stats-header">
                                     <div>
-                                        <h3>Completed</h3>
+                                        <h3>Served Today</h3>
                                         <h2 id="saas-served">0</h2>
                                     </div>
                                     <div class="icon-btn icon-orange" style="width: 35px; height: 35px; font-size: 16px;">
@@ -305,19 +290,15 @@
                                     <canvas id="miniCustomerChart"></canvas>
                                 </div>
                             </div>
+                        </div>
+                    </div>
 
-                        </div> <!-- Right Column End -->
-
-                    </div> <!-- Middle Grid End -->
-                    
-                    <!-- BOTTOM SECTION: Orders & Reviews -->
+                    <!-- Bottom Section -->
                     <div class="bottom-grid">
-                        
-                        <!-- Left: Recent Orders Table -->
                         <div class="dashboard-card orders-card">
                             <div class="card-header">
                                 <h3>Recent Orders</h3>
-                                <a href="#" onclick="switchView('live-orders')" style="font-size: 12px; color: var(--primary); text-decoration: none; font-weight: 700;">View All</a>
+                                <a href="#" onclick="event.preventDefault(); switchView('live-orders');" style="font-size: 12px; color: var(--primary); text-decoration: none; font-weight: 700;">View Live Kitchen →</a>
                             </div>
                             <div class="table-responsive">
                                 <table class="sleek-table">
@@ -329,7 +310,6 @@
                                             <th>Status</th>
                                         </tr>
                                     </thead>
-                                    <!-- 🔥 ID ADDED: JS yahan asali orders render karega -->
                                     <tbody id="v2-recent-orders-list">
                                         <tr>
                                             <td colspan="4" style="text-align: center; color: var(--text-sub);">
@@ -341,124 +321,135 @@
                             </div>
                         </div>
 
-                        <!-- Right: Customer Reviews -->
                         <div class="dashboard-card reviews-card">
                             <div class="card-header">
                                 <h3>Customer Reviews <span id="avg-rating-badge" style="font-size: 10px; background: var(--primary); color: white; padding: 2px 6px; border-radius: 4px; margin-left: 5px;">0 ★</span></h3>
-                                <i class="ph-bold ph-dots-three"></i>
                             </div>
                             <div class="reviews-list" id="reviews-feed-list" style="max-height: 300px; overflow-y: auto;">
-                                <!-- Reviews will load here -->
                                 <div style="text-align: center; padding: 20px; color: var(--text-sub);">Loading reviews...</div>
                             </div>
-                        </div>
-
-                    </div> <!-- Bottom Grid End -->
-                </div> <!-- 🔥 VIEW 1 END (Dashboard ko yahan band kiya) -->
-
-               <!-- ==================================
-                     🔥 VIEW 2: LIVE ORDERS (PRO DASHBOARD LAYOUT)
-                ================================== -->
-                <div id="view-live-orders" style="display: none; animation: modalPop 0.3s ease-out; width: 100%;">
-                    
-                    <div class="live-orders-smart-grid">
-                        
-                        <!-- ⬅️ LEFT COLUMN (35% Width): Urgent & New -->
-                        <div class="live-left-col">
-                            
-                            <!-- 🚨 Box 1: Waiter Calls (Chhota aur Compact) -->
-                            <div id="action-center-container" style="display: none;">
-                                <div class="dashboard-card" style="border: 1px solid #fecaca; background: #fff5f5; padding: 0; overflow: hidden; box-shadow: 0 8px 20px rgba(239, 68, 68, 0.08);">
-                                    <div class="card-header" style="padding: 12px 18px; border-bottom: 1px dashed #fecaca; background: rgba(239, 68, 68, 0.05); margin-bottom: 0;">
-                                        <h3 style="color: var(--danger); font-size: 14px; font-weight: 800;"><i class="ph-bold ph-bell-ringing"></i> Urgent Waiter Calls</h3>
-                                    </div>
-                                    <div id="action-alerts-list" style="padding: 12px 18px; display: flex; flex-direction: column; gap: 8px;">
-                                        <!-- JS renders waiter calls here -->
-                                    </div>
-                                </div>
-                            </div>
-
-                            <!-- 🔔 Box 2: New Incoming -->
-                            <div class="dashboard-card" style="padding: 15px 20px; border: 1px solid #e0e7ff; background: #f8fafc; box-shadow: 0 8px 20px rgba(67, 97, 238, 0.05); flex-grow: 1;">
-                                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; border-bottom: 2px dashed #cbd5e1; padding-bottom: 10px;">
-                                    <h3 style="font-size: 15px; font-weight: 800; color: var(--text-main);"><i class="ph-bold ph-bell-ringing" style="color: var(--warning);"></i> New Incoming</h3>
-                                    <span class="badge" id="badge-new-count" style="background: var(--warning); font-size: 12px; padding: 4px 8px;">0</span>
-                                </div>
-                                <div id="admin-new-orders" style="display: flex; flex-direction: column; gap: 12px; max-height: 60vh; overflow-y: auto; padding-right: 5px;"></div>
-                            </div>
-
-                        </div>
-
-                        <!-- ➡️ RIGHT COLUMN (65% Width): Active in Kitchen -->
-                        <div class="live-right-col">
-                            <div class="dashboard-card" style="padding: 20px; border: 1px solid #ffedd5; background: #fffcf8; box-shadow: 0 10px 30px rgba(255, 107, 0, 0.05); min-height: 75vh;">
-                                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; border-bottom: 2px dashed #fed7aa; padding-bottom: 12px;">
-                                    <h3 style="font-size: 18px; font-weight: 800; color: var(--text-main);"><i class="ph-bold ph-cooking-pot" style="color: var(--primary);"></i> Active in Kitchen</h3>
-                                    <span class="badge" id="badge-active-count" style="background: var(--primary); font-size: 14px; padding: 4px 10px;">0</span>
-                                </div>
-                                <!-- 🔥 GRID LAYOUT: Ek line me 2-3 order chamkenge -->
-                                <div id="admin-active-orders" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 15px; align-items: start;"></div>
-                            </div>
-                        </div>
-
-                    </div>
-                </div> <!-- View 2 End -->
-                
-                <!-- ==================================
-                     🔥 VIEW 3: MENUS MANAGEMENT
-                ================================== -->
-                <div id="view-menus" style="display: none; animation: modalPop 0.3s ease-out; width: 100%;">
-                    <div class="dashboard-card" style="padding: 30px; min-height: 500px;">
-                        <div class="card-header" style="margin-bottom: 25px;">
-                            <h2 style="color: var(--text-main); font-size: 22px;"><i class="ph-bold ph-fork-knife" style="color: var(--primary);"></i> Manage Menus</h2>
-                            
-                            <div style="display: flex; gap: 10px;">
-                                <!-- Category Filters for Menu -->
-                                <button class="btn-cancel admin-cat-pill active" onclick="filterAdminCat('All', this)">All</button>
-                                <button class="btn-cancel admin-cat-pill" onclick="filterAdminCat('Veg', this)">Veg</button>
-                                <button class="btn-cancel admin-cat-pill" onclick="filterAdminCat('Non-Veg', this)">Non-Veg</button>
-                                
-                                <button class="btn-primary" onclick="openModal()" style="padding: 10px 15px; font-size: 13px; display: flex; align-items: center; gap: 5px; margin-left: 15px;">
-                                    <i class="ph-bold ph-plus-circle"></i> Add New Dish
-                                </button>
-                            </div>
-                        </div>
-                        
-                        <!-- 🔥 JS id="menu-body" dhoondh raha tha -->
-                        <div id="menu-body" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 20px;">
-                            <div style="grid-column: 1 / -1; text-align: center; padding: 40px; color: var(--text-sub);">
-                                <i class="ph-bold ph-spinner ph-spin" style="font-size: 24px; color: var(--primary);"></i><br><br>Loading your delicious menu...
-                            </div>
-                        </div>
-                    </div>
-                </div> <!-- View 3 End -->
-<!-- ==================================
-                     🔥 VIEW 4: TABLE & QR
-                ================================== -->
-                <div id="view-tables" style="display: none; animation: modalPop 0.3s ease-out; width: 100%;">
-                    <div class="dashboard-card" style="padding: 30px; min-height: 500px;">
-                        <div class="card-header" style="margin-bottom: 25px;">
-                            <h2 style="color: var(--text-main); font-size: 22px;"><i class="ph-bold ph-grid-four" style="color: var(--primary);"></i> Manage Tables & QR</h2>
-                            <button class="btn-primary" onclick="addNewTable()" style="padding: 10px 15px; font-size: 13px; display: flex; align-items: center; gap: 5px;">
-                                <i class="ph-bold ph-plus-circle"></i> Add New Table
-                            </button>
-                        </div>
-                        <!-- JS yahan Tables load karega -->
-                        <div id="tables-grid">
-                             <div style="text-align: center; padding: 40px; color: var(--text-sub);"><i class="ph-bold ph-spinner ph-spin" style="font-size: 24px; color: var(--primary);"></i><br>Loading tables...</div>
                         </div>
                     </div>
                 </div>
 
                 <!-- ==================================
-                     🔥 VIEW 5: CUSTOMERS (CRM)
+                     🔥 VIEW 2: LIVE ORDERS (SPLIT SCREEN)
                 ================================== -->
-                <div id="view-customers" style="display: none; animation: modalPop 0.3s ease-out; width: 100%;">
-                    <div class="dashboard-card" style="padding: 30px; min-height: 500px;">
-                        <div class="card-header" style="margin-bottom: 25px;">
-                            <h2 style="color: var(--text-main); font-size: 22px;"><i class="ph-bold ph-users" style="color: var(--primary);"></i> Customer CRM</h2>
+                <div id="view-live-orders" style="display: none; width: 100%;">
+                    <div class="live-orders-smart-grid">
+                        <!-- LEFT COLUMN: Waiter Calls + New Incoming -->
+                        <div class="live-left-col">
+                            <div id="action-center-container" style="display: none;">
+                                <div class="dashboard-card">
+                                    <div class="card-header">
+                                        <h3><i class="ph-bold ph-bell-ringing"></i> Urgent Waiter Calls</h3>
+                                    </div>
+                                    <div id="action-alerts-list"></div>
+                                </div>
+                            </div>
+
+                            <div class="dashboard-card" style="flex-grow: 1;">
+                                <div style="display: flex; justify-content: space-between; align-items: center;">
+                                    <h3><i class="ph-bold ph-bell-ringing" style="color: #FCA311;"></i> New Incoming</h3>
+                                    <span id="badge-new-count" style="background: #FCA311; color: #000; font-size: 11px; font-weight: 800; padding: 2px 8px; border-radius: 10px;">0</span>
+                                </div>
+                                <div id="admin-new-orders"></div>
+                            </div>
                         </div>
-                        <!-- JS yahan Customers ki list load karega -->
+
+                        <!-- RIGHT COLUMN: Active in Kitchen -->
+                        <div class="live-right-col">
+                            <div class="dashboard-card">
+                                <div style="display: flex; justify-content: space-between; align-items: center;">
+                                    <h3><i class="ph-bold ph-cooking-pot" style="color: #FF6B00;"></i> Active in Kitchen</h3>
+                                    <span id="badge-active-count" style="background: #FF6B00; color: #fff; font-size: 12px; font-weight: 800; padding: 3px 10px; border-radius: 10px;">0</span>
+                                </div>
+                                <div id="admin-active-orders"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ==================================
+                     🔥 VIEW 3: ORDER HISTORY
+                ================================== -->
+                <div id="view-history" style="display: none; width: 100%;">
+                    <div class="dashboard-card" style="padding: 25px;">
+                        <div class="card-header" style="flex-wrap: wrap; gap: 12px;">
+                            <h2><i class="ph-bold ph-clock-counter-clockwise" style="color: var(--primary);"></i> Order History</h2>
+                            <div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center;">
+                                <input type="text" id="historySearchInput" placeholder="Search name, phone, table or dish..." onkeyup="filterHistoryOrders()" style="padding: 10px 14px; border-radius: 10px; border: 1px solid #e2e8f0; background: #f8fafc; font-size: 13px; min-width: 220px; outline: none;">
+                                <div style="display: flex; gap: 6px; background: #f1f5f9; padding: 4px; border-radius: 10px;">
+                                    <button id="btn-hist-today" onclick="setHistoryFilter('today')" style="padding: 6px 14px; border-radius: 8px; border: none; font-size: 12px; font-weight: 700; cursor: pointer; background: #E53935; color: white;">Today</button>
+                                    <button id="btn-hist-all" onclick="setHistoryFilter('all')" style="padding: 6px 14px; border-radius: 8px; border: none; font-size: 12px; font-weight: 700; cursor: pointer; background: transparent; color: var(--text-sub);">All-Time</button>
+                                </div>
+                            </div>
+                        </div>
+                        <div id="history-cards-container" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 15px;">
+                            <div style="padding: 40px; text-align: center; color: var(--text-sub);">Loading order history...</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ==================================
+                     🔥 VIEW 4: MENUS MANAGEMENT
+                ================================== -->
+                <div id="view-menus" style="display: none; width: 100%;">
+                    <div class="dashboard-card" style="padding: 25px; min-height: 500px;">
+                        <div class="card-header" style="flex-wrap: wrap; gap: 12px; margin-bottom: 20px;">
+                            <h2 style="font-size: 20px;"><i class="ph-bold ph-fork-knife" style="color: var(--primary);"></i> Manage Menus</h2>
+                            <button class="btn-primary" onclick="openModal()" style="padding: 10px 18px; font-size: 13px; display: flex; align-items: center; gap: 6px;">
+                                <i class="ph-bold ph-plus-circle"></i> Add New Dish
+                            </button>
+                        </div>
+
+                        <div style="display: flex; gap: 8px; overflow-x: auto; padding-bottom: 15px; margin-bottom: 15px; border-bottom: 1px solid #f1f5f9;">
+                            <button class="btn-cancel admin-cat-pill active" onclick="filterAdminCat('All', this)">All</button>
+                            <button class="btn-cancel admin-cat-pill" onclick="filterAdminCat('Starters', this)">Starters</button>
+                            <button class="btn-cancel admin-cat-pill" onclick="filterAdminCat('Main Course', this)">Main Course</button>
+                            <button class="btn-cancel admin-cat-pill" onclick="filterAdminCat('Breads', this)">Breads</button>
+                            <button class="btn-cancel admin-cat-pill" onclick="filterAdminCat('Rice', this)">Rice</button>
+                            <button class="btn-cancel admin-cat-pill" onclick="filterAdminCat('Drinks', this)">Drinks</button>
+                            <button class="btn-cancel admin-cat-pill" onclick="filterAdminCat('Desserts', this)">Desserts</button>
+                        </div>
+
+                        <div id="menu-body" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px;">
+                            <div style="grid-column: 1 / -1; text-align: center; padding: 40px; color: var(--text-sub);">
+                                <i class="ph-bold ph-spinner ph-spin" style="font-size: 24px; color: var(--primary);"></i><br><br>Loading menu...
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ==================================
+                     🔥 VIEW 5: TABLE & QR MANAGER
+                ================================== -->
+                <div id="view-tables" style="display: none; width: 100%;">
+                    <div class="dashboard-card" style="padding: 25px; min-height: 500px;">
+                        <div class="card-header" style="margin-bottom: 20px;">
+                            <h2 style="font-size: 20px;"><i class="ph-bold ph-grid-four" style="color: var(--primary);"></i> Live Floor & Table QRs</h2>
+                            <button class="btn-primary" onclick="addNewTable()" style="padding: 10px 18px; font-size: 13px; display: flex; align-items: center; gap: 6px;">
+                                <i class="ph-bold ph-plus-circle"></i> Add New Table
+                            </button>
+                        </div>
+                        <div id="tables-grid">
+                            <div style="text-align: center; padding: 40px; color: var(--text-sub);">Loading tables...</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ==================================
+                     🔥 VIEW 6: CUSTOMERS & WHATSAPP CRM
+                ================================== -->
+                <div id="view-customers" style="display: none; width: 100%;">
+                    <div class="dashboard-card" style="padding: 25px; min-height: 500px;">
+                        <div class="card-header" style="margin-bottom: 15px;">
+                            <h2 style="font-size: 20px;"><i class="ph-fill ph-whatsapp-logo" style="color: #25D366;"></i> Customer CRM & WhatsApp Promo</h2>
+                        </div>
+                        <div style="margin-bottom: 20px;">
+                            <label style="font-size: 12px; font-weight: 700; color: var(--text-sub); display: block; margin-bottom: 6px;">Custom WhatsApp Offer Message</label>
+                            <textarea id="promoMessage" placeholder="Type discount offer here... (e.g. Get 20% OFF on your next visit!)" style="width: 100%; height: 70px; padding: 12px; border-radius: 12px; border: 1px solid #e2e8f0; background: #f8fafc; font-family: 'Poppins'; font-size: 13px; resize: none; outline: none;"></textarea>
+                        </div>
                         <div id="crm-body" style="display: flex; flex-direction: column; gap: 10px;">
                             <div style="text-align: center; padding: 40px; color: var(--text-sub);">Syncing customer data...</div>
                         </div>
@@ -466,291 +457,429 @@
                 </div>
 
                 <!-- ==================================
-                     🔥 PLACEHOLDER VIEWS (Coming Soon)
+                     🔥 VIEW 7: BUSINESS ANALYTICS
                 ================================== -->
-                <div id="view-inventory" style="display: none; animation: modalPop 0.3s ease-out; width: 100%;">
-                    <div class="dashboard-card" style="padding: 50px; text-align: center; min-height: 400px;"><h2 style="color: var(--text-sub);"><i class="ph-bold ph-box-arrow-down" style="font-size: 40px; margin-bottom: 15px; display: block;"></i>Inventory Module<br><span style="font-size: 14px; font-weight: 500;">Coming Soon in V2.1</span></h2></div>
-                </div>
-                <div id="view-staff" style="display: none; animation: modalPop 0.3s ease-out; width: 100%;">
-                    <div class="dashboard-card" style="padding: 50px; text-align: center; min-height: 400px;"><h2 style="color: var(--text-sub);"><i class="ph-bold ph-users-three" style="font-size: 40px; margin-bottom: 15px; display: block;"></i>Staff Management<br><span style="font-size: 14px; font-weight: 500;">Coming Soon in V2.1</span></h2></div>
-                </div>
-                <div id="view-offers" style="display: none; animation: modalPop 0.3s ease-out; width: 100%;">
-                    <div class="dashboard-card" style="padding: 50px; text-align: center; min-height: 400px;"><h2 style="color: var(--text-sub);"><i class="ph-bold ph-ticket" style="font-size: 40px; margin-bottom: 15px; display: block;"></i>Offers & Coupons<br><span style="font-size: 14px; font-weight: 500;">Coming Soon in V2.1</span></h2></div>
-                </div>
-                <div id="view-reviews" style="display: none; animation: modalPop 0.3s ease-out; width: 100%;">
-                    <div class="dashboard-card" style="padding: 50px; text-align: center; min-height: 400px;"><h2 style="color: var(--text-sub);"><i class="ph-bold ph-star" style="font-size: 40px; margin-bottom: 15px; display: block;"></i>All Reviews<br><span style="font-size: 14px; font-weight: 500;">Coming Soon in V2.1</span></h2></div>
-                </div>
-                <div id="view-analytics" style="display: none; animation: modalPop 0.3s ease-out; width: 100%;">
-                    <div class="dashboard-card" style="padding: 50px; text-align: center; min-height: 400px;"><h2 style="color: var(--text-sub);"><i class="ph-bold ph-chart-line-up" style="font-size: 40px; margin-bottom: 15px; display: block;"></i>Deep Analytics<br><span style="font-size: 14px; font-weight: 500;">Coming Soon in V2.1</span></h2></div>
-                </div>
-                <div id="view-settings" style="display: none; animation: modalPop 0.3s ease-out; width: 100%;">
-                    <div class="dashboard-card" style="padding: 30px; min-height: 400px;">
-                        <h2 style="color: var(--text-main); font-size: 22px; margin-bottom: 20px;"><i class="ph-bold ph-gear" style="color: var(--primary);"></i> Store Settings</h2>
-                        <div class="input-group" style="max-width: 400px;">
-                            <label style="font-size: 12px; font-weight: 700;">Receive Payments on UPI ID</label>
-                            <div class="input-box" style="background: #f8fafc; padding: 12px; border-radius: 12px; border: 1px solid #e2e8f0; display: flex; gap: 8px;">
-                                <i class="ph-bold ph-wallet"></i>
-                                <input type="text" id="adminUpiInput" placeholder="e.g., yourname@upi" style="border: none; background: transparent; width: 100%; outline: none;">
+                <div id="view-analytics" style="display: none; width: 100%;">
+                    <div class="dashboard-card" style="padding: 25px;">
+                        <div class="card-header">
+                            <h2 style="font-size: 20px;"><i class="ph-bold ph-chart-line-up" style="color: var(--primary);"></i> Business Insights & Funnel</h2>
+                        </div>
+                        <div class="kpi-grid" style="margin-bottom: 20px;">
+                            <div class="kpi-card">
+                                <div class="kpi-info"><p>This Week</p><h3 id="rev-week">₹0</h3></div>
+                                <div class="kpi-icon" style="background: rgba(59,130,246,0.1); color: #3b82f6;"><i class="ph-bold ph-calendar"></i></div>
                             </div>
-                            <button id="btnSaveUpi" onclick="saveHotelUPI()" style="background: var(--primary); color: white; border: none; padding: 12px 20px; border-radius: 10px; font-weight: 700; margin-top: 15px; cursor: pointer;">Save UPI Settings</button>
+                            <div class="kpi-card">
+                                <div class="kpi-info"><p>This Month</p><h3 id="rev-month" style="color: #10b981;">₹0</h3></div>
+                                <div class="kpi-icon" style="background: rgba(16,185,129,0.1); color: #10b981;"><i class="ph-bold ph-trend-up"></i></div>
+                            </div>
+                            <div class="kpi-card">
+                                <div class="kpi-info"><p>Today's Orders</p><h3 id="saas-total-orders">0</h3></div>
+                                <div class="kpi-icon" style="background: rgba(255,107,0,0.1); color: #FF6B00;"><i class="ph-bold ph-receipt"></i></div>
+                            </div>
+                            <div class="kpi-card">
+                                <div class="kpi-info"><p>Cancelled Today</p><h3 id="saas-cancelled" style="color: #ef4444;">0</h3></div>
+                                <div class="kpi-icon" style="background: rgba(239,68,68,0.1); color: #ef4444;"><i class="ph-bold ph-x-circle"></i></div>
+                            </div>
+                        </div>
+                        <div style="display: flex; gap: 15px; flex-wrap: wrap;">
+                            <div style="flex: 1; min-width: 200px; background: #f8fafc; padding: 16px; border-radius: 14px;">
+                                <span style="font-size: 11px; color: var(--text-sub); font-weight: 700;">PENDING (NEW)</span>
+                                <h3 id="saas-pending" style="font-size: 22px; color: #f59e0b; margin-top: 4px;">0</h3>
+                            </div>
+                            <div style="flex: 1; min-width: 200px; background: #f8fafc; padding: 16px; border-radius: 14px;">
+                                <span style="font-size: 11px; color: var(--text-sub); font-weight: 700;">PREPARING IN KITCHEN</span>
+                                <h3 id="saas-preparing" style="font-size: 22px; color: #3b82f6; margin-top: 4px;">0</h3>
+                            </div>
                         </div>
                     </div>
                 </div>
-            </div> <!-- Workspace End -->
-            
+
+                <!-- ==================================
+                     🔥 VIEW 8: STORE SETTINGS & MASTER QR
+                ================================== -->
+                <div id="view-settings" style="display: none; width: 100%;">
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px;">
+                        <div class="dashboard-card" style="padding: 25px;">
+                            <h2 style="font-size: 20px; margin-bottom: 20px;"><i class="ph-bold ph-gear" style="color: var(--primary);"></i> Store & Payment Settings</h2>
+
+                            <div class="input-group">
+                                <label>Receive Customer Payments on UPI ID</label>
+                                <div class="input-box">
+                                    <i class="ph-bold ph-wallet"></i>
+                                    <input type="text" id="adminUpiInput" placeholder="e.g., hotelname@upi">
+                                </div>
+                                <button id="btnSaveUpi" onclick="saveHotelUPI()" class="premium-login-btn" style="margin-top: 12px; padding: 12px;">Save UPI ID</button>
+                            </div>
+
+                            <div style="display: flex; justify-content: space-between; align-items: center; padding: 15px 0; border-top: 1px solid #f1f5f9;">
+                                <div>
+                                    <strong style="font-size: 14px; display: block;">Sound Alerts</strong>
+                                    <span style="font-size: 12px; color: var(--text-sub);">Ring on new orders & waiter calls</span>
+                                </div>
+                                <input type="checkbox" id="soundToggle" checked style="width: 20px; height: 20px; cursor: pointer;">
+                            </div>
+
+                            <div style="display: flex; justify-content: space-between; align-items: center; padding: 15px 0; border-top: 1px solid #f1f5f9;">
+                                <div>
+                                    <strong style="font-size: 14px; display: block;">Dark Mode</strong>
+                                    <span style="font-size: 12px; color: var(--text-sub);">Switch dashboard theme</span>
+                                </div>
+                                <input type="checkbox" id="themeToggle" onchange="toggleTheme()" style="width: 20px; height: 20px; cursor: pointer;">
+                            </div>
+
+                            <button onclick="document.getElementById('changePassModal').classList.add('show')" class="btn-cancel" style="width: 100%; margin-top: 10px; display: flex; align-items: center; justify-content: center; gap: 8px;">
+                                <i class="ph-bold ph-lock-key"></i> Change Account Password
+                            </button>
+                        </div>
+
+                        <div class="dashboard-card" style="padding: 25px; text-align: center;">
+                            <h2 style="font-size: 20px; margin-bottom: 10px;"><i class="ph-bold ph-qr-code" style="color: var(--primary);"></i> Master Menu QR</h2>
+                            <p style="font-size: 12px; color: var(--text-sub); margin-bottom: 20px;">Scan to open your digital menu</p>
+                            <div id="qrcode-box" style="background: white; padding: 16px; border-radius: 16px; display: inline-block; border: 1px solid #e2e8f0; margin-bottom: 15px;"></div>
+                            <input type="text" id="menu-link" readonly style="width: 100%; padding: 12px; border-radius: 10px; border: 1px solid #e2e8f0; background: #f8fafc; font-size: 12px; text-align: center; color: var(--text-sub); margin-bottom: 15px;">
+                            <button onclick="downloadQR()" class="premium-login-btn" style="padding: 12px;"><i class="ph-bold ph-download-simple"></i> Download Print Standee</button>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
         </main>
     </div>
 
     <!-- ==================================
-         🔥 ADMIN.JS COMPATIBLE ADD/EDIT MODAL
+         🍲 ADD / EDIT DISH MODAL
     ================================== -->
-    <style>
-        /* 🔥 FIX: admin.js modal ko open karne ke liye .show use karta hai */
-        .modal-overlay { display: none; position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(15, 23, 42, 0.4); backdrop-filter: blur(4px); align-items: center; justify-content: center; z-index: 999999; }
-        #addModal.show, #deleteConfirmModal.show { display: flex !important; }
-    </style>
-
-    <div id="addModal" class="modal-overlay">
-        <div class="modal-box" style="width: 500px; max-height: 90vh; overflow-y: auto; background: var(--bg-card); border-radius: 20px; padding: 30px; box-shadow: 0 25px 50px rgba(0,0,0,0.15);">
-            <div class="modal-header" style="display: flex; justify-content: space-between; margin-bottom: 15px;">
-                <h2 id="modalTitle" style="font-size: 20px; color: var(--text-main); font-weight: 800;"><i class="ph-fill ph-plus-circle"></i> Add New Dish</h2>
-                <i class="ph-bold ph-x close-modal" onclick="closeModal()" style="font-size: 24px; cursor: pointer; color: var(--text-sub);"></i>
+    <div id="addModal" class="modal-overlay" style="display: none;">
+        <div class="modal-box" style="width: 500px; max-width: 94vw; max-height: 90vh; overflow-y: auto;">
+            <div class="modal-header">
+                <h2 id="modalTitle"><i class="ph-fill ph-plus-circle" style="color: var(--primary);"></i> Add New Dish</h2>
+                <i class="ph-bold ph-x close-modal" onclick="closeModal()"></i>
             </div>
-            
-            <div class="modal-body" style="display: flex; flex-direction: column; gap: 15px;">
-                <!-- Hidden ID for JS -->
+
+            <div class="modal-body" style="display: flex; flex-direction: column; gap: 14px;">
                 <input type="hidden" id="dishId">
-                
-                <div style="display: flex; gap: 15px;">
-                    <div class="input-group" style="margin-bottom: 0; width: 30%;">
-                        <label style="font-size: 12px; font-weight: 700; color: var(--text-main); margin-bottom: 5px; display: block;">Emoji</label>
-                        <div class="input-box" style="background: #f8fafc; padding: 12px; border-radius: 12px; border: 1px solid #e2e8f0;"><input type="text" id="dishEmoji" placeholder="🍲" style="border: none; background: transparent; width: 100%; outline: none;"></div>
+
+                <div style="display: flex; gap: 12px;">
+                    <div class="input-group" style="margin-bottom: 0; width: 28%;">
+                        <label>Emoji</label>
+                        <div class="input-box"><input type="text" id="dishEmoji" placeholder="🍲"></div>
                     </div>
                     <div class="input-group" style="margin-bottom: 0; flex: 1;">
-                        <label style="font-size: 12px; font-weight: 700; color: var(--text-main); margin-bottom: 5px; display: block;">Dish Name</label>
-                        <div class="input-box" style="background: #f8fafc; padding: 12px; border-radius: 12px; border: 1px solid #e2e8f0;"><input type="text" id="dishName" placeholder="e.g., Shahi Paneer" style="border: none; background: transparent; width: 100%; outline: none; font-family: 'Poppins';"></div>
+                        <label>Dish Name *</label>
+                        <div class="input-box"><input type="text" id="dishName" placeholder="e.g., Shahi Paneer"></div>
                     </div>
                 </div>
-                
-                <div style="display: flex; gap: 15px;">
+
+                <div style="display: flex; gap: 12px;">
                     <div class="input-group" style="margin-bottom: 0; flex: 1;">
-                        <label style="font-size: 12px; font-weight: 700; color: var(--text-main); margin-bottom: 5px; display: block;">Category</label>
-                        <select id="dishCategory" class="input-box" style="width: 100%; padding: 12px; border-radius: 12px; border: 1px solid #e2e8f0; background: #f8fafc; font-family: 'Poppins'; outline: none;">
-                            <option value="Veg">🟢 Veg</option>
-                            <option value="Non-Veg">🔴 Non-Veg</option>
-                            <option value="Starters">🍟 Starters</option>
+                        <label>Category</label>
+                        <select id="dishCategory" class="input-box" style="width: 100%;">
+                            <option value="Starters">🔥 Starters</option>
                             <option value="Main Course">🍛 Main Course</option>
                             <option value="Breads">🥖 Breads</option>
                             <option value="Rice">🍚 Rice</option>
-                            <option value="Drinks">🍹 Drinks</option>
-                            <option value="Desserts">🍨 Desserts</option>
+                            <option value="Drinks">🥤 Drinks</option>
+                            <option value="Desserts">🍰 Desserts</option>
                         </select>
                     </div>
                     <div class="input-group" style="margin-bottom: 0; flex: 1;">
-                        <label style="font-size: 12px; font-weight: 700; color: var(--text-main); margin-bottom: 5px; display: block;">Price (₹)</label>
-                        <div class="input-box" style="background: #f8fafc; padding: 12px; border-radius: 12px; border: 1px solid #e2e8f0; display: flex; gap: 8px; align-items: center;"><i class="ph-bold ph-currency-inr text-sub"></i><input type="number" id="dishPrice" placeholder="250" style="border: none; background: transparent; width: 100%; outline: none; font-family: 'Poppins';"></div>
+                        <label>Food Type</label>
+                        <select id="dishFoodType" class="input-box" style="width: 100%;">
+                            <option value="Veg">🟢 Veg</option>
+                            <option value="Non-Veg">🔴 Non-Veg</option>
+                        </select>
                     </div>
                 </div>
 
-                <!-- Optional Pricing -->
-                <div style="display: flex; gap: 15px;">
+                <div style="display: flex; gap: 12px;">
                     <div class="input-group" style="margin-bottom: 0; flex: 1;">
-                        <label style="font-size: 12px; font-weight: 700; color: var(--text-main); margin-bottom: 5px; display: block;">Half Price (Optional)</label>
-                        <div class="input-box" style="background: #f8fafc; padding: 12px; border-radius: 12px; border: 1px solid #e2e8f0;"><input type="number" id="dishPriceHalf" placeholder="₹" style="border: none; background: transparent; width: 100%; outline: none; font-family: 'Poppins';"></div>
+                        <label>Full Price (₹) *</label>
+                        <div class="input-box"><input type="number" id="dishPrice" placeholder="250"></div>
                     </div>
                     <div class="input-group" style="margin-bottom: 0; flex: 1;">
-                        <label style="font-size: 12px; font-weight: 700; color: var(--text-main); margin-bottom: 5px; display: block;">Piece Price (Optional)</label>
-                        <div class="input-box" style="background: #f8fafc; padding: 12px; border-radius: 12px; border: 1px solid #e2e8f0;"><input type="number" id="dishPricePiece" placeholder="₹" style="border: none; background: transparent; width: 100%; outline: none; font-family: 'Poppins';"></div>
+                        <label>Half (Opt)</label>
+                        <div class="input-box"><input type="number" id="dishPriceHalf" placeholder="₹"></div>
+                    </div>
+                    <div class="input-group" style="margin-bottom: 0; flex: 1;">
+                        <label>Piece (Opt)</label>
+                        <div class="input-box"><input type="number" id="dishPricePiece" placeholder="₹"></div>
                     </div>
                 </div>
 
-                <!-- 3D Model GLB -->
                 <div class="input-group" style="margin-bottom: 0;">
-                    <label style="font-size: 12px; font-weight: 700; color: var(--text-main); margin-bottom: 5px; display: block;">3D Model (GLB Link) <span style="color: var(--primary);">*For AR</span></label>
-                    <div class="input-box" style="background: #f8fafc; padding: 12px; border-radius: 12px; border: 1px solid #e2e8f0; display: flex; gap: 8px; align-items: center;"><i class="ph-bold ph-cube text-sub"></i><input type="text" id="dishModel" placeholder="Paste .glb URL" style="border: none; background: transparent; width: 100%; outline: none; font-family: 'Poppins';"></div>
+                    <label>3D Model URL (.glb)</label>
+                    <div class="input-box"><i class="ph-bold ph-cube"></i><input type="text" id="dishModel" placeholder="Paste .glb URL (Optional)"></div>
                 </div>
 
-                <!-- Photos -->
                 <div class="input-group" style="margin-bottom: 0;">
-                    <label style="font-size: 12px; font-weight: 700; color: var(--text-main); margin-bottom: 5px; display: block;">Image 1 (Main)</label>
-                    <div class="input-box" style="background: #f8fafc; padding: 12px; border-radius: 12px; border: 1px solid #e2e8f0; display: flex; gap: 8px; align-items: center;"><i class="ph-bold ph-image text-sub"></i><input type="text" id="dishPhoto1" placeholder="Image URL" style="border: none; background: transparent; width: 100%; outline: none; font-family: 'Poppins';"></div>
+                    <label>Main Dish Photo URL *</label>
+                    <div class="input-box"><i class="ph-bold ph-image"></i><input type="text" id="dishPhoto1" placeholder="Image 1 URL"></div>
                 </div>
                 <div class="input-group" style="margin-bottom: 0;">
-                    <label style="font-size: 12px; font-weight: 700; color: var(--text-main); margin-bottom: 5px; display: block;">Image 2</label>
-                    <div class="input-box" style="background: #f8fafc; padding: 12px; border-radius: 12px; border: 1px solid #e2e8f0; display: flex; gap: 8px; align-items: center;"><i class="ph-bold ph-image text-sub"></i><input type="text" id="dishPhoto2" placeholder="Image URL" style="border: none; background: transparent; width: 100%; outline: none; font-family: 'Poppins';"></div>
+                    <div class="input-box"><i class="ph-bold ph-image"></i><input type="text" id="dishPhoto2" placeholder="Image 2 URL (Optional)"></div>
                 </div>
-                <div style="display: flex; gap: 15px;">
-                    <div class="input-group" style="margin-bottom: 0; flex:1;">
-                        <div class="input-box" style="background: #f8fafc; padding: 12px; border-radius: 12px; border: 1px solid #e2e8f0;"><input type="text" id="dishPhoto3" placeholder="Image 3 URL" style="border: none; background: transparent; width: 100%; outline: none; font-family: 'Poppins';"></div>
-                    </div>
-                    <div class="input-group" style="margin-bottom: 0; flex:1;">
-                        <div class="input-box" style="background: #f8fafc; padding: 12px; border-radius: 12px; border: 1px solid #e2e8f0;"><input type="text" id="dishPhoto4" placeholder="Image 4 URL" style="border: none; background: transparent; width: 100%; outline: none; font-family: 'Poppins';"></div>
-                    </div>
+                <div style="display: flex; gap: 12px;">
+                    <div class="input-group" style="margin-bottom: 0; flex:1;"><div class="input-box"><input type="text" id="dishPhoto3" placeholder="Image 3 URL"></div></div>
+                    <div class="input-group" style="margin-bottom: 0; flex:1;"><div class="input-box"><input type="text" id="dishPhoto4" placeholder="Image 4 URL"></div></div>
                 </div>
             </div>
-            
-            <div class="modal-footer" style="display: flex; gap: 10px; justify-content: flex-end; margin-top: 25px;">
-                <button onclick="closeModal()" style="padding: 12px 20px; border-radius: 10px; border: none; background: #f1f5f9; color: var(--text-main); font-weight: 700; cursor: pointer;">Cancel</button>
-                <button id="saveBtn" onclick="saveDish()" style="padding: 12px 20px; border-radius: 10px; border: none; background: var(--primary); color: white; font-weight: 700; cursor: pointer; box-shadow: 0 4px 15px rgba(255,107,0,0.3);"><i class="ph-bold ph-floppy-disk"></i> Save & Publish</button>
+
+            <div class="modal-footer">
+                <button class="btn-cancel" onclick="closeModal()">Cancel</button>
+                <button id="saveBtn" class="btn-primary" onclick="saveDish()"><i class="ph-bold ph-floppy-disk"></i> Save & Publish</button>
             </div>
         </div>
     </div>
 
-    <!-- 🔥 NAYA: DELETE DISH MODAL (Zinda kiya gaya) -->
-    <div id="deleteConfirmModal" class="modal-overlay">
-        <div class="modal-box" style="width: 350px; text-align: center; background: var(--bg-card); border-radius: 20px; padding: 30px; box-shadow: 0 25px 50px rgba(0,0,0,0.15);">
+    <!-- 🗑️ DELETE DISH MODAL -->
+    <div id="deleteConfirmModal" class="modal-overlay" style="display: none;">
+        <div class="modal-box" style="width: 350px; max-width: 90vw; text-align: center;">
             <div style="background: rgba(239, 68, 68, 0.1); width: 60px; height: 60px; border-radius: 50%; display: flex; justify-content: center; align-items: center; margin: 0 auto 15px auto;">
                 <i class="ph-bold ph-trash" style="font-size: 30px; color: #ef4444;"></i>
             </div>
-            <h2 style="color: var(--text-main); font-size: 20px; margin-bottom: 10px;">Delete Dish?</h2>
-            <p style="font-size: 13px; color: var(--text-sub); margin-bottom: 25px; font-weight: 500;">Are you sure you want to delete this item? This action cannot be undone.</p>
+            <h2>Delete Dish?</h2>
+            <p style="margin-top: 8px;">Are you sure you want to delete this item? This action cannot be undone.</p>
             <div style="display: flex; gap: 10px;">
-                <button onclick="closeDeleteModal()" style="flex: 1; padding: 12px; border-radius: 10px; background: #f1f5f9; color: var(--text-main); font-weight: 700; border: none; cursor: pointer;">Cancel</button>
-                <button id="confirmDeleteBtn" style="flex: 1; padding: 12px; border-radius: 10px; background: #ef4444; color: white; font-weight: 700; border: none; cursor: pointer; box-shadow: 0 4px 15px rgba(239, 68, 68, 0.3);">Yes, Delete</button>
+                <button class="btn-cancel" style="flex:1;" onclick="closeDeleteModal()">Cancel</button>
+                <button id="confirmDeleteBtn" style="flex:1; padding:12px; border-radius:10px; background:#ef4444; color:white; font-weight:700; border:none; cursor:pointer;">Yes, Delete</button>
             </div>
         </div>
     </div>
 
-    <!-- 🔥 NAYA: Premium Add Table Modal -->
-    <div id="premiumTableModal" class="modal-overlay" style="display: none; z-index: 999999;">
-        <div class="modal-box">
+    <!-- 🚪 LOGOUT CONFIRM MODAL -->
+    <div id="logoutConfirmModal" class="modal-overlay" style="display: none;">
+        <div class="modal-box" style="width: 340px; max-width: 90vw; text-align: center;">
+            <div style="background: rgba(239, 68, 68, 0.1); width: 60px; height: 60px; border-radius: 50%; display: flex; justify-content: center; align-items: center; margin: 0 auto 15px auto;">
+                <i class="ph-bold ph-sign-out" style="font-size: 30px; color: #ef4444;"></i>
+            </div>
+            <h2>Logout Dashboard?</h2>
+            <p style="margin-top: 8px;">Do you really want to logout from your POS panel?</p>
+            <div style="display: flex; gap: 10px;">
+                <button class="btn-cancel" style="flex:1;" onclick="closeLogoutModal()">No</button>
+                <button onclick="executeLogout()" style="flex:1; padding:12px; border-radius:10px; background:#ef4444; color:white; font-weight:700; border:none; cursor:pointer;">Yes, Logout</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 🪑 ADD NEW TABLE MODAL -->
+    <div id="addTableModal" class="modal-overlay" style="display: none;">
+        <div class="modal-box" style="width: 340px; max-width: 90vw; text-align: center;">
+            <div style="background: rgba(59, 130, 246, 0.1); width: 60px; height: 60px; border-radius: 50%; display: flex; justify-content: center; align-items: center; margin: 0 auto 15px auto;">
+                <i class="ph-fill ph-squares-four" style="font-size: 28px; color: #3b82f6;"></i>
+            </div>
+            <h2>Add New Table</h2>
+            <p style="margin-top: 6px;">Enter the table number to create a QR table.</p>
+            <div class="input-group">
+                <input type="number" id="newTableInput" placeholder="Table No. (e.g., 5)" style="width: 100%; padding: 14px; border: 1px solid #e2e8f0; border-radius: 12px; font-size: 18px; font-weight: 800; text-align: center; outline: none;">
+            </div>
+            <div id="addTableError" style="color: #ef4444; font-size: 12px; font-weight: 700; margin-bottom: 12px; display: none;"></div>
+            <div style="display: flex; gap: 10px;">
+                <button class="btn-cancel" style="flex:1;" onclick="document.getElementById('addTableModal').style.display='none'; document.getElementById('addTableModal').classList.remove('show');">Cancel</button>
+                <button class="btn-primary" style="flex:1;" onclick="confirmAddNewTable()">Add Table</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 🗑️ DELETE TABLE MODAL -->
+    <div id="deleteTableModal" class="modal-overlay" style="display: none;">
+        <div class="modal-box" style="width: 340px; max-width: 90vw; text-align: center;">
+            <div style="background: rgba(239, 68, 68, 0.1); width: 60px; height: 60px; border-radius: 50%; display: flex; justify-content: center; align-items: center; margin: 0 auto 15px auto;">
+                <i class="ph-fill ph-trash" style="font-size: 28px; color: #ef4444;"></i>
+            </div>
+            <h2>Remove Table?</h2>
+            <p style="margin-top: 8px;">Are you sure you want to delete this table?</p>
+            <div style="display: flex; gap: 10px;">
+                <button class="btn-cancel" style="flex:1;" onclick="closeDeleteTableModal()">Cancel</button>
+                <button onclick="confirmDeleteTableAction()" style="flex:1; padding:12px; border-radius:10px; background:#ef4444; color:white; font-weight:700; border:none; cursor:pointer;">Yes, Remove</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 👤 CUSTOMER LIFETIME HISTORY MODAL -->
+    <div id="customerHistoryModal" class="modal-overlay" style="display: none;">
+        <div class="modal-box" style="width: 460px; max-width: 94vw; max-height: 85vh; display: flex; flex-direction: column;">
             <div class="modal-header">
-                <h2>Add New Table</h2>
-                <i class="ph-bold ph-x close-modal" onclick="closeTableModal()"></i>
-            </div>
-            <div class="modal-body">
-                <p>Enter the table number or name to generate a new QR code.</p>
-                <div class="input-group">
-                    <label>Table Number</label>
-                    <div class="input-box">
-                        <i class="ph-bold ph-hash"></i>
-                        <input type="text" id="newTableName" placeholder="e.g., Table 5">
-                    </div>
+                <div>
+                    <h2 id="custModalName">Customer Name</h2>
+                    <span id="custModalPhone" style="font-size: 12px; color: var(--text-sub); font-weight: 600;">+91 0000000000</span>
                 </div>
+                <i class="ph-bold ph-x close-modal" onclick="closeCustomerHistoryModal()"></i>
             </div>
-            <div class="modal-footer">
-                <button class="btn-cancel" onclick="closeTableModal()">Cancel</button>
-                <button class="btn-primary" onclick="confirmAddTable()">Create Table</button>
+            <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 12px 0; background: #f8fafc; padding: 12px; border-radius: 12px; text-align: center;">
+                <div><span style="font-size: 10px; color: var(--text-sub); font-weight: 700;">TOTAL SPEND</span><div id="custModalSpend" style="font-size: 15px; font-weight: 800; color: #10b981;">₹0</div></div>
+                <div><span style="font-size: 10px; color: var(--text-sub); font-weight: 700;">ORDERS</span><div id="custModalCount" style="font-size: 15px; font-weight: 800;">0</div></div>
+                <div><span style="font-size: 10px; color: var(--text-sub); font-weight: 700;">FAVORITE</span><div id="custModalFav" style="font-size: 12px; font-weight: 800; color: var(--primary);">N/A</div></div>
             </div>
+            <div id="customer-orders-timeline" style="overflow-y: auto; flex: 1; display: flex; flex-direction: column; gap: 10px;"></div>
         </div>
     </div>
 
-    <!-- 🔥 STEP 2: CHART.JS ENGINE & SCRIPT YAHAN HAI 🔥 -->
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels"></script>
-    
+    <!-- 🔑 FORGOT PASSWORD MODAL -->
+    <div id="forgotPassModal" class="modal-overlay" style="display: none;">
+        <div class="modal-box" style="width: 360px; max-width: 90vw; text-align: center;">
+            <h2>Reset Password</h2>
+            <p style="margin-top: 6px;">Enter your registered email to receive a password reset link.</p>
+            <div class="input-group">
+                <div class="input-box"><i class="ph-fill ph-envelope"></i><input type="email" id="resetEmailInput" placeholder="manager@restaurant.com"></div>
+            </div>
+            <div style="display: flex; gap: 10px;">
+                <button class="btn-cancel" style="flex:1;" onclick="closeForgotPassword()">Cancel</button>
+                <button id="btnSendReset" class="btn-primary" style="flex:1;" onclick="executePasswordReset()">Send Link</button>
+            </div>
+            <div id="resetFeedbackMsg" style="display: none; margin-top: 12px; font-size: 12px; font-weight: 700;"></div>
+        </div>
+    </div>
+
+    <!-- 🔒 CHANGE PASSWORD MODAL -->
+    <div id="changePassModal" class="modal-overlay" style="display: none;">
+        <div class="modal-box" style="width: 360px; max-width: 90vw; text-align: center;">
+            <h2>Change Password</h2>
+            <p style="margin-top: 6px;">Create a new strong password for your account.</p>
+            <div class="input-group">
+                <div class="input-box"><i class="ph-fill ph-lock"></i><input type="password" id="newPassInput" placeholder="New Password"></div>
+            </div>
+            <div class="input-group">
+                <div class="input-box"><i class="ph-fill ph-check-circle"></i><input type="password" id="confirmNewPassInput" placeholder="Confirm New Password"></div>
+            </div>
+            <div style="display: flex; gap: 10px;">
+                <button class="btn-cancel" style="flex:1;" onclick="document.getElementById('changePassModal').classList.remove('show'); document.getElementById('changePassFeedback').style.display='none';">Cancel</button>
+                <button id="btnUpdatePass" class="btn-primary" style="flex:1;" onclick="updateAdminPassword()">Update</button>
+            </div>
+            <div id="changePassFeedback" style="display: none; margin-top: 12px; font-size: 12px; font-weight: 700;"></div>
+        </div>
+    </div>
+
+    <!-- 🚀 HIDDEN PREMIUM QR STANDEE FOR DOWNLOAD -->
+    <div id="premium-qr-export" style="position: absolute; left: -9999px; top: 0; width: 800px; background: #ffffff; font-family: 'Arial', sans-serif; overflow: hidden;">
+        <div style="background: linear-gradient(135deg, #FF6B00, #E53935); color: white; text-align: center; padding: 50px 20px; border-bottom: 12px solid #1C1C1E;">
+            <h1 id="export-brand-name" style="font-size: 56px; margin: 0; font-weight: 900; text-transform: uppercase;">RESTAURANT MENU</h1>
+            <p style="font-size: 18px; margin-top: 12px; font-weight: bold; letter-spacing: 2px;">SMART MENU • FAST SERVICE • HAPPY DINERS</p>
+        </div>
+        <div style="text-align: center; font-size: 42px; font-weight: 900; color: #1C1C1E; margin-top: 45px;">SCAN TO VIEW<br>MENU & ORDER</div>
+        <div style="text-align: center; margin: 35px auto;">
+            <div id="export-qr-box" style="border: 8px solid #FF6B00; border-radius: 32px; padding: 25px; display: inline-block; background: white;"></div>
+        </div>
+        <div style="background: #f4f6fa; padding: 30px; text-align: center; margin-top: 30px; font-size: 24px; font-weight: 800; color: #2b3674;">
+            Powered by Qrio Smart Menu
+        </div>
+    </div>
+
+    <!-- 🖨️ THERMAL PRINTER RECEIPT TEMPLATE -->
+    <div id="print-receipt" style="display: none; background: white; color: black; font-family: monospace; padding: 10px;">
+        <div style="text-align: center; margin-bottom: 10px;">
+            <h2 id="print-hotel-name" style="margin: 0; font-size: 18px; font-weight: 800;">Qrio POS</h2>
+            <p style="margin: 0; font-size: 10px;">--------------------------</p>
+        </div>
+        <div style="margin-bottom: 10px; font-size: 12px;">
+            <p style="margin: 2px 0;"><strong>Order ID:</strong> #<span id="print-order-id">1234</span></p>
+            <p style="margin: 2px 0;"><strong>Type:</strong> <span id="print-type">Dine-in</span></p>
+            <p style="margin: 0; font-size: 10px;">--------------------------</p>
+        </div>
+        <table style="width: 100%; font-size: 12px; text-align: left; border-collapse: collapse;">
+            <thead><tr><th>Item</th><th style="text-align: center;">Qty</th><th style="text-align: right;">Amt</th></tr></thead>
+            <tbody id="print-items-body"></tbody>
+        </table>
+        <div style="margin-top: 10px; font-size: 12px;">
+            <p style="margin: 0; font-size: 10px;">--------------------------</p>
+            <h3 style="margin: 5px 0; font-size: 14px; text-align: right;">Total: ₹<span id="print-total">0</span></h3>
+        </div>
+    </div>
+
+    <!-- 🔥 CONNECTING TO FIREBASE & ADMIN LOGIC -->
+    <script type="module" src="admin.js?v=15"></script>
+
+    <!-- 🔥 V2 VIEW SWITCHER, SPARKLINES & RECENT ORDERS SYNC -->
     <script>
-        // Modal Controls JS
-        const premiumModal = document.getElementById('premiumTableModal');
-        // Open Modal
-        document.getElementById('addTableBtn').addEventListener('click', () => {
-            premiumModal.style.display = 'flex';
-        });
-        // Close Modal
-        function closeTableModal() {
-            premiumModal.style.display = 'none';
-        }
-        // Save Button (Baad me isko database se jodenge)
-        function confirmAddTable() {
-            const tableVal = document.getElementById('newTableName').value;
-            if(tableVal) {
-                alert("Awesome! Connecting " + tableVal + " to Database next...");
-                closeTableModal();
-            } else {
-                alert("Please enter a table name!");
-            }
-        }
-        
-        // 🚀 SMART TAB SWITCHING LOGIC
-        function switchView(viewName) {
-            // Humare saare views ki list
-            const allViews = ['dashboard', 'live-orders', 'menus', 'tables', 'inventory', 'staff', 'customers', 'offers', 'reviews', 'analytics', 'settings'];
-            
+        window.toggleSidebarV2 = () => {
+            const sb = document.getElementById('v2Sidebar');
+            const bd = document.getElementById('sidebarBackdrop');
+            if (sb) sb.classList.toggle('open');
+            if (bd) bd.classList.toggle('show');
+        };
+
+        window.switchView = (viewName) => {
+            const allViews = ['dashboard', 'live-orders', 'history', 'menus', 'tables', 'customers', 'analytics', 'settings'];
             allViews.forEach(v => {
-                // 1. Pages ko hide/show karna
                 const viewEl = document.getElementById('view-' + v);
                 if (viewEl) viewEl.style.display = (v === viewName) ? 'block' : 'none';
-                
-                // 2. Sidebar me Orange color (Active class) lagana/hatana
+
                 const navEl = document.getElementById('nav-' + v);
                 if (navEl) navEl.classList.toggle('active', v === viewName);
             });
 
-            // Agar Tables page khula hai, toh JS ko signal do ki tables paint kare
+            // Mobile sidebar close karo view select karne par
+            const sb = document.getElementById('v2Sidebar');
+            const bd = document.getElementById('sidebarBackdrop');
+            if (sb) sb.classList.remove('open');
+            if (bd) bd.classList.remove('show');
+
             if (viewName === 'tables' && typeof window.renderTables === 'function') {
-                window.renderTables(); 
+                window.renderTables();
             }
+            if (viewName === 'history' && typeof window.renderPastOrdersList === 'function') {
+                window.renderPastOrdersList();
+            }
+            if (viewName === 'settings' && typeof window.switchTab === 'function') {
+                window.switchTab('settings');
+            }
+        };
+
+        // Mini Sparkline Charts
+        const ctxSession = document.getElementById('miniSessionChart');
+        if (ctxSession) {
+            new Chart(ctxSession.getContext('2d'), {
+                type: 'line',
+                data: {
+                    labels: ['M', 'T', 'W', 'T', 'F', 'S', 'S'],
+                    datasets: [{ data: [40, 55, 45, 70, 60, 85, 90], borderColor: '#3b82f6', borderWidth: 2, tension: 0.4, pointRadius: 0 }]
+                },
+                options: {
+                    responsive: true, maintainAspectRatio: false,
+                    plugins: { legend: { display: false }, tooltip: { enabled: false }, datalabels: { display: false } },
+                    scales: { x: { display: false }, y: { display: false } }
+                }
+            });
         }
 
-        // 2. MINI SESSIONS CHART (Sparkline style)
-        const ctxSession = document.getElementById('miniSessionChart').getContext('2d');
-        new Chart(ctxSession, {
-            type: 'line',
-            data: {
-                labels: ['M', 'T', 'W', 'T', 'F', 'S', 'S'],
-                datasets: [{
-                    data: [40, 55, 45, 70, 60, 85, 90],
-                    borderColor: '#3b82f6', // Light Blue
-                    borderWidth: 2,
-                    tension: 0.4,
-                    pointRadius: 0
-                }]
-            },
-            options: {
-                responsive: true, maintainAspectRatio: false,
-                plugins: { legend: { display: false }, tooltip: { enabled: false } },
-                scales: { x: { display: false }, y: { display: false } }
-            }
-        });
+        const ctxCustomer = document.getElementById('miniCustomerChart');
+        if (ctxCustomer) {
+            new Chart(ctxCustomer.getContext('2d'), {
+                type: 'line',
+                data: {
+                    labels: ['M', 'T', 'W', 'T', 'F', 'S', 'S'],
+                    datasets: [{ data: [10, 25, 15, 30, 28, 45, 50], borderColor: '#f97316', backgroundColor: 'rgba(249, 115, 22, 0.1)', borderWidth: 2, fill: true, tension: 0.4, pointRadius: 0 }]
+                },
+                options: {
+                    responsive: true, maintainAspectRatio: false,
+                    plugins: { legend: { display: false }, tooltip: { enabled: false }, datalabels: { display: false } },
+                    scales: { x: { display: false }, y: { display: false } }
+                }
+            });
+        }
 
-        // 3. MINI CUSTOMER RATE CHART (Sparkline style)
-        const ctxCustomer = document.getElementById('miniCustomerChart').getContext('2d');
-        new Chart(ctxCustomer, {
-            type: 'line',
-            data: {
-                labels: ['M', 'T', 'W', 'T', 'F', 'S', 'S'],
-                datasets: [{
-                    data: [10, 25, 15, 30, 28, 45, 50],
-                    borderColor: '#f97316', // Orange
-                    backgroundColor: 'rgba(249, 115, 22, 0.1)',
-                    borderWidth: 2,
-                    fill: true,
-                    tension: 0.4,
-                    pointRadius: 0
-                }]
-            },
-            options: {
-                responsive: true, maintainAspectRatio: false,
-                plugins: { legend: { display: false }, tooltip: { enabled: false } },
-                scales: { x: { display: false }, y: { display: false } }
-            }
-        });
-    </script>
-    <!-- 🔥 CONNECTING TO FIREBASE & ADMIN LOGIC 🔥 -->
-    <script type="module" src="admin.js"></script>
-    
-    <!-- 🔥 V2 CUSTOM ENGINE: LIVE ORDERS TABLE RENDERER 🔥 -->
-    <script>
+        // Dashboard Recent Orders Table & Restaurant Name Sync
         setInterval(() => {
-            // Agar admin.js ne orders Firebase se nikal liye hain
-            if(window.allOrdersMaster) {
-                
-                // 1. DASHBOARD WALA CHHOTA TABLE (Recent 5 Orders)
-                const miniTbody = document.getElementById('v2-recent-orders-list');
-                if(miniTbody && window.allOrdersMaster.length > 0) {
-                    let miniHtml = '';
-                    let recentOrders = window.allOrdersMaster.slice(0, 5);
-                    recentOrders.forEach(o => {
-                        let statusClass = 'status-prep'; 
-                        if(o.status === 'Completed' || o.status === 'Served') statusClass = 'status-done';
-                        else if(o.status === 'Ready' || o.status === 'Accepted') statusClass = 'status-ready';
-                        
-                        let name = o.customerName && o.customerName !== 'N/A' ? o.customerName : 'Guest';
-                        let initial = name.charAt(0).toUpperCase();
+            const brandEl = document.getElementById('admin-restaurant-name');
+            const ownerEl = document.getElementById('header-owner-name');
+            if (brandEl && ownerEl && brandEl.innerText && brandEl.innerText !== 'Qrio.') {
+                ownerEl.innerText = brandEl.innerText;
+            }
 
-                        miniHtml += `
+            if (window.allOrdersMaster) {
+                const miniTbody = document.getElementById('v2-recent-orders-list');
+                if (miniTbody && window.allOrdersMaster.length > 0) {
+                    miniTbody.innerHTML = window.allOrdersMaster.slice(0, 6).map(o => {
+                        let statusClass = 'status-prep';
+                        if (o.status === 'Completed' || o.status === 'Served') statusClass = 'status-done';
+                        else if (o.status === 'Ready' || o.status === 'Accepted') statusClass = 'status-ready';
+
+                        const name = o.customerName && o.customerName !== 'N/A' ? o.customerName : `Table ${o.tableNumber || 'Guest'}`;
+                        const initial = name.charAt(0).toUpperCase();
+
+                        return `
                         <tr>
-                            <td style="font-weight: 700; color: var(--primary);">#QR-${o.docId.substring(0,4).toUpperCase()}</td>
+                            <td style="font-weight: 700; color: var(--primary);">#${o.docId.slice(-4).toUpperCase()}</td>
                             <td>
                                 <div class="customer-info">
                                     <div class="avatar">${initial}</div>
@@ -760,199 +889,12 @@
                             <td style="font-weight: 700;">₹${o.totalAmount}</td>
                             <td><span class="status-badge ${statusClass}">${o.status}</span></td>
                         </tr>`;
-                    });
-                    miniTbody.innerHTML = miniHtml;
-                } else if(miniTbody && window.allOrdersMaster.length === 0) {
-                    miniTbody.innerHTML = `<tr><td colspan="4" style="text-align: center; color: var(--text-sub);">No orders found.</td></tr>`;
-                }
-
-                // 2. LIVE ORDERS WALA BADA FULL TABLE (All Orders with Buttons)
-                const fullTbody = document.getElementById('v2-full-orders-list');
-                if(fullTbody && window.allOrdersMaster.length > 0) {
-                    let fullHtml = '';
-                    window.allOrdersMaster.forEach(o => {
-                        let statusClass = 'status-prep'; 
-                        if(o.status === 'Completed' || o.status === 'Served') statusClass = 'status-done';
-                        else if(o.status === 'Ready' || o.status === 'Accepted') statusClass = 'status-ready';
-
-                        // Action Buttons Logic
-                        let actionBtns = '';
-                        if(o.status === 'Pending' || o.status === 'New') {
-                            actionBtns = `
-                                <button onclick="updateOrderStatus('${o.docId}', 'Accepted')" style="background: #10b981; color: white; border: none; padding: 6px 12px; border-radius: 8px; cursor: pointer; font-size: 11px; font-weight: 700; box-shadow: 0 4px 10px rgba(16, 185, 129, 0.2);">Accept</button>
-                                <button onclick="updateOrderStatus('${o.docId}', 'Cancelled')" style="background: #ef4444; color: white; border: none; padding: 6px 12px; border-radius: 8px; cursor: pointer; font-size: 11px; font-weight: 700; margin-left: 5px; box-shadow: 0 4px 10px rgba(239, 68, 68, 0.2);">Reject</button>
-                            `;
-                        } else if(o.status === 'Accepted' || o.status === 'Preparing') {
-                            actionBtns = `
-                                <button onclick="updateOrderStatus('${o.docId}', 'Completed')" style="background: #4361ee; color: white; border: none; padding: 6px 12px; border-radius: 8px; cursor: pointer; font-size: 11px; font-weight: 700; box-shadow: 0 4px 10px rgba(67, 97, 238, 0.2);">Mark Ready</button>
-                            `;
-                        } else {
-                            actionBtns = `<span style="font-size: 11px; color: var(--text-sub); font-weight: 600;"><i class="ph-bold ph-check-circle"></i> Done</span>`;
-                        }
-
-                        let timeStr = o.timestamp ? new Date(o.timestamp).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'}) : 'N/A';
-                        let tblName = o.tableName && o.tableName !== 'N/A' ? o.tableName : 'Takeaway';
-                        let cName = o.customerName && o.customerName !== 'N/A' ? o.customerName : 'Guest';
-
-                        fullHtml += `
-                        <tr>
-                            <td style="font-weight: 700; color: var(--primary);">#QR-${o.docId.substring(0,4).toUpperCase()}</td>
-                            <td style="font-size: 12px; color: var(--text-sub); font-weight: 600;">${timeStr}</td>
-                            <td>
-                                <div style="font-weight: 700; color: var(--text-main); font-size: 13px;">${cName}</div>
-                                <div style="font-size: 11px; color: var(--text-sub); font-weight: 600;">Table: ${tblName}</div>
-                            </td>
-                            <td style="font-weight: 800; color: var(--text-main);">₹${o.totalAmount}</td>
-                            <td><span class="status-badge ${statusClass}">${o.status}</span></td>
-                            <td>${actionBtns}</td>
-                        </tr>`;
-                    });
-                    fullTbody.innerHTML = fullHtml;
-                } else if(fullTbody && window.allOrdersMaster.length === 0) {
-                    fullTbody.innerHTML = `<tr><td colspan="6" style="text-align: center; padding: 50px; color: var(--text-sub);"><i class="ph-bold ph-shopping-bag" style="font-size: 40px; margin-bottom: 10px; opacity: 0.5;"></i><br>No live orders right now.</td></tr>`;
+                    }).join('');
+                } else if (miniTbody && window.allOrdersMaster.length === 0) {
+                    miniTbody.innerHTML = `<tr><td colspan="4" style="text-align: center; color: var(--text-sub); padding: 20px;">No orders yet.</td></tr>`;
                 }
             }
-        }, 1500); // Har 1.5 second me update hoga
-    <!-- 🔥 ULTRA-SMART ENGINE: Toggles, Timers & New Order Alerts -->
-    <script>
-        let previousOrderCount = 0;
-        let isFirstLoad = true;
-
-        // 1. Create the hidden "NEW" badge in header
-        const newHeader = document.querySelector('.live-left-col > .dashboard-card:nth-child(2) h3');
-        if (newHeader && !document.getElementById('smart-new-alert')) {
-            newHeader.innerHTML += '<span id="smart-new-alert" class="new-alert-dot" style="display: none;">NEW 🔴</span>';
-        }
-
-        setInterval(() => {
-            // 2. ISOLATED iOS Toggle Tracker (Ab ek sath sab click nahi honge)
-            document.querySelectorAll('.order-card').forEach(card => {
-                const paymentBtn = card.querySelector('.card-badge-row button');
-                if (paymentBtn) {
-                    let btnText = paymentBtn.innerText.toUpperCase();
-                    // Sirf usi specific card ke button ko update karega
-                    if (btnText.includes('PAID') && !btnText.includes('UNPAID')) {
-                        paymentBtn.classList.add('paid-active');
-                    } else {
-                        paymentBtn.classList.remove('paid-active');
-                    }
-                }
-            });
-
-            // 3. Timer Color Logic (Red if > 30m)
-            document.querySelectorAll('.time-ago-tracker').forEach(timeText => {
-                let text = timeText.innerText.toLowerCase();
-                let isOverdue = text.includes('hour') || text.includes('day') || (text.includes('min') && parseInt(text.match(/\d+/)?.[0] || 0) >= 30);
-                timeText.style.setProperty('color', isOverdue ? '#EF4444' : '#14213D', 'important');
-            });
-
-            // 4. INTELLIGENT NEW ORDER DETECTOR
-            const currentOrders = document.querySelectorAll('#admin-new-orders .order-card').length;
-            const alertBadge = document.getElementById('smart-new-alert');
-            
-            if (alertBadge) {
-                // Agar orders badh gaye aur ye page ka pehla load nahi hai
-                if (currentOrders > previousOrderCount && !isFirstLoad) {
-                    alertBadge.style.display = 'inline-flex'; // Badge on!
-                }
-                previousOrderCount = currentOrders;
-                isFirstLoad = false;
-            }
-        }, 1000);
-
-        // 5. CLEAR NOTIFICATION ON CLICK
-        // Agar admin New Orders column me kahin bhi click karega, badge gayab ho jayega
-        document.getElementById('admin-new-orders')?.addEventListener('click', () => {
-            const alertBadge = document.getElementById('smart-new-alert');
-            if (alertBadge) alertBadge.style.display = 'none';
-        });
-    </script>
- <!-- 🔥 SMART ENGINE V6 (Flawless Dot Logic & Click Hide) -->
-    <script>
-        let prevOrder = 0, prevWaiter = 0, prevKitchen = 0;
-        let isFirstLoad = true;
-
-        // 1. Create the hidden "NEW" badges for ALL 3 headers
-        const newOrderHeader = document.querySelector('.live-left-col > .dashboard-card:nth-child(2) h3');
-        if (newOrderHeader && !document.getElementById('smart-new-order-alert')) {
-            newOrderHeader.insertAdjacentHTML('beforeend', '<span id="smart-new-order-alert" class="new-alert-dot" style="display: none;">NEW 🔴</span>');
-        }
-
-        const waiterHeader = document.querySelector('#action-center-container .card-header h3');
-        if (waiterHeader && !document.getElementById('smart-waiter-alert')) {
-            waiterHeader.insertAdjacentHTML('beforeend', '<span id="smart-new-waiter-alert" class="new-alert-dot" style="display: none;">NEW 🔴</span>');
-        }
-
-        const kitchenHeader = document.querySelector('.dashboard-card:has(#admin-active-orders) h3');
-        if (kitchenHeader && !document.getElementById('smart-kitchen-alert')) {
-            kitchenHeader.insertAdjacentHTML('beforeend', '<span id="smart-kitchen-alert" class="new-alert-dot" style="display: none;">NEW 🔴</span>');
-        }
-
-        // 2. THE BRAIN (Checks every second)
-        setInterval(() => {
-            // Waiter Auto-Time
-            document.querySelectorAll('.action-alert').forEach(alert => {
-                if (!alert.dataset.timeAdded) {
-                    let timeString = new Date().toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
-                    let textDiv = alert.querySelector('div');
-                    if (textDiv) {
-                        let timeSpan = document.createElement('span');
-                        timeSpan.className = 'waiter-time';
-                        timeSpan.innerHTML = timeString;
-                        textDiv.insertBefore(timeSpan, textDiv.lastElementChild);
-                    }
-                    alert.dataset.timeAdded = "true";
-                }
-            });
-            
-            // 🔥 NEW INCOMING LOGIC
-            const curOrder = document.querySelectorAll('#admin-new-orders .order-card').length;
-            const bOrder = document.getElementById('smart-new-order-alert');
-            if (bOrder) {
-                if (curOrder === 0) bOrder.style.display = 'none'; // Box khali toh dot gayab
-                else if (curOrder > prevOrder && !isFirstLoad) bOrder.style.display = 'inline-flex';
-            }
-            prevOrder = curOrder;
-
-            // 🔥 WAITER CALL LOGIC
-            const curWaiter = document.querySelectorAll('.action-alert').length;
-            const bWaiter = document.getElementById('smart-new-waiter-alert');
-            if (bWaiter) {
-                if (curWaiter === 0) bWaiter.style.display = 'none';
-                else if (curWaiter > prevWaiter && !isFirstLoad) bWaiter.style.display = 'inline-flex';
-            }
-            prevWaiter = curWaiter;
-
-            // 🔥 KITCHEN LOGIC
-            const curKitchen = document.querySelectorAll('#admin-active-orders .order-card').length;
-            const bKitchen = document.getElementById('smart-kitchen-alert');
-            if (bKitchen) {
-                if (curKitchen === 0) bKitchen.style.display = 'none';
-                else if (curKitchen > prevKitchen && !isFirstLoad) bKitchen.style.display = 'inline-flex';
-            }
-            prevKitchen = curKitchen;
-            
-            isFirstLoad = false;
-        }, 1000);
-
-        // 3. SMART CLICK HIDE (Kahin bhi click karo, apna dot gayab)
-        document.addEventListener('click', (e) => {
-            // Agar Incoming box ke kisi card par click hua
-            if (e.target.closest('#admin-new-orders')) {
-                const b = document.getElementById('smart-new-order-alert');
-                if (b) b.style.display = 'none';
-            }
-            // Agar Waiter box me click hua
-            if (e.target.closest('#action-alerts-list')) {
-                const b = document.getElementById('smart-new-waiter-alert');
-                if (b) b.style.display = 'none';
-            }
-            // Agar Kitchen box me click hua
-            if (e.target.closest('#admin-active-orders')) {
-                const b = document.getElementById('smart-kitchen-alert');
-                if (b) b.style.display = 'none';
-            }
-        });
+        }, 1500);
     </script>
 </body>
 </html>
