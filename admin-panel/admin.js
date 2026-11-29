@@ -837,6 +837,7 @@ window.openModal = () => {
     document.getElementById('dishEmoji').value = "";
     document.getElementById('dishName').value = "";
     document.getElementById('dishCategory').value = "Starters";
+    if (document.getElementById('dishFoodType')) document.getElementById('dishFoodType').value = "Veg";
     document.getElementById('dishPrice').value = "";
     document.getElementById('dishPriceHalf').value = "";
     document.getElementById('dishPricePiece').value = "";
@@ -858,6 +859,9 @@ window.editDish = (id) => {
         document.getElementById('dishEmoji').value = dish.emoji || "🍲";
         document.getElementById('dishName').value = dish.name;
         document.getElementById('dishCategory').value = dish.category;
+        if (document.getElementById('dishFoodType')) {
+            document.getElementById('dishFoodType').value = dish.foodType || ((dish.emoji && dish.emoji.includes('🔴')) || dish.category === 'Non-Veg' ? "Non-Veg" : "Veg");
+        }
         document.getElementById('dishPrice').value = dish.price;
         document.getElementById('dishPriceHalf').value = dish.priceHalf || "";
         document.getElementById('dishPricePiece').value = dish.pricePiece || "";
@@ -871,6 +875,14 @@ window.editDish = (id) => {
 };
 
 window.saveDish = async () => {
+    const dishNameVal = document.getElementById('dishName').value.trim();
+    const dishPriceVal = parseFloat(document.getElementById('dishPrice').value);
+
+    if (!dishNameVal || isNaN(dishPriceVal) || dishPriceVal <= 0) {
+        alert("Please enter a valid Dish Name and Price!");
+        return;
+    }
+
     const btn = document.getElementById('saveBtn');
     btn.innerHTML = 'Saving <i class="ph-bold ph-spinner ph-spin"></i>'; btn.disabled = true;
     const id = document.getElementById('dishId').value;
@@ -878,9 +890,10 @@ window.saveDish = async () => {
 
     const data = {
         emoji: document.getElementById('dishEmoji').value,
-        name: document.getElementById('dishName').value,
+        name: dishNameVal,
         category: document.getElementById('dishCategory').value,
-        price: parseFloat(document.getElementById('dishPrice').value),
+        foodType: document.getElementById('dishFoodType') ? document.getElementById('dishFoodType').value : "Veg",
+        price: dishPriceVal,
         priceHalf: parseFloat(document.getElementById('dishPriceHalf').value) || null,
         pricePiece: parseFloat(document.getElementById('dishPricePiece').value) || null,
         modelUrl: document.getElementById('dishModel').value,
