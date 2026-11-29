@@ -635,7 +635,34 @@ window.renderCartModal = () => {
         </div>`;
     }
     if (isEmpty) list.innerHTML = '<div style="text-align:center; padding:30px 0;"><i class="ph-fill ph-shopping-cart" style="font-size:40px; color:var(--text-sub); opacity:0.3; margin-bottom:10px;"></i><p style="color:var(--text-sub); font-weight:600; margin:0;">Your cart is empty!</p></div>';
-    document.getElementById('bill-final').innerText = '₹' + totalPrice;
+
+    const gstPct = Number(window.restaurantGstPercent) || 0;
+    const gstAmt = (!isEmpty && gstPct > 0) ? Math.round((totalPrice * gstPct) / 100) : 0;
+    const grandTotal = totalPrice + gstAmt;
+
+    const billDetailsBox = document.querySelector('.bill-details');
+    if (billDetailsBox) {
+        let gstBox = document.getElementById('gst-breakdown-box');
+        if (gstAmt > 0) {
+            if (!gstBox) {
+                gstBox = document.createElement('div');
+                gstBox.id = 'gst-breakdown-box';
+                billDetailsBox.prepend(gstBox);
+            }
+            gstBox.innerHTML = `
+                <div style="display:flex; justify-content:space-between; font-size:13px; color:var(--text-sub); margin-bottom:6px; font-weight:600;">
+                    <span>Item Subtotal</span><span>₹${totalPrice}</span>
+                </div>
+                <div style="display:flex; justify-content:space-between; font-size:13px; color:var(--text-sub); margin-bottom:12px; padding-bottom:10px; border-bottom:1px dashed var(--border-light); font-weight:600;">
+                    <span>GST (${gstPct}%)</span><span>+ ₹${gstAmt}</span>
+                </div>
+            `;
+        } else if (gstBox) {
+            gstBox.remove();
+        }
+    }
+
+    document.getElementById('bill-final').innerText = '₹' + grandTotal;
 };
 
 window.deleteCartItem = (key) => { delete window.cart[key]; window.saveCart(); window.triggerHapticPop(); window.updateGlobalCartUI(); window.checkCartForCurrentDish(); window.renderCartModal(); };
@@ -769,14 +796,18 @@ window.placeOrder = async () => {
     const btn = document.getElementById('checkoutBtn'); btn.innerHTML = 'Processing...'; btn.style.background = "#FF9F00"; btn.style.boxShadow = "none"; btn.disabled = true;
     const modalContent = document.querySelector('.cart-content'); modalContent.style.opacity = "0.5";
 
-    let orderItems = []; let grandTotal = 0;
-    for (let k in window.cart) { 
-        orderItems.push({ id: window.cart[k].id || "", name: window.cart[k].name || "", price: window.cart[k].price || 0, variant: window.cart[k].variant || "", qty: window.cart[k].qty || 1 }); 
-        grandTotal += (window.cart[k].price * window.cart[k].qty); 
+    let orderItems = []; let subTotal = 0;
+    for (let k in window.cart) {
+        orderItems.push({ id: window.cart[k].id || "", name: window.cart[k].name || "", price: window.cart[k].price || 0, variant: window.cart[k].variant || "", qty: window.cart[k].qty || 1 });
+        subTotal += (window.cart[k].price * window.cart[k].qty);
     }
 
+    const gstPercent = Number(window.restaurantGstPercent) || 0;
+    const gstAmount = gstPercent > 0 ? Math.round((subTotal * gstPercent) / 100) : 0;
+    const grandTotal = subTotal + gstAmount;
+
     try {
-        const docRef = await addDoc(collection(db, "orders"), { restaurantId: window.currentRestaurantId, orderType: window.currentOrderType || "Dine-in", tableNumber: String(tableNo || "N/A"), customerName: String(custName || "N/A"), customerPhone: String(custPhone || "N/A"), chefNotes: String(notes || "None"), items: orderItems, totalAmount: Number(grandTotal), status: 'New', paymentMethod: 'Cash', timestamp: new Date() });
+        const docRef = await addDoc(collection(db, "orders"), { restaurantId: window.currentRestaurantId, orderType: window.currentOrderType || "Dine-in", tableNumber: String(tableNo || "N/A"), customerName: String(custName || "N/A"), customerPhone: String(custPhone || "N/A"), chefNotes: String(notes || "None"), items: orderItems, subTotal: Number(subTotal), gstPercent: Number(gstPercent), gstAmount: Number(gstAmount), totalAmount: Number(grandTotal), status: 'New', paymentMethod: 'Cash', timestamp: new Date() });
         let activeOrdersList = []; try { activeOrdersList = JSON.parse(localStorage.getItem(STORAGE_KEYS.orders) || '[]'); } catch(e) {}
         activeOrdersList.push(docRef.id); localStorage.setItem(STORAGE_KEYS.orders, JSON.stringify(activeOrdersList)); window.listenToLiveOrder(docRef.id); 
         window.cart = {}; localStorage.removeItem(STORAGE_KEYS.cart); document.getElementById('cookingNotes').value = ''; 
@@ -1051,6 +1082,9 @@ async function loadDynamicMenu() {
             `;
             return;
         }
+
+        window.restaurantGstPercent = Number(restaurant.gstPercent) || 0;
+        if (typeof window.renderCartModal === 'function') window.renderCartModal();
 
         document.title = `${restaurant.name} - Smart Menu`;
 
