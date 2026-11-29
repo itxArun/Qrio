@@ -529,8 +529,8 @@ window.loadDish = function(data) {
     document.getElementById('display-type-icon').innerHTML = `<i class="ph-fill ${iconClass}" style="color:${iconColor}"></i>`;
     document.getElementById('display-name').innerText = data.name; 
 
-    let currentPrice = data.price; let fakeOldPrice = currentPrice + Math.floor(currentPrice * 0.2);
-    document.getElementById('display-price').innerHTML = `<span style="font-size: 16px; color: #BDBDBD; text-decoration: line-through; margin-right: 8px; font-weight: 500;">₹${fakeOldPrice}</span>₹${currentPrice}`;
+    let currentPrice = data.price;
+    document.getElementById('display-price').innerHTML = `₹${currentPrice}`;
     
     const variantBox = document.getElementById('variant-box'); const btnHalf = document.getElementById('btn-half'); const btnFull = document.getElementById('btn-full'); const btnPiece = document.getElementById('btn-piece');
     btnHalf.style.display = data.priceHalf ? 'block' : 'none'; btnPiece.style.display = data.pricePiece ? 'block' : 'none';
@@ -560,7 +560,7 @@ window.loadDish = function(data) {
 window.selectVariant = (type) => {
     window.currentVariant = type; document.querySelectorAll('.var-btn').forEach(b => b.classList.remove('active')); document.getElementById('btn-' + type).classList.add('active');
     let selPrice = window.currentDish.price; if (type === 'half') selPrice = window.currentDish.priceHalf; else if (type === 'piece') selPrice = window.currentDish.pricePiece;
-    let fakeOldPrice = selPrice + Math.floor(selPrice * 0.2); document.getElementById('display-price').innerHTML = `<span style="font-size: 16px; color: #BDBDBD; text-decoration: line-through; margin-right: 8px; font-weight: 500;">₹${fakeOldPrice}</span>₹${selPrice}`;
+    document.getElementById('display-price').innerHTML = `₹${selPrice}`;
     window.checkCartForCurrentDish(); 
 };
 
@@ -1103,55 +1103,66 @@ window.addEventListener('DOMContentLoaded', () => {
     loadDynamicMenu();
 });
 // =======================================================
-// 🔥 FLY-TO-CART & HAPTIC VIBRATION LOGIC
+// 🔥 FLY-TO-CART & HAPTIC VIBRATION LOGIC (FIXED)
 // =======================================================
-
 window.triggerAddAnimation = (event, dishImgUrl) => {
-    // 📳 1. Haptic Vibration (Phone me halka jhatka)
     if (navigator.vibrate) {
-        navigator.vibrate(50); // 50 milliseconds ki smooth vibration
+        navigator.vibrate(50);
     }
 
-    // 🧽 2. Jelly Bounce on Button
-    const btn = event.currentTarget;
-    btn.classList.add('btn-bounce');
-    setTimeout(() => btn.classList.remove('btn-bounce'), 150);
+    const btn = event && event.currentTarget ? event.currentTarget : null;
+    if (btn) {
+        btn.classList.add('btn-bounce');
+        setTimeout(() => btn.classList.remove('btn-bounce'), 150);
+    }
 
-    // 🛒 3. Fly to Cart Magic
-    const cartIcon = document.getElementById('bottom-cart-icon'); // ⚠️ Dhyan do: Apne cart icon ki id 'bottom-cart-icon' zaroor rakhna!
-    if (!cartIcon) return;
+    const cartIcon = document.getElementById('cart-icon-target');
+    if (!cartIcon || !btn) return;
 
-    // Button aur Cart ki location pata karo
+    // Current dish ki photo automatic nikal lo agar URL pass nahi hua hai
+    let imgSrc = dishImgUrl;
+    if (!imgSrc && window.currentDish) {
+        if (Array.isArray(window.currentDish.images) && window.currentDish.images[0]) {
+            imgSrc = window.currentDish.images[0];
+        } else {
+            imgSrc = window.currentDish.image || window.currentDish.imageUrl || '';
+        }
+    }
+
     const btnRect = btn.getBoundingClientRect();
     const cartRect = cartIcon.getBoundingClientRect();
 
-    // Hawa me udne wali nayi image banao
-    const flyingImg = document.createElement('img');
-    flyingImg.src = dishImgUrl;
-    flyingImg.classList.add('flying-dish');
-    
-    // Starting position (Jahan button dabaya)
-    flyingImg.style.left = `${btnRect.left}px`;
-    flyingImg.style.top = `${btnRect.top}px`;
-    document.body.appendChild(flyingImg);
+    let flyingEl;
+    if (imgSrc && imgSrc.trim() !== '') {
+        flyingEl = document.createElement('img');
+        flyingEl.src = imgSrc;
+        flyingEl.classList.add('flying-dish');
+    } else {
+        // Agar photo nahi hai toh clean red pill udega (broken image nahi dikhegi)
+        flyingEl = document.createElement('div');
+        flyingEl.classList.add('flying-dish');
+        flyingEl.style.background = 'var(--primary-gradient)';
+        flyingEl.style.width = '24px';
+        flyingEl.style.height = '24px';
+    }
 
-    // 10ms baad image ko Cart ki taraf bhejo
+    flyingEl.style.left = `${btnRect.left + btnRect.width / 2 - 20}px`;
+    flyingEl.style.top = `${btnRect.top}px`;
+    document.body.appendChild(flyingEl);
+
     setTimeout(() => {
-        flyingImg.style.left = `${cartRect.left}px`;
-        flyingImg.style.top = `${cartRect.top}px`;
-        flyingImg.style.transform = 'scale(0.2) rotate(180deg)';
-        flyingImg.style.opacity = '0.3';
+        flyingEl.style.left = `${cartRect.left + 8}px`;
+        flyingEl.style.top = `${cartRect.top + 8}px`;
+        flyingEl.style.transform = 'scale(0.25) rotate(180deg)';
+        flyingEl.style.opacity = '0.3';
     }, 10);
 
-    // Animation khatam hone ke baad image hata do aur Cart ko bounce karao
     setTimeout(() => {
-        flyingImg.remove();
-        
-        // Cart icon jelly bounce
+        flyingEl.remove();
         cartIcon.style.transform = 'scale(1.3)';
         cartIcon.style.transition = 'transform 0.2s ease';
-        setTimeout(() => cartIcon.style.transform = 'scale(1)', 200);
-    }, 700); // 0.7s matching CSS transition
+        setTimeout(() => { cartIcon.style.transform = 'scale(1)'; }, 200);
+    }, 700);
 };
 // =======================================================
 // 🔗 AUTO-FILL TABLE FROM QR CODE URL
