@@ -1,0 +1,8 @@
+[{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "app.vercel.qrio_menu.twa",
+        "sha256_cert_fingerprints": ["15:60:8A:FB:CB:23:22:B3:25:74:43:14:CA:71:21:AB:19:7E:89:F7:45:BA:58:9D:88:09:A8:C9:25:59:AF:A4"]
+      }
+    }]
