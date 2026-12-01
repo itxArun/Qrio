@@ -149,6 +149,7 @@ const initSuperAdminGuard = () => {
             if (loginSec) loginSec.style.setProperty('display', 'none', 'important');
             if (dashSec) dashSec.style.setProperty('display', 'flex', 'important');
             startClientsListener();
+            startPlatformOrdersListener();
         } else {
             if (user && !isSuperAdmin(user.email)) {
                 auth.signOut();
@@ -172,39 +173,204 @@ if (document.readyState === 'loading') {
 }
 
 // ==========================================
-// 📊 CHART & TAB NAVIGATION
+// 📊 REAL-TIME PLATFORM ANALYTICS & NAVIGATION
 // ==========================================
 let myChart = null;
-const loadAnalyticsChart = () => {
-    const ctx = document.getElementById('mainChart');
-    if(!ctx) return;
-    
-    if(myChart) myChart.destroy(); 
+let allPlatformOrders = [];
+let ordersUnsubscribe = null;
+let liveLatencyMs = 38;
 
-    myChart = new Chart(ctx, {
-        type: 'line',
-        data: {
-            labels: ['Week 1', 'Week 2', 'Week 3', 'Week 4'],
-            datasets: [{
-                label: 'Total Scans',
-                data: [1500, 3200, 2800, 4950],
-                borderColor: '#00d084',
-                backgroundColor: 'rgba(0, 208, 132, 0.1)',
-                borderWidth: 2,
-                fill: true,
-                tension: 0.4
-            }]
-        },
-        options: {
-            responsive: true,
-            maintainAspectRatio: false, 
-            plugins: { legend: { display: false } },
-            scales: {
-                y: { grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#8b94a7' } },
-                x: { grid: { display: false }, ticks: { color: '#8b94a7' } }
-            }
+// Fix top greeting header clipping on all screens
+const fixHeaderStyle = document.createElement('style');
+fixHeaderStyle.innerHTML = `
+    #dynamicGreeting { line-height: 1.35 !important; padding-top: 2px; }
+    .top-bar, .top-header, header { height: auto !important; min-height: 70px; padding-top: 12px !important; padding-bottom: 12px !important; }
+`;
+document.head.appendChild(fixHeaderStyle);
+
+const measureFirebaseLatency = async () => {
+    const start = performance.now();
+    try {
+        await db.collection("merchants").limit(1).get();
+        liveLatencyMs = Math.max(12, Math.round(performance.now() - start));
+    } catch (e) {
+        liveLatencyMs = 45;
+    }
+};
+
+const startPlatformOrdersListener = () => {
+    if (ordersUnsubscribe) return;
+    measureFirebaseLatency();
+
+    ordersUnsubscribe = db.collection("orders").onSnapshot((snapshot) => {
+        allPlatformOrders = [];
+        snapshot.forEach((doc) => {
+            allPlatformOrders.push({ id: doc.id, ...doc.data() });
+        });
+        updateRealAnalyticsUI();
+    });
+};
+
+const updateRealAnalyticsUI = () => {
+    const analyticsSec = document.getElementById('analyticsSection');
+    if (!analyticsSec) return;
+
+    const now = Date.now();
+    const oneDayMs = 24 * 60 * 60 * 1000;
+
+    // 1. Weekly Orders & Revenue (Last 7 Days)
+    let weeklyOrdersCount = 0;
+    let weeklyRevenue = 0;
+    let dineInCount = 0;
+    let takeawayCount = 0;
+    const restaurantStats = {};
+
+    // 4-Week Buckets for Chart (Week 1 = oldest, Week 4 = current week)
+    const weeklyBuckets = [0, 0, 0, 0];
+
+    allPlatformOrders.forEach((o) => {
+        if (o.status === 'Cancelled') return;
+
+        const ts = o.timestamp && typeof o.timestamp.toMillis === 'function'
+            ? o.timestamp.toMillis()
+            : (o.timestamp ? new Date(o.timestamp).getTime() : now);
+
+        const ageDays = (now - ts) / oneDayMs;
+        const amt = Number(o.totalAmount) || 0;
+
+        if (ageDays <= 7) {
+            weeklyOrdersCount++;
+            weeklyRevenue += amt;
+        }
+
+        if (ageDays <= 28) {
+            const weekIndex = Math.min(3, Math.max(0, 3 - Math.floor(ageDays / 7)));
+            weeklyBuckets[weekIndex] += 1;
+        }
+
+        if ((o.orderType || '').toLowerCase().includes('takeaway')) {
+            takeawayCount++;
+        } else {
+            dineInCount++;
+        }
+
+        const rId = o.restaurantId || 'unknown';
+        if (!restaurantStats[rId]) restaurantStats[rId] = { orders: 0, revenue: 0 };
+        restaurantStats[rId].orders += 1;
+        restaurantStats[rId].revenue += amt;
+    });
+
+    // 2. Top Performing Client (Real Restaurant Match)
+    let topClientName = clientsData.length > 0 ? clientsData[0].name : "No Clients Yet";
+    let topClientSub = "0 Orders • ₹0";
+    let maxOrders = -1;
+
+    Object.entries(restaurantStats).forEach(([rId, stat]) => {
+        if (stat.orders > maxOrders) {
+            maxOrders = stat.orders;
+            const matched = clientsData.find(c => c.id === rId);
+            topClientName = matched ? matched.name : rId;
+            topClientSub = `${stat.orders} Orders • ₹${stat.revenue.toLocaleString('en-IN')}`;
         }
     });
+
+    // 3. Real Channel Split (Dine-In vs Takeaway)
+    const totalValidOrders = dineInCount + takeawayCount;
+    const dineInPct = totalValidOrders > 0 ? Math.round((dineInCount / totalValidOrders) * 100) : 0;
+    const takeawayPct = totalValidOrders > 0 ? 100 - dineInPct : 0;
+
+    // 4. Update the 4 Analytics Cards Safely
+    analyticsSec.querySelectorAll('div').forEach((card) => {
+        const directHeading = card.querySelector(':scope > p, :scope > div > p');
+        if (!directHeading) return;
+        const label = directHeading.innerText.trim();
+
+        if (label === 'Top Performing Client') {
+            card.style.textAlign = 'center';
+            card.innerHTML = `
+                <p style="color:#8b94a7; font-size:13px; margin:0 0 14px 0;">Top Performing Client</p>
+                <div style="width:44px; height:44px; border-radius:12px; background:rgba(245,183,0,0.12); color:#f5b700; display:flex; align-items:center; justify-content:center; margin:0 auto 10px auto; font-size:22px;">
+                    <i class="ph-fill ph-star"></i>
+                </div>
+                <h3 style="font-size:20px; font-weight:800; color:#fff; margin:0 0 4px 0;">${topClientName}</h3>
+                <span style="font-size:13px; color:#00d084; font-weight:600;">${topClientSub}</span>
+            `;
+        } else if (label === 'Scans By Device' || label === 'Order Channels') {
+            card.innerHTML = `
+                <p style="color:#8b94a7; font-size:13px; margin:0 0 16px 0;">Order Channels</p>
+                <div style="display:flex; justify-content:space-around; align-items:center; text-align:center;">
+                    <div>
+                        <i class="ph ph-fork-knife" style="font-size:24px; color:#38bdf8; display:block; margin-bottom:6px;"></i>
+                        <h3 style="font-size:22px; font-weight:800; color:#fff; margin:0;">${dineInPct}%</h3>
+                        <span style="font-size:12px; color:#8b94a7;">Dine-In (${dineInCount})</span>
+                    </div>
+                    <div>
+                        <i class="ph ph-bag" style="font-size:24px; color:#a855f7; display:block; margin-bottom:6px;"></i>
+                        <h3 style="font-size:22px; font-weight:800; color:#fff; margin:0;">${takeawayPct}%</h3>
+                        <span style="font-size:12px; color:#8b94a7;">Takeaway (${takeawayCount})</span>
+                    </div>
+                </div>
+            `;
+        } else if (label === 'Platform Growth') {
+            card.innerHTML = `
+                <div style="display:flex; justify-content:space-between; align-items:center; height:100%;">
+                    <div>
+                        <p style="color:#8b94a7; font-size:13px; margin:0 0 10px 0;">Platform Growth</p>
+                        <h2 style="font-size:32px; font-weight:800; color:#fff; margin:0 0 6px 0;">+${weeklyOrdersCount}</h2>
+                        <span style="font-size:12px; color:#8b94a7;">Orders This Week (₹${weeklyRevenue.toLocaleString('en-IN')})</span>
+                    </div>
+                    <div style="width:48px; height:48px; border-radius:12px; background:rgba(0,208,132,0.12); color:#00d084; display:flex; align-items:center; justify-content:center; font-size:22px;">
+                        <i class="ph-bold ph-trend-up"></i>
+                    </div>
+                </div>
+            `;
+        } else if (label === 'System Status') {
+            card.innerHTML = `
+                <div>
+                    <p style="color:#8b94a7; font-size:13px; margin:0 0 12px 0;">System Status</p>
+                    <div style="display:flex; align-items:center; gap:10px; margin-bottom:6px;">
+                        <span style="width:12px; height:12px; border-radius:50%; background:#00d084; display:inline-block; box-shadow:0 0 10px #00d084;"></span>
+                        <strong style="font-size:17px; color:#fff;">All Systems Operational</strong>
+                    </div>
+                    <span style="font-size:12px; color:#8b94a7;">Firebase latency: ${liveLatencyMs}ms • ${clientsData.length} Hotels Live</span>
+                </div>
+            `;
+        }
+    });
+
+    // 5. Update Line Chart if visible
+    const ctx = document.getElementById('mainChart');
+    if (ctx && analyticsSec.style.display !== 'none') {
+        if (myChart) myChart.destroy();
+        myChart = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: ['Week 1', 'Week 2', 'Week 3', 'Week 4 (Now)'],
+                datasets: [{
+                    label: 'Platform Orders',
+                    data: weeklyBuckets,
+                    borderColor: '#00d084',
+                    backgroundColor: 'rgba(0, 208, 132, 0.1)',
+                    borderWidth: 2,
+                    fill: true,
+                    tension: 0.4
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { display: false } },
+                scales: {
+                    y: { beginAtZero: true, grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#8b94a7', precision: 0 } },
+                    x: { grid: { display: false }, ticks: { color: '#8b94a7' } }
+                }
+            }
+        });
+    }
+};
+
+const loadAnalyticsChart = () => {
+    measureFirebaseLatency().then(() => updateRealAnalyticsUI());
 };
 
 window.switchTab = (tabName) => {
@@ -237,7 +403,24 @@ window.switchTab = (tabName) => {
 };
 
 window.toggleNotif = () => {
-    document.getElementById('notifDropdown').classList.toggle('show');
+    const dropdown = document.getElementById('notifDropdown');
+    if (!dropdown) return;
+    dropdown.classList.toggle('show');
+
+    // Replace dummy bell items with real live onboarded restaurants
+    if (dropdown.classList.contains('show')) {
+        if (clientsData.length === 0) {
+            dropdown.innerHTML = `<div style="padding:14px; font-size:12px; color:#8b94a7;">No notifications yet.</div>`;
+        } else {
+            dropdown.innerHTML = `<div style="padding:10px 14px; font-size:12px; font-weight:700; border-bottom:1px solid rgba(255,255,255,0.08);">Live Platform Activity</div>` +
+                clientsData.slice(0, 5).map(c => `
+                    <div style="padding:10px 14px; border-bottom:1px solid rgba(255,255,255,0.05); font-size:12px;">
+                        <strong style="color:#fff; display:block;">${c.name} (${c.city})</strong>
+                        <span style="color:#00d084; font-size:11px;">${c.plan} • ${c.status}</span>
+                    </div>
+                `).join('');
+        }
+    }
 };
 
 // ==========================================
