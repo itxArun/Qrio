@@ -399,82 +399,82 @@
                 </div>
 
                 <!-- ==================================
-                     🔥 VIEW 2: LIVE ORDERS (CLEAN 3-TAB SINGLE-SCREEN UI)
+                     🔥 VIEW 2: LIVE ORDERS (SLIM BAR + UNCLIPPED SINGLE SCREEN)
                 ================================== -->
-                <div id="view-live-orders" style="display: none; animation: modalPop 0.3s ease-out; width: 100%;">
+                <div id="view-live-orders" style="display: none; animation: modalPop 0.3s ease-out; width: 100%; height: auto; overflow: visible;">
                     
-                    <!-- Top Segmented Tab Bar + Sound Check -->
-                    <div class="dashboard-card" style="padding: 14px 18px; margin-bottom: 18px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px;">
+                    <!-- Slim Compact Tab Bar (Matches Red Marked Height) -->
+                    <div style="padding: 0; margin: 0 0 14px 0; background: transparent; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; height: auto; min-height: 0;">
                         
-                        <div style="display: flex; flex-wrap: wrap; gap: 10px; flex: 1;">
+                        <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center;">
                             <!-- TAB 1: NEW INCOMING -->
-                            <button type="button" id="live-tab-btn-new" onclick="switchLiveOrderTab('new')" style="padding: 11px 18px; border-radius: 12px; border: none; background: var(--primary); color: #ffffff; font-family: 'Poppins', sans-serif; font-size: 13px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; box-shadow: 0 4px 12px rgba(255, 107, 0, 0.25); transition: 0.2s;">
-                                <i class="ph-bold ph-bell-ringing" style="font-size: 16px;"></i>
+                            <button type="button" id="live-tab-btn-new" onclick="switchLiveOrderTab('new')" style="padding: 9px 15px; border-radius: 10px; border: none; background: var(--primary); color: #ffffff; font-family: 'Poppins', sans-serif; font-size: 12.5px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 7px; box-shadow: 0 4px 10px rgba(255, 107, 0, 0.22); transition: 0.2s;">
+                                <i class="ph-bold ph-bell-ringing" style="font-size: 15px;"></i>
                                 <span>New Incoming</span>
-                                <span id="badge-new-count" style="background: rgba(255,255,255,0.25); color: inherit; padding: 2px 8px; border-radius: 20px; font-size: 11px; font-weight: 800;">0</span>
+                                <span id="badge-new-count" style="background: rgba(255,255,255,0.25); color: inherit; padding: 1px 7px; border-radius: 20px; font-size: 11px; font-weight: 800;">0</span>
                                 <span id="dot-tab-new" class="new-alert-dot" style="display: none; margin-left: 2px;">NEW 🔴</span>
                             </button>
 
                             <!-- TAB 2: ACTIVE IN KITCHEN -->
-                            <button type="button" id="live-tab-btn-kitchen" onclick="switchLiveOrderTab('kitchen')" style="padding: 11px 18px; border-radius: 12px; border: 1px solid #e2e8f0; background: #f8fafc; color: var(--text-main); font-family: 'Poppins', sans-serif; font-size: 13px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; transition: 0.2s;">
-                                <i class="ph-bold ph-cooking-pot" style="font-size: 16px; color: var(--primary);"></i>
+                            <button type="button" id="live-tab-btn-kitchen" onclick="switchLiveOrderTab('kitchen')" style="padding: 9px 15px; border-radius: 10px; border: 1px solid #e2e8f0; background: #ffffff; color: var(--text-main); font-family: 'Poppins', sans-serif; font-size: 12.5px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 7px; transition: 0.2s;">
+                                <i class="ph-bold ph-cooking-pot" style="font-size: 15px; color: var(--primary);"></i>
                                 <span>Active in Kitchen</span>
-                                <span id="badge-active-count" style="background: #e2e8f0; color: var(--text-main); padding: 2px 8px; border-radius: 20px; font-size: 11px; font-weight: 800;">0</span>
+                                <span id="badge-active-count" style="background: #f1f5f9; color: var(--text-main); padding: 1px 7px; border-radius: 20px; font-size: 11px; font-weight: 800;">0</span>
                                 <span id="dot-tab-kitchen" class="new-alert-dot" style="display: none; margin-left: 2px;">NEW 🔴</span>
                             </button>
 
                             <!-- TAB 3: WAITER CALLS -->
-                            <button type="button" id="live-tab-btn-waiter" onclick="switchLiveOrderTab('waiter')" style="padding: 11px 18px; border-radius: 12px; border: 1px solid #e2e8f0; background: #f8fafc; color: var(--text-main); font-family: 'Poppins', sans-serif; font-size: 13px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; transition: 0.2s;">
-                                <i class="ph-bold ph-hand-waving" style="font-size: 16px; color: #ef4444;"></i>
+                            <button type="button" id="live-tab-btn-waiter" onclick="switchLiveOrderTab('waiter')" style="padding: 9px 15px; border-radius: 10px; border: 1px solid #e2e8f0; background: #ffffff; color: var(--text-main); font-family: 'Poppins', sans-serif; font-size: 12.5px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 7px; transition: 0.2s;">
+                                <i class="ph-bold ph-hand-waving" style="font-size: 15px; color: #ef4444;"></i>
                                 <span>Waiter Calls</span>
-                                <span id="badge-waiter-count" style="background: #e2e8f0; color: var(--text-main); padding: 2px 8px; border-radius: 20px; font-size: 11px; font-weight: 800;">0</span>
+                                <span id="badge-waiter-count" style="background: #f1f5f9; color: var(--text-main); padding: 1px 7px; border-radius: 20px; font-size: 11px; font-weight: 800;">0</span>
                                 <span id="dot-tab-waiter" class="new-alert-dot" style="display: none; margin-left: 2px;">NEW 🔴</span>
                             </button>
                         </div>
 
-                        <!-- Quick Bell Sound Check Button -->
-                        <button type="button" onclick="const s = document.getElementById('orderSound'); if(s){ s.currentTime=0; s.play().catch(()=>{}); }" style="padding: 9px 14px; border-radius: 10px; border: 1px solid #e2e8f0; background: #ffffff; color: var(--text-sub); font-family: 'Poppins', sans-serif; font-size: 12px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;">
+                        <!-- Compact Bell Test Button -->
+                        <button type="button" onclick="const s = document.getElementById('orderSound'); if(s){ s.currentTime=0; s.play().catch(()=>{}); }" style="padding: 8px 13px; border-radius: 10px; border: 1px solid #e2e8f0; background: #ffffff; color: var(--text-sub); font-family: 'Poppins', sans-serif; font-size: 12px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 5px;">
                             <i class="ph-bold ph-speaker-high" style="color: var(--primary);"></i> Test Bell
                         </button>
                     </div>
 
-                    <!-- SCREEN 1: NEW INCOMING ORDERS ONLY -->
-                    <div id="live-panel-new" class="dashboard-card" style="padding: 22px; min-height: 65vh;">
-                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px; padding-bottom: 12px; border-bottom: 1px dashed #e2e8f0;">
-                            <h3 style="font-size: 17px; font-weight: 800; color: var(--text-main); margin: 0;">
+                    <!-- SCREEN 1: NEW INCOMING ORDERS ONLY (UNCLIPPED FULL HEIGHT) -->
+                    <div id="live-panel-new" style="display: block; background: #ffffff; border-radius: 20px; padding: 20px; box-shadow: 0 4px 20px rgba(0,0,0,0.03); height: auto !important; max-height: none !important; overflow: visible !important; min-height: 55vh;">
+                        <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 16px; padding-bottom: 12px; border-bottom: 1px dashed #e2e8f0;">
+                            <h3 style="font-size: 16px; font-weight: 800; color: var(--text-main); margin: 0;">
                                 <i class="ph-bold ph-bell-ringing" style="color: #FCA311;"></i> New Incoming Orders
                             </h3>
                             <span style="font-size: 12px; color: var(--text-sub); font-weight: 600;">Accept orders to send them to Kitchen</span>
                         </div>
-                        <div id="admin-new-orders" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 18px; align-items: start; padding-top: 4px;"></div>
+                        <div id="admin-new-orders" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; align-items: start; height: auto !important; max-height: none !important; overflow: visible !important;"></div>
                     </div>
 
                     <!-- SCREEN 2: ACTIVE IN KITCHEN ONLY -->
-                    <div id="live-panel-kitchen" class="dashboard-card" style="display: none; padding: 22px; min-height: 65vh;">
-                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px; padding-bottom: 12px; border-bottom: 1px dashed #fed7aa;">
-                            <h3 style="font-size: 17px; font-weight: 800; color: var(--text-main); margin: 0;">
+                    <div id="live-panel-kitchen" style="display: none; background: #ffffff; border-radius: 20px; padding: 20px; box-shadow: 0 4px 20px rgba(0,0,0,0.03); height: auto !important; max-height: none !important; overflow: visible !important; min-height: 55vh;">
+                        <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 16px; padding-bottom: 12px; border-bottom: 1px dashed #fed7aa;">
+                            <h3 style="font-size: 16px; font-weight: 800; color: var(--text-main); margin: 0;">
                                 <i class="ph-bold ph-cooking-pot" style="color: var(--primary);"></i> Active in Kitchen
                             </h3>
                             <span style="font-size: 12px; color: var(--text-sub); font-weight: 600;">Mark Ready when food is cooked, then Complete</span>
                         </div>
-                        <div id="admin-active-orders" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 18px; align-items: start; padding-top: 4px;"></div>
+                        <div id="admin-active-orders" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; align-items: start; height: auto !important; max-height: none !important; overflow: visible !important;"></div>
                     </div>
 
                     <!-- SCREEN 3: URGENT WAITER CALLS ONLY -->
-                    <div id="live-panel-waiter" class="dashboard-card" style="display: none; padding: 22px; min-height: 65vh;">
-                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px; padding-bottom: 12px; border-bottom: 1px dashed #fecaca;">
-                            <h3 style="font-size: 17px; font-weight: 800; color: #ef4444; margin: 0;">
+                    <div id="live-panel-waiter" style="display: none; background: #ffffff; border-radius: 20px; padding: 20px; box-shadow: 0 4px 20px rgba(0,0,0,0.03); height: auto !important; max-height: none !important; overflow: visible !important; min-height: 55vh;">
+                        <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 16px; padding-bottom: 12px; border-bottom: 1px dashed #fecaca;">
+                            <h3 style="font-size: 16px; font-weight: 800; color: #ef4444; margin: 0;">
                                 <i class="ph-bold ph-hand-waving"></i> Urgent Table Waiter Calls
                             </h3>
                             <span style="font-size: 12px; color: var(--text-sub); font-weight: 600;">Tap Done after attending the table</span>
                         </div>
 
                         <div id="action-center-container" style="display: none;">
-                            <div id="action-alerts-list" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px;"></div>
+                            <div id="action-alerts-list" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 14px;"></div>
                         </div>
 
-                        <div id="waiter-empty-state" style="text-align: center; padding: 60px 20px; color: var(--text-sub);">
-                            <i class="ph-duotone ph-check-circle" style="font-size: 46px; color: #10b981; display: block; margin-bottom: 10px;"></i>
+                        <div id="waiter-empty-state" style="text-align: center; padding: 50px 20px; color: var(--text-sub);">
+                            <i class="ph-duotone ph-check-circle" style="font-size: 44px; color: #10b981; display: block; margin-bottom: 10px;"></i>
                             <strong style="font-size: 15px; color: var(--text-main); display: block;">All Tables Attended!</strong>
                             <span style="font-size: 13px;">No pending waiter calls right now.</span>
                         </div>
@@ -1038,14 +1038,12 @@
             });
         }
 
-        // 🔥 SMART TABBED LIVE ORDERS ENGINE (ZERO STUCK DOTS)
+        // 🔥 SMART TABBED LIVE ORDERS ENGINE (ZERO FALSE DOTS ON LOAD)
         window.activeLiveOrderTab = 'new';
         const seenNewOrderIds = new Set();
         const seenKitchenOrderIds = new Set();
-        const seenWaiterKeys = new Set();
-        let liveEngineBooted = false;
-
-        setTimeout(() => { liveEngineBooted = true; }, 3500);
+        let firstOrdersSnapshotDone = false;
+        let prevWaiterCount = 0;
 
         window.switchLiveOrderTab = (tabName) => {
             window.activeLiveOrderTab = tabName;
@@ -1264,24 +1262,21 @@
                     }
                     alert.dataset.timeAdded = "true";
                 }
-
-                const alertKey = alert.innerText.replace(/\d{1,2}:\d{2}\s*(AM|PM)?/gi, '').trim();
-                if (!seenWaiterKeys.has(alertKey)) {
-                    seenWaiterKeys.add(alertKey);
-                    const dotW = document.getElementById('dot-tab-waiter');
-                    if (liveEngineBooted && dotW && (!isLiveViewOpen || window.activeLiveOrderTab !== 'waiter')) {
-                        dotW.style.display = 'inline-flex';
-                    }
-                }
             });
 
+            if (waiterAlerts.length > prevWaiterCount && prevWaiterCount >= 0 && firstOrdersSnapshotDone) {
+                const dotW = document.getElementById('dot-tab-waiter');
+                if (dotW && (!isLiveViewOpen || window.activeLiveOrderTab !== 'waiter')) {
+                    dotW.style.display = 'inline-flex';
+                }
+            }
             if (waiterAlerts.length === 0) {
-                seenWaiterKeys.clear();
                 const dotW = document.getElementById('dot-tab-waiter');
                 if (dotW) dotW.style.display = 'none';
             }
+            prevWaiterCount = waiterAlerts.length;
 
-            // 5. Real New Order & Kitchen Tab Dot Detection (By Unique Order ID)
+            // 5. Real New Order & Kitchen Tab Dot Detection (Ignores Initial Page Load)
             if (window.allOrdersMaster) {
                 const activeKitchenTables = new Set();
 
@@ -1290,7 +1285,7 @@
                         if (!seenNewOrderIds.has(o.docId)) {
                             seenNewOrderIds.add(o.docId);
                             const dotN = document.getElementById('dot-tab-new');
-                            if (liveEngineBooted && dotN && (!isLiveViewOpen || window.activeLiveOrderTab !== 'new')) {
+                            if (firstOrdersSnapshotDone && dotN && (!isLiveViewOpen || window.activeLiveOrderTab !== 'new')) {
                                 dotN.style.display = 'inline-flex';
                             }
                         }
@@ -1299,12 +1294,14 @@
                         if (!seenKitchenOrderIds.has(o.docId)) {
                             seenKitchenOrderIds.add(o.docId);
                             const dotK = document.getElementById('dot-tab-kitchen');
-                            if (liveEngineBooted && dotK && (!isLiveViewOpen || window.activeLiveOrderTab !== 'kitchen')) {
+                            if (firstOrdersSnapshotDone && dotK && (!isLiveViewOpen || window.activeLiveOrderTab !== 'kitchen')) {
                                 dotK.style.display = 'inline-flex';
                             }
                         }
                     }
                 });
+
+                firstOrdersSnapshotDone = true;
 
                 // 6. Kitchen Flow Polish: Add-On Tag on New Orders & Quick Bill Print on Kitchen Cards
                 document.querySelectorAll('#admin-new-orders .order-card').forEach(card => {
