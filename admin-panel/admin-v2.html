@@ -399,47 +399,87 @@
                 </div>
 
                 <!-- ==================================
-                     🔥 VIEW 2: LIVE ORDERS (PRO DASHBOARD LAYOUT)
+                     🔥 VIEW 2: LIVE ORDERS (CLEAN 3-TAB SINGLE-SCREEN UI)
                 ================================== -->
                 <div id="view-live-orders" style="display: none; animation: modalPop 0.3s ease-out; width: 100%;">
-                    <div class="live-orders-smart-grid">
+                    
+                    <!-- Top Segmented Tab Bar + Sound Check -->
+                    <div class="dashboard-card" style="padding: 14px 18px; margin-bottom: 18px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px;">
                         
-                        <!-- ⬅️ LEFT COLUMN: Urgent Waiter Calls & New Incoming -->
-                        <div class="live-left-col">
-                            
-                            <!-- 🚨 Box 1: Waiter Calls -->
-                            <div id="action-center-container" style="display: none;">
-                                <div class="dashboard-card" style="border: 1px solid #fecaca; background: #fff5f5; padding: 0; overflow: hidden; box-shadow: 0 8px 20px rgba(239, 68, 68, 0.08);">
-                                    <div class="card-header" style="padding: 12px 18px; border-bottom: 1px dashed #fecaca; background: rgba(239, 68, 68, 0.05); margin-bottom: 0;">
-                                        <h3 style="color: var(--danger); font-size: 14px; font-weight: 800;"><i class="ph-bold ph-bell-ringing"></i> Urgent Waiter Calls</h3>
-                                    </div>
-                                    <div id="action-alerts-list" style="padding: 12px 18px; display: flex; flex-direction: column; gap: 8px;"></div>
-                                </div>
-                            </div>
+                        <div style="display: flex; flex-wrap: wrap; gap: 10px; flex: 1;">
+                            <!-- TAB 1: NEW INCOMING -->
+                            <button type="button" id="live-tab-btn-new" onclick="switchLiveOrderTab('new')" style="padding: 11px 18px; border-radius: 12px; border: none; background: var(--primary); color: #ffffff; font-family: 'Poppins', sans-serif; font-size: 13px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; box-shadow: 0 4px 12px rgba(255, 107, 0, 0.25); transition: 0.2s;">
+                                <i class="ph-bold ph-bell-ringing" style="font-size: 16px;"></i>
+                                <span>New Incoming</span>
+                                <span id="badge-new-count" style="background: rgba(255,255,255,0.25); color: inherit; padding: 2px 8px; border-radius: 20px; font-size: 11px; font-weight: 800;">0</span>
+                                <span id="dot-tab-new" class="new-alert-dot" style="display: none; margin-left: 2px;">NEW 🔴</span>
+                            </button>
 
-                            <!-- 🔔 Box 2: New Incoming -->
-                            <div class="dashboard-card" style="padding: 15px 20px; border: 1px solid #e0e7ff; background: #f8fafc; box-shadow: 0 8px 20px rgba(67, 97, 238, 0.05); flex-grow: 1;">
-                                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; border-bottom: 2px dashed #cbd5e1; padding-bottom: 10px;">
-                                    <h3 style="font-size: 15px; font-weight: 800; color: var(--text-main);"><i class="ph-bold ph-bell-ringing" style="color: #FCA311;"></i> New Incoming</h3>
-                                    <span class="badge" id="badge-new-count" style="position:static; width:auto; height:auto; background: #FCA311; color:#000; font-size: 12px; padding: 3px 9px; border-radius:10px; font-weight:800;">0</span>
-                                </div>
-                                <div id="admin-new-orders" style="display: flex; flex-direction: column; gap: 12px; max-height: 60vh; overflow-y: auto; padding-right: 5px;"></div>
-                            </div>
+                            <!-- TAB 2: ACTIVE IN KITCHEN -->
+                            <button type="button" id="live-tab-btn-kitchen" onclick="switchLiveOrderTab('kitchen')" style="padding: 11px 18px; border-radius: 12px; border: 1px solid #e2e8f0; background: #f8fafc; color: var(--text-main); font-family: 'Poppins', sans-serif; font-size: 13px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; transition: 0.2s;">
+                                <i class="ph-bold ph-cooking-pot" style="font-size: 16px; color: var(--primary);"></i>
+                                <span>Active in Kitchen</span>
+                                <span id="badge-active-count" style="background: #e2e8f0; color: var(--text-main); padding: 2px 8px; border-radius: 20px; font-size: 11px; font-weight: 800;">0</span>
+                                <span id="dot-tab-kitchen" class="new-alert-dot" style="display: none; margin-left: 2px;">NEW 🔴</span>
+                            </button>
 
+                            <!-- TAB 3: WAITER CALLS -->
+                            <button type="button" id="live-tab-btn-waiter" onclick="switchLiveOrderTab('waiter')" style="padding: 11px 18px; border-radius: 12px; border: 1px solid #e2e8f0; background: #f8fafc; color: var(--text-main); font-family: 'Poppins', sans-serif; font-size: 13px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; transition: 0.2s;">
+                                <i class="ph-bold ph-hand-waving" style="font-size: 16px; color: #ef4444;"></i>
+                                <span>Waiter Calls</span>
+                                <span id="badge-waiter-count" style="background: #e2e8f0; color: var(--text-main); padding: 2px 8px; border-radius: 20px; font-size: 11px; font-weight: 800;">0</span>
+                                <span id="dot-tab-waiter" class="new-alert-dot" style="display: none; margin-left: 2px;">NEW 🔴</span>
+                            </button>
                         </div>
 
-                        <!-- ➡️ RIGHT COLUMN: Active in Kitchen -->
-                        <div class="live-right-col">
-                            <div class="dashboard-card" style="padding: 20px; border: 1px solid #ffedd5; background: #fffcf8; box-shadow: 0 10px 30px rgba(255, 107, 0, 0.05); min-height: 75vh;">
-                                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; border-bottom: 2px dashed #fed7aa; padding-bottom: 12px;">
-                                    <h3 style="font-size: 18px; font-weight: 800; color: var(--text-main);"><i class="ph-bold ph-cooking-pot" style="color: var(--primary);"></i> Active in Kitchen</h3>
-                                    <span class="badge" id="badge-active-count" style="position:static; width:auto; height:auto; background: var(--primary); color:#fff; font-size: 13px; padding: 4px 10px; border-radius:10px; font-weight:800;">0</span>
-                                </div>
-                                <div id="admin-active-orders" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 15px; align-items: start;"></div>
-                            </div>
-                        </div>
-
+                        <!-- Quick Bell Sound Check Button -->
+                        <button type="button" onclick="const s = document.getElementById('orderSound'); if(s){ s.currentTime=0; s.play().catch(()=>{}); }" style="padding: 9px 14px; border-radius: 10px; border: 1px solid #e2e8f0; background: #ffffff; color: var(--text-sub); font-family: 'Poppins', sans-serif; font-size: 12px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;">
+                            <i class="ph-bold ph-speaker-high" style="color: var(--primary);"></i> Test Bell
+                        </button>
                     </div>
+
+                    <!-- SCREEN 1: NEW INCOMING ORDERS ONLY -->
+                    <div id="live-panel-new" class="dashboard-card" style="padding: 22px; min-height: 65vh;">
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px; padding-bottom: 12px; border-bottom: 1px dashed #e2e8f0;">
+                            <h3 style="font-size: 17px; font-weight: 800; color: var(--text-main); margin: 0;">
+                                <i class="ph-bold ph-bell-ringing" style="color: #FCA311;"></i> New Incoming Orders
+                            </h3>
+                            <span style="font-size: 12px; color: var(--text-sub); font-weight: 600;">Accept orders to send them to Kitchen</span>
+                        </div>
+                        <div id="admin-new-orders" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 18px; align-items: start; padding-top: 4px;"></div>
+                    </div>
+
+                    <!-- SCREEN 2: ACTIVE IN KITCHEN ONLY -->
+                    <div id="live-panel-kitchen" class="dashboard-card" style="display: none; padding: 22px; min-height: 65vh;">
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px; padding-bottom: 12px; border-bottom: 1px dashed #fed7aa;">
+                            <h3 style="font-size: 17px; font-weight: 800; color: var(--text-main); margin: 0;">
+                                <i class="ph-bold ph-cooking-pot" style="color: var(--primary);"></i> Active in Kitchen
+                            </h3>
+                            <span style="font-size: 12px; color: var(--text-sub); font-weight: 600;">Mark Ready when food is cooked, then Complete</span>
+                        </div>
+                        <div id="admin-active-orders" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 18px; align-items: start; padding-top: 4px;"></div>
+                    </div>
+
+                    <!-- SCREEN 3: URGENT WAITER CALLS ONLY -->
+                    <div id="live-panel-waiter" class="dashboard-card" style="display: none; padding: 22px; min-height: 65vh;">
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px; padding-bottom: 12px; border-bottom: 1px dashed #fecaca;">
+                            <h3 style="font-size: 17px; font-weight: 800; color: #ef4444; margin: 0;">
+                                <i class="ph-bold ph-hand-waving"></i> Urgent Table Waiter Calls
+                            </h3>
+                            <span style="font-size: 12px; color: var(--text-sub); font-weight: 600;">Tap Done after attending the table</span>
+                        </div>
+
+                        <div id="action-center-container" style="display: none;">
+                            <div id="action-alerts-list" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px;"></div>
+                        </div>
+
+                        <div id="waiter-empty-state" style="text-align: center; padding: 60px 20px; color: var(--text-sub);">
+                            <i class="ph-duotone ph-check-circle" style="font-size: 46px; color: #10b981; display: block; margin-bottom: 10px;"></i>
+                            <strong style="font-size: 15px; color: var(--text-main); display: block;">All Tables Attended!</strong>
+                            <span style="font-size: 13px;">No pending waiter calls right now.</span>
+                        </div>
+                    </div>
+
                 </div>
 
                 <!-- ==================================
@@ -998,25 +1038,59 @@
             });
         }
 
-        // 🔥 SMART ENGINE V6 + REAL DASHBOARD SYNC
-        let prevOrder = 0, prevWaiter = 0, prevKitchen = 0;
-        let isFirstLoad = true;
-        let chartRetried = false;
+        // 🔥 SMART TABBED LIVE ORDERS ENGINE (ZERO STUCK DOTS)
+        window.activeLiveOrderTab = 'new';
+        const seenNewOrderIds = new Set();
+        const seenKitchenOrderIds = new Set();
+        const seenWaiterKeys = new Set();
+        let liveEngineBooted = false;
 
-        const newOrderHeader = document.querySelector('.live-left-col > .dashboard-card:nth-child(2) h3');
-        if (newOrderHeader && !document.getElementById('smart-new-order-alert')) {
-            newOrderHeader.insertAdjacentHTML('beforeend', '<span id="smart-new-order-alert" class="new-alert-dot" style="display: none;">NEW 🔴</span>');
-        }
+        setTimeout(() => { liveEngineBooted = true; }, 3500);
 
-        const waiterHeader = document.querySelector('#action-center-container .card-header h3');
-        if (waiterHeader && !document.getElementById('smart-new-waiter-alert')) {
-            waiterHeader.insertAdjacentHTML('beforeend', '<span id="smart-new-waiter-alert" class="new-alert-dot" style="display: none;">NEW 🔴</span>');
-        }
+        window.switchLiveOrderTab = (tabName) => {
+            window.activeLiveOrderTab = tabName;
 
-        const kitchenHeader = document.querySelector('.dashboard-card:has(#admin-active-orders) h3');
-        if (kitchenHeader && !document.getElementById('smart-kitchen-alert')) {
-            kitchenHeader.insertAdjacentHTML('beforeend', '<span id="smart-kitchen-alert" class="new-alert-dot" style="display: none;">NEW 🔴</span>');
-        }
+            const panels = {
+                new: document.getElementById('live-panel-new'),
+                kitchen: document.getElementById('live-panel-kitchen'),
+                waiter: document.getElementById('live-panel-waiter')
+            };
+
+            const buttons = {
+                new: document.getElementById('live-tab-btn-new'),
+                kitchen: document.getElementById('live-tab-btn-kitchen'),
+                waiter: document.getElementById('live-tab-btn-waiter')
+            };
+
+            const dots = {
+                new: document.getElementById('dot-tab-new'),
+                kitchen: document.getElementById('dot-tab-kitchen'),
+                waiter: document.getElementById('dot-tab-waiter')
+            };
+
+            ['new', 'kitchen', 'waiter'].forEach(key => {
+                const isSelected = (key === tabName);
+                if (panels[key]) panels[key].style.display = isSelected ? 'block' : 'none';
+
+                if (buttons[key]) {
+                    buttons[key].style.background = isSelected ? 'var(--primary)' : '#f8fafc';
+                    buttons[key].style.color = isSelected ? '#ffffff' : 'var(--text-main)';
+                    buttons[key].style.border = isSelected ? 'none' : '1px solid #e2e8f0';
+                    buttons[key].style.boxShadow = isSelected ? '0 4px 12px rgba(255, 107, 0, 0.25)' : 'none';
+
+                    const badge = buttons[key].querySelector('span[id^="badge-"]');
+                    if (badge) {
+                        badge.style.background = isSelected ? 'rgba(255,255,255,0.25)' : '#e2e8f0';
+                        badge.style.color = isSelected ? '#ffffff' : 'var(--text-main)';
+                    }
+                }
+
+                // Clear NEW badge when opening that tab
+                if (isSelected && dots[key]) {
+                    dots[key].style.display = 'none';
+                }
+            });
+        };
 
         setInterval(() => {
             // 0. Sync Hotel Name & Real Initials Avatar in Header
@@ -1168,8 +1242,17 @@
                 timeText.style.setProperty('color', isOverdue ? '#EF4444' : '#14213D', 'important');
             });
 
-            // 4. Waiter Auto-Time
-            document.querySelectorAll('.action-alert').forEach(alert => {
+            // 4. Waiter Auto-Time + Empty State + Tab Badge Sync
+            const waiterAlerts = document.querySelectorAll('#action-alerts-list .action-alert');
+            const waiterBadge = document.getElementById('badge-waiter-count');
+            const waiterEmpty = document.getElementById('waiter-empty-state');
+            const liveViewEl = document.getElementById('view-live-orders');
+            const isLiveViewOpen = liveViewEl && liveViewEl.style.display !== 'none';
+
+            if (waiterBadge) waiterBadge.innerText = waiterAlerts.length;
+            if (waiterEmpty) waiterEmpty.style.display = waiterAlerts.length === 0 ? 'block' : 'none';
+
+            waiterAlerts.forEach(alert => {
                 if (!alert.dataset.timeAdded) {
                     let timeString = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
                     let textDiv = alert.querySelector('div');
@@ -1181,51 +1264,79 @@
                     }
                     alert.dataset.timeAdded = "true";
                 }
+
+                const alertKey = alert.innerText.replace(/\d{1,2}:\d{2}\s*(AM|PM)?/gi, '').trim();
+                if (!seenWaiterKeys.has(alertKey)) {
+                    seenWaiterKeys.add(alertKey);
+                    const dotW = document.getElementById('dot-tab-waiter');
+                    if (liveEngineBooted && dotW && (!isLiveViewOpen || window.activeLiveOrderTab !== 'waiter')) {
+                        dotW.style.display = 'inline-flex';
+                    }
+                }
             });
 
-            // 5. Pulsing NEW Dots Logic (New Orders, Waiter Calls, Kitchen)
-            const curOrder = document.querySelectorAll('#admin-new-orders .order-card').length;
-            const bOrder = document.getElementById('smart-new-order-alert');
-            if (bOrder) {
-                if (curOrder === 0) bOrder.style.display = 'none';
-                else if (curOrder > prevOrder && !isFirstLoad) bOrder.style.display = 'inline-flex';
+            if (waiterAlerts.length === 0) {
+                seenWaiterKeys.clear();
+                const dotW = document.getElementById('dot-tab-waiter');
+                if (dotW) dotW.style.display = 'none';
             }
-            prevOrder = curOrder;
 
-            const curWaiter = document.querySelectorAll('.action-alert').length;
-            const bWaiter = document.getElementById('smart-new-waiter-alert');
-            if (bWaiter) {
-                if (curWaiter === 0) bWaiter.style.display = 'none';
-                else if (curWaiter > prevWaiter && !isFirstLoad) bWaiter.style.display = 'inline-flex';
+            // 5. Real New Order & Kitchen Tab Dot Detection (By Unique Order ID)
+            if (window.allOrdersMaster) {
+                const activeKitchenTables = new Set();
+
+                window.allOrdersMaster.forEach(o => {
+                    if (o.status === 'New' || o.status === 'Pending') {
+                        if (!seenNewOrderIds.has(o.docId)) {
+                            seenNewOrderIds.add(o.docId);
+                            const dotN = document.getElementById('dot-tab-new');
+                            if (liveEngineBooted && dotN && (!isLiveViewOpen || window.activeLiveOrderTab !== 'new')) {
+                                dotN.style.display = 'inline-flex';
+                            }
+                        }
+                    } else if (o.status === 'Accepted' || o.status === 'Preparing' || o.status === 'Ready') {
+                        if (o.tableNumber) activeKitchenTables.add(String(o.tableNumber));
+                        if (!seenKitchenOrderIds.has(o.docId)) {
+                            seenKitchenOrderIds.add(o.docId);
+                            const dotK = document.getElementById('dot-tab-kitchen');
+                            if (liveEngineBooted && dotK && (!isLiveViewOpen || window.activeLiveOrderTab !== 'kitchen')) {
+                                dotK.style.display = 'inline-flex';
+                            }
+                        }
+                    }
+                });
+
+                // 6. Kitchen Flow Polish: Add-On Tag on New Orders & Quick Bill Print on Kitchen Cards
+                document.querySelectorAll('#admin-new-orders .order-card').forEach(card => {
+                    const titleEl = card.querySelector('h3, strong, .table-title') || card.firstElementChild;
+                    if (!titleEl || card.dataset.addonChecked) return;
+                    const match = titleEl.innerText.match(/T-0*(\d+)/i);
+                    if (match && activeKitchenTables.has(match[1])) {
+                        titleEl.insertAdjacentHTML('beforeend', ' <span style="background:#FEF3C7; color:#B45309; font-size:10px; font-weight:800; padding:2px 7px; border-radius:6px; margin-left:6px;">+ ADD-ON</span>');
+                    }
+                    card.dataset.addonChecked = 'true';
+                });
+
+                document.querySelectorAll('#admin-active-orders .order-card').forEach(card => {
+                    if (card.dataset.billBtnAdded) return;
+                    const match = card.innerText.match(/T-0*(\d+)/i);
+                    const footerBtn = card.querySelector('button:last-of-type');
+                    if (match && footerBtn && typeof window.printTableBill === 'function') {
+                        const tNum = match[1];
+                        const printBtn = document.createElement('button');
+                        printBtn.type = 'button';
+                        printBtn.innerHTML = '<i class="ph-bold ph-printer"></i> Bill';
+                        printBtn.style.cssText = 'background:#f1f5f9; color:#1B2559; border:1px solid #cbd5e1; padding:8px 12px; border-radius:10px; font-size:12px; font-weight:700; cursor:pointer; margin-right:6px; display:inline-flex; align-items:center; gap:4px;';
+                        printBtn.onclick = (e) => {
+                            e.stopPropagation();
+                            window.printTableBill(tNum);
+                        };
+                        footerBtn.parentElement.insertBefore(printBtn, footerBtn);
+                    }
+                    card.dataset.billBtnAdded = 'true';
+                });
             }
-            prevWaiter = curWaiter;
-
-            const curKitchen = document.querySelectorAll('#admin-active-orders .order-card').length;
-            const bKitchen = document.getElementById('smart-kitchen-alert');
-            if (bKitchen) {
-                if (curKitchen === 0) bKitchen.style.display = 'none';
-                else if (curKitchen > prevKitchen && !isFirstLoad) bKitchen.style.display = 'inline-flex';
-            }
-            prevKitchen = curKitchen;
-
-            isFirstLoad = false;
         }, 1000);
-
-        // 6. Smart Click Hide for Pulsing NEW Dots
-        document.addEventListener('click', (e) => {
-            if (e.target.closest('#admin-new-orders')) {
-                const b = document.getElementById('smart-new-order-alert');
-                if (b) b.style.display = 'none';
-            }
-            if (e.target.closest('#action-alerts-list')) {
-                const b = document.getElementById('smart-new-waiter-alert');
-                if (b) b.style.display = 'none';
-            }
-            if (e.target.closest('#admin-active-orders')) {
-                const b = document.getElementById('smart-kitchen-alert');
-                if (b) b.style.display = 'none';
-            }
-        });
     </script>
 
     <!-- 📸 IMAGE COMPRESSOR & PREVIEW ENGINE -->
