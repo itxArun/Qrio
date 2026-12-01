@@ -399,12 +399,41 @@
                 </div>
 
                 <!-- ==================================
-                     🔥 VIEW 2: LIVE ORDERS (SLIM BAR + UNCLIPPED SINGLE SCREEN)
+                     🔥 VIEW 2: LIVE ORDERS (HORIZONTAL GRID + FIXED NEW PILLS)
                 ================================== -->
                 <div id="view-live-orders" style="display: none; animation: modalPop 0.3s ease-out; width: 100%; height: auto; overflow: visible;">
+                    <style>
+                        #admin-new-orders, #admin-active-orders, #action-alerts-list {
+                            display: grid !important;
+                            grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)) !important;
+                            gap: 16px !important;
+                            align-items: start !important;
+                            width: 100% !important;
+                        }
+                        #admin-new-orders > *, #admin-active-orders > *, #action-alerts-list > * {
+                            width: 100% !important;
+                            max-width: 100% !important;
+                            min-width: 0 !important;
+                            margin: 0 !important;
+                            box-sizing: border-box !important;
+                        }
+                        .live-tab-pill {
+                            display: none;
+                            background: #ef4444;
+                            color: #ffffff;
+                            font-size: 10px;
+                            font-weight: 800;
+                            padding: 2px 7px;
+                            border-radius: 20px;
+                            margin-left: 2px;
+                            align-items: center;
+                            gap: 4px;
+                            box-shadow: 0 2px 6px rgba(239, 68, 68, 0.4);
+                        }
+                    </style>
                     
-                    <!-- Slim Compact Tab Bar (Matches Red Marked Height) -->
-                    <div style="padding: 0; margin: 0 0 14px 0; background: transparent; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; height: auto; min-height: 0;">
+                    <!-- Slim Compact Tab Bar -->
+                    <div style="padding: 0; margin: 0 0 14px 0; background: transparent; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px;">
                         
                         <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center;">
                             <!-- TAB 1: NEW INCOMING -->
@@ -412,7 +441,7 @@
                                 <i class="ph-bold ph-bell-ringing" style="font-size: 15px;"></i>
                                 <span>New Incoming</span>
                                 <span id="badge-new-count" style="background: rgba(255,255,255,0.25); color: inherit; padding: 1px 7px; border-radius: 20px; font-size: 11px; font-weight: 800;">0</span>
-                                <span id="dot-tab-new" class="new-alert-dot" style="display: none; margin-left: 2px;">NEW 🔴</span>
+                                <span id="dot-tab-new" class="live-tab-pill">NEW 🔴</span>
                             </button>
 
                             <!-- TAB 2: ACTIVE IN KITCHEN -->
@@ -420,7 +449,7 @@
                                 <i class="ph-bold ph-cooking-pot" style="font-size: 15px; color: var(--primary);"></i>
                                 <span>Active in Kitchen</span>
                                 <span id="badge-active-count" style="background: #f1f5f9; color: var(--text-main); padding: 1px 7px; border-radius: 20px; font-size: 11px; font-weight: 800;">0</span>
-                                <span id="dot-tab-kitchen" class="new-alert-dot" style="display: none; margin-left: 2px;">NEW 🔴</span>
+                                <span id="dot-tab-kitchen" class="live-tab-pill">NEW 🔴</span>
                             </button>
 
                             <!-- TAB 3: WAITER CALLS -->
@@ -428,7 +457,7 @@
                                 <i class="ph-bold ph-hand-waving" style="font-size: 15px; color: #ef4444;"></i>
                                 <span>Waiter Calls</span>
                                 <span id="badge-waiter-count" style="background: #f1f5f9; color: var(--text-main); padding: 1px 7px; border-radius: 20px; font-size: 11px; font-weight: 800;">0</span>
-                                <span id="dot-tab-waiter" class="new-alert-dot" style="display: none; margin-left: 2px;">NEW 🔴</span>
+                                <span id="dot-tab-waiter" class="live-tab-pill">NEW 🔴</span>
                             </button>
                         </div>
 
@@ -438,7 +467,7 @@
                         </button>
                     </div>
 
-                    <!-- SCREEN 1: NEW INCOMING ORDERS ONLY (UNCLIPPED FULL HEIGHT) -->
+                    <!-- SCREEN 1: NEW INCOMING ORDERS ONLY -->
                     <div id="live-panel-new" style="display: block; background: #ffffff; border-radius: 20px; padding: 20px; box-shadow: 0 4px 20px rgba(0,0,0,0.03); height: auto !important; max-height: none !important; overflow: visible !important; min-height: 55vh;">
                         <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 16px; padding-bottom: 12px; border-bottom: 1px dashed #e2e8f0;">
                             <h3 style="font-size: 16px; font-weight: 800; color: var(--text-main); margin: 0;">
@@ -446,7 +475,7 @@
                             </h3>
                             <span style="font-size: 12px; color: var(--text-sub); font-weight: 600;">Accept orders to send them to Kitchen</span>
                         </div>
-                        <div id="admin-new-orders" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; align-items: start; height: auto !important; max-height: none !important; overflow: visible !important;"></div>
+                        <div id="admin-new-orders"></div>
                     </div>
 
                     <!-- SCREEN 2: ACTIVE IN KITCHEN ONLY -->
@@ -457,7 +486,7 @@
                             </h3>
                             <span style="font-size: 12px; color: var(--text-sub); font-weight: 600;">Mark Ready when food is cooked, then Complete</span>
                         </div>
-                        <div id="admin-active-orders" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; align-items: start; height: auto !important; max-height: none !important; overflow: visible !important;"></div>
+                        <div id="admin-active-orders"></div>
                     </div>
 
                     <!-- SCREEN 3: URGENT WAITER CALLS ONLY -->
@@ -470,7 +499,7 @@
                         </div>
 
                         <div id="action-center-container" style="display: none;">
-                            <div id="action-alerts-list" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 14px;"></div>
+                            <div id="action-alerts-list"></div>
                         </div>
 
                         <div id="waiter-empty-state" style="text-align: center; padding: 50px 20px; color: var(--text-sub);">
@@ -1276,16 +1305,22 @@
             }
             prevWaiterCount = waiterAlerts.length;
 
-            // 5. Real New Order & Kitchen Tab Dot Detection (Ignores Initial Page Load)
-            if (window.allOrdersMaster) {
+            // 5. Real New Order & Kitchen Tab Dot Detection (Only Brand-New < 2 Min Orders)
+            if (window.allOrdersMaster && window.allOrdersMaster.length > 0) {
                 const activeKitchenTables = new Set();
+                const nowMs = Date.now();
 
                 window.allOrdersMaster.forEach(o => {
+                    const orderMs = o.timestamp && typeof o.timestamp.toMillis === 'function'
+                        ? o.timestamp.toMillis()
+                        : (o.timestamp ? new Date(o.timestamp).getTime() : 0);
+                    const isVeryRecent = orderMs > 0 && (nowMs - orderMs) < 120000;
+
                     if (o.status === 'New' || o.status === 'Pending') {
                         if (!seenNewOrderIds.has(o.docId)) {
                             seenNewOrderIds.add(o.docId);
                             const dotN = document.getElementById('dot-tab-new');
-                            if (firstOrdersSnapshotDone && dotN && (!isLiveViewOpen || window.activeLiveOrderTab !== 'new')) {
+                            if (firstOrdersSnapshotDone && isVeryRecent && dotN && (!isLiveViewOpen || window.activeLiveOrderTab !== 'new')) {
                                 dotN.style.display = 'inline-flex';
                             }
                         }
@@ -1294,7 +1329,7 @@
                         if (!seenKitchenOrderIds.has(o.docId)) {
                             seenKitchenOrderIds.add(o.docId);
                             const dotK = document.getElementById('dot-tab-kitchen');
-                            if (firstOrdersSnapshotDone && dotK && (!isLiveViewOpen || window.activeLiveOrderTab !== 'kitchen')) {
+                            if (firstOrdersSnapshotDone && isVeryRecent && dotK && (!isLiveViewOpen || window.activeLiveOrderTab !== 'kitchen')) {
                                 dotK.style.display = 'inline-flex';
                             }
                         }
