@@ -1305,7 +1305,19 @@
             }
             prevWaiterCount = waiterAlerts.length;
 
-            // 5. Real New Order & Kitchen Tab Dot Detection (Only Brand-New < 2 Min Orders)
+            // 5. Real New Order & Kitchen Tab Dot Detection (Instant on Accept + Live Sync)
+            const newOrdersBox = document.getElementById('admin-new-orders');
+            if (newOrdersBox && !newOrdersBox.dataset.acceptHooked) {
+                newOrdersBox.addEventListener('click', (e) => {
+                    const btn = e.target.closest('button');
+                    if (btn && btn.innerText.toLowerCase().includes('accept')) {
+                        const dotK = document.getElementById('dot-tab-kitchen');
+                        if (dotK) dotK.style.display = 'inline-flex';
+                    }
+                });
+                newOrdersBox.dataset.acceptHooked = 'true';
+            }
+
             if (window.allOrdersMaster && window.allOrdersMaster.length > 0) {
                 const activeKitchenTables = new Set();
                 const nowMs = Date.now();
@@ -1329,7 +1341,7 @@
                         if (!seenKitchenOrderIds.has(o.docId)) {
                             seenKitchenOrderIds.add(o.docId);
                             const dotK = document.getElementById('dot-tab-kitchen');
-                            if (firstOrdersSnapshotDone && isVeryRecent && dotK && (!isLiveViewOpen || window.activeLiveOrderTab !== 'kitchen')) {
+                            if (firstOrdersSnapshotDone && dotK && (!isLiveViewOpen || window.activeLiveOrderTab !== 'kitchen')) {
                                 dotK.style.display = 'inline-flex';
                             }
                         }
