@@ -63,28 +63,48 @@ window.togglePassword = () => {
 };
 
 // ==========================================
+// 🔥 FIREBASE INITIALIZATION
+// ==========================================
+const firebaseConfig = {
+    apiKey: "AIzaSyDHfU0QaryYKy7zfhFXQdMEqh1KdIApNXY",
+    authDomain: "itx-arun-bdf24.firebaseapp.com",
+    projectId: "itx-arun-bdf24",
+    storageBucket: "itx-arun-bdf24.firebasestorage.app",
+    messagingSenderId: "442083262265",
+    appId: "1:442083262265:web:3e023b1211f752cb3132e8"
+};
+
+if (!firebase.apps.length) {
+    firebase.initializeApp(firebaseConfig);
+}
+const db = firebase.firestore();
+const auth = firebase.auth();
+let clientsData = [];
+
+// ==========================================
 // 🔐 HACKER-PROOF FIREBASE LOGIN SYSTEM
 // ==========================================
 window.superAdminLogin = (event) => {
-    if (event) event.preventDefault();
+    const ev = event || window.event;
+    if (ev && ev.preventDefault) ev.preventDefault();
 
     const email = document.getElementById('saEmail').value.trim().toLowerCase();
     const pass = document.getElementById('saPass').value.trim();
 
     if (!email || !pass) {
         showToast("Email aur Password dono daalo!", "error");
-        return;
+        return false;
     }
 
-    // Login try karne se pehle hi non-admin email block kar do
     if (!isSuperAdmin(email)) {
         showToast("Access Denied! Ye Super Admin account nahi hai.", "error");
-        return;
+        return false;
     }
 
     showToast("Verifying Security... ⏳", "success");
 
-    auth.signInWithEmailAndPassword(email, pass)
+    auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL)
+        .then(() => auth.signInWithEmailAndPassword(email, pass))
         .then(() => {
             showToast("Welcome Super Admin! 🚀", "success");
         })
@@ -96,6 +116,8 @@ window.superAdminLogin = (event) => {
             }
             console.error(error);
         });
+
+    return false;
 };
 
 window.logoutDashboard = () => {
@@ -108,15 +130,16 @@ window.logoutDashboard = () => {
         }
         auth.signOut().then(() => {
             showToast("Logged out successfully! 🔒", "success");
-            document.getElementById('saPass').value = "";
+            const passEl = document.getElementById('saPass');
+            if (passEl) passEl.value = "";
         }).catch((error) => {
             console.error(error);
         });
     }
 };
 
-// 🛡️ THE ULTIMATE SECURITY GUARD
-window.onload = () => {
+// 🛡️ THE ULTIMATE SECURITY GUARD (Runs reliably without window.onload miss)
+const initSuperAdminGuard = () => {
     updateGreetingAndDate();
 
     auth.onAuthStateChanged((user) => {
@@ -124,11 +147,10 @@ window.onload = () => {
         const dashSec = document.getElementById('dashboardSection');
 
         if (user && isSuperAdmin(user.email)) {
-            if (loginSec) loginSec.style.display = 'none';
-            if (dashSec) dashSec.style.display = 'flex';
+            if (loginSec) loginSec.style.setProperty('display', 'none', 'important');
+            if (dashSec) dashSec.style.setProperty('display', 'flex', 'important');
             startClientsListener();
         } else {
-            // Agar koi client owner pehle se browser mein logged in hai toh usko turant signOut karo
             if (user && !isSuperAdmin(user.email)) {
                 auth.signOut();
                 showToast("Unauthorized Account! Sirf Super Admin allowed hai.", "error");
@@ -138,11 +160,17 @@ window.onload = () => {
                 clientsUnsubscribe = null;
             }
             clientsData = [];
-            if (dashSec) dashSec.style.display = 'none';
-            if (loginSec) loginSec.style.display = 'flex';
+            if (dashSec) dashSec.style.setProperty('display', 'none', 'important');
+            if (loginSec) loginSec.style.setProperty('display', 'flex', 'important');
         }
     });
 };
+
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initSuperAdminGuard);
+} else {
+    initSuperAdminGuard();
+}
 
 // ==========================================
 // 📊 CHART & TAB NAVIGATION
@@ -281,22 +309,6 @@ window.deleteClient = () => {
     }
 };
 
-// ==========================================
-// 🔥 FIREBASE CLOUD DATABASE LOGIC
-// ==========================================
-const firebaseConfig = {
-    apiKey: "AIzaSyDHfU0QaryYKy7zfhFXQdMEqh1KdIApNXY",
-    authDomain: "itx-arun-bdf24.firebaseapp.com",
-    projectId: "itx-arun-bdf24",
-    storageBucket: "itx-arun-bdf24.firebasestorage.app",
-    messagingSenderId: "442083262265",
-    appId: "1:442083262265:web:3e023b1211f752cb3132e8"
-};
-
-firebase.initializeApp(firebaseConfig);
-const db = firebase.firestore();
-const auth = firebase.auth();
-let clientsData = [];
 
 const startClientsListener = () => {
     if (clientsUnsubscribe) return;
