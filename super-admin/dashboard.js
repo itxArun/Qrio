@@ -74,11 +74,10 @@ const firebaseConfig = {
     appId: "1:442083262265:web:3e023b1211f752cb3132e8"
 };
 
-if (!firebase.apps.length) {
-    firebase.initializeApp(firebaseConfig);
-}
-const db = firebase.firestore();
-const auth = firebase.auth();
+const saApp = firebase.apps.find(a => a.name === "qrioSuperAdmin")
+    || firebase.initializeApp(firebaseConfig, "qrioSuperAdmin");
+const db = saApp.firestore();
+const auth = saApp.auth();
 let clientsData = [];
 
 // ==========================================
