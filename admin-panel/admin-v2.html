@@ -517,11 +517,13 @@
                 </div>
                 <div id="view-reviews" style="display: none; animation: modalPop 0.3s ease-out; width: 100%;">
                     <div class="dashboard-card" style="padding: 30px; min-height: 400px;">
-                        <div class="card-header">
+                        <div class="card-header" style="margin-bottom: 20px;">
                             <h2 style="color: var(--text-main); font-size: 22px;"><i class="ph-bold ph-star" style="color: #f5b700;"></i> All Customer Reviews</h2>
-                            <button onclick="switchView('dashboard')" class="btn-cancel" style="padding: 8px 14px; font-size: 12px;">View on Dashboard</button>
+                            <span id="reviews-tab-avg" style="background: var(--primary); color: #fff; padding: 6px 14px; border-radius: 10px; font-size: 13px; font-weight: 800;">0 ★</span>
                         </div>
-                        <p style="font-size: 13px; color: var(--text-sub);">Live customer ratings and feedback appear directly on your Dashboard Reviews panel.</p>
+                        <div id="full-reviews-list" style="display: flex; flex-direction: column; gap: 12px;">
+                            <div style="text-align: center; padding: 30px; color: var(--text-sub);">Loading customer reviews...</div>
+                        </div>
                     </div>
                 </div>
 
@@ -987,6 +989,15 @@
         }
 
         setInterval(() => {
+            // Sync Full Reviews Tab with Dashboard Reviews
+            const dashRev = document.getElementById('reviews-feed-list');
+            const fullRev = document.getElementById('full-reviews-list');
+            const dashAvg = document.getElementById('avg-rating-badge');
+            const tabAvg = document.getElementById('reviews-tab-avg');
+            if (dashRev && fullRev && fullRev.innerHTML !== dashRev.innerHTML) {
+                fullRev.innerHTML = dashRev.innerHTML;
+            }
+            if (dashAvg && tabAvg) tabAvg.innerText = dashAvg.innerText;
             // 0. Sync Hotel Name in Header
             const brandEl = document.getElementById('admin-restaurant-name');
             const ownerEl = document.getElementById('header-owner-name');
