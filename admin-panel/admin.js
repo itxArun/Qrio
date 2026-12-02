@@ -357,6 +357,14 @@ window.initAdminData = function() {
             }
         });
         actionContainer.style.display = hasActions ? 'block' : 'none';
+        if (hasActions && !isInitialLoad) {
+            const liveView = document.getElementById('view-live-orders');
+            const isLiveOpen = liveView && liveView.style.display !== 'none';
+            const dotW = document.getElementById('dot-tab-waiter');
+            if (dotW && (!isLiveOpen || window.activeLiveOrderTab !== 'waiter')) {
+                dotW.style.display = 'inline-flex';
+            }
+        }
     });
 
     const qReviews = query(collection(db, "reviews"), where("restaurantId", "==", window.currentRestaurantId));
@@ -400,18 +408,65 @@ window.initAdminData = function() {
         }
     });
     
+    // Helper: Detect Pure Veg / Non-Veg / Mixed from Menu Data
+    const getOrderDietMeta = (items) => {
+        let hasVeg = false;
+        let hasNonVeg = false;
+        const nonVegRegex = /\b(chicken|mutton|egg|anda|fish|prawn|keema|beef|pork|non-veg|non veg|meat|crab|lamb)\b/i;
+
+        (items || []).forEach(item => {
+            const itemName = (item.name || '').trim().toLowerCase();
+            const menuDish = allMenuData.find(m => (m.name || '').trim().toLowerCase() === itemName);
+            let isNonVeg = false;
+
+            if (menuDish) {
+                if (menuDish.foodType === 'Non-Veg' || menuDish.isVeg === false || menuDish.veg === false || menuDish.category === 'Non-Veg') {
+                    isNonVeg = true;
+                }
+            } else if (nonVegRegex.test(itemName)) {
+                isNonVeg = true;
+            }
+
+            if (isNonVeg) hasNonVeg = true;
+            else hasVeg = true;
+        });
+
+        if (hasVeg && hasNonVeg) {
+            return {
+                bg: '#f5f3ff',
+                leftBorder: '6px solid #7e22ce',
+                pill: `<span class="qrio-pill" style="background:#7e22ce; color:#ffffff;">🟣 VEG + NON-VEG</span>`
+            };
+        }
+        if (hasNonVeg) {
+            return {
+                bg: '#fef2f2',
+                leftBorder: '6px solid #dc2626',
+                pill: `<span class="qrio-pill" style="background:#dc2626; color:#ffffff;">🔴 NON-VEG</span>`
+            };
+        }
+        return {
+            bg: '#ecfdf5',
+            leftBorder: '6px solid #16a34a',
+            pill: `<span class="qrio-pill" style="background:#16a34a; color:#ffffff;">🟢 PURE VEG</span>`
+        };
+    };
+
     // 3. 🚨 3-TAB PIPELINE ORDERS BOUNCER & SAAS ANALYTICS
     const qLive = query(collection(db, "orders"), where("restaurantId", "==", window.currentRestaurantId));
     onSnapshot(qLive, (snap) => {
         const newList = document.getElementById('admin-new-orders');
         const activeList = document.getElementById('admin-active-orders');
+        const unpaidList = document.getElementById('admin-unpaid-orders');
         
         if(!newList || !activeList) return;
 
-        // 🔥 FIX: Sirf New aur Active list clear karo. History list render function manage karega!
-        newList.innerHTML = ''; activeList.innerHTML = '';
+        newList.innerHTML = '';
+        activeList.innerHTML = '';
+        if (unpaidList) unpaidList.innerHTML = '';
         
         let newCount = 0; let kitchenCount = 0; let pastCount = 0;
+        let unpaidCount = 0; let unpaidTotalAmt = 0;
         let totalRev = 0; window.crmCustomersMap.clear(); 
         window.allCompletedOrdersForChart = []; 
 
@@ -425,7 +480,6 @@ window.initAdminData = function() {
             allOrders.push(d);
         });
 
-        // 🕒 LATEST ORDERS FIRST SORTING
         allOrders.sort((a, b) => {
             const timeA = a.timestamp ? a.timestamp.toMillis() : 0;
             const timeB = b.timestamp ? b.timestamp.toMillis() : 0;
@@ -491,43 +545,93 @@ window.initAdminData = function() {
                 }
             }
 
-            // 🔥 FIX: Sirf New aur Active cards ko yahan generate karo, History alag se chalega
-            if(data.status === 'New' || data.status === 'Accepted' || data.status === 'Preparing' || data.status === 'Ready') {
-                let itemsHTML = '';
-                data.items.forEach(item => {
-                    itemsHTML += `<div style="display:flex; justify-content:space-between; margin-bottom:6px; border-bottom:1px solid var(--border); padding-bottom:6px;">
-                        <span><b>${item.qty}x</b> ${item.name} <span style="color:var(--text-sub); font-size:11px;">${item.variant || ""}</span></span>
-                        <span>₹${item.price * item.qty}</span>
+            const isPaid = data.isPaid === true;
+            const dietMeta = getOrderDietMeta(data.items);
+            const outerBorder = isPaid ? '1.5px solid #86efac' : '1.5px solid #f87171';
+            const cardInlineTheme = `background: ${dietMeta.bg} !important; border-left: ${dietMeta.leftBorder} !important; border-top: ${outerBorder} !important; border-right: ${outerBorder} !important; border-bottom: ${outerBorder} !important;`;
+
+            // Build Zero-Scroll 3-Item Compact List + Expand Button
+            const orderItemsArr = data.items || [];
+            let itemsHTML = '';
+            orderItemsArr.forEach((item, idx) => {
+                const isExtra = idx >= 3;
+                itemsHTML += `<div class="${isExtra ? 'qrio-extra-item' : ''}" style="display:${isExtra ? 'none' : 'flex'}; justify-content:space-between; margin-bottom:6px; border-bottom:1px solid rgba(0,0,0,0.06); padding-bottom:6px;">
+                    <span><b>${item.qty}x</b> ${item.name} <span style="color:var(--text-sub); font-size:11px;">${item.variant || ""}</span></span>
+                    <span style="font-weight:700;">₹${item.price * item.qty}</span>
+                </div>`;
+            });
+            if (orderItemsArr.length > 3) {
+                itemsHTML += `<button type="button" class="qrio-expand-items-btn" data-expanded="false" onclick="toggleOrderCardItems(this)">+${orderItemsArr.length - 3} More Items <i class="ph-bold ph-caret-down"></i></button>`;
+            }
+
+            const notesHtml = (data.chefNotes && data.chefNotes !== "None" && data.chefNotes.trim() !== "") 
+                ? `<div style="background:rgba(255, 59, 48, 0.08); color:var(--danger); padding:10px 15px; border-radius:12px; font-size:12px; font-weight:700; margin-top:10px; border:1px dashed var(--danger);"><i class="ph-bold ph-warning"></i> Note: ${data.chefNotes}</div>` 
+                : '';
+
+            const cardTypeClass = data.orderType === 'Takeaway' ? 'type-takeaway' : 'type-dinein';
+            const tableDisplayBadge = data.orderType === 'Takeaway' 
+                ? `<div class="table-id-box" style="color:var(--warning);"><div class="number-avatar" style="background:var(--warning);"><i class="ph-bold ph-shopping-bag"></i></div> Takeaway</div>` 
+                : `<div class="table-id-box"><div class="number-avatar">${String(data.tableNumber || '#').padStart(2, '0')}</div> Table ${data.tableNumber}</div>`;
+
+            let diffMins = Math.floor((Date.now() - date.getTime()) / 60000);
+            let waitText = diffMins <= 0 ? 'Just now' : `${diffMins} min ago`;
+            let waitColor = diffMins >= 30 ? '#EF4444' : '#14213D';
+            const phoneLink = (data.customerPhone && data.customerPhone !== "N/A") ? `<a href="tel:${data.customerPhone}" style="color:var(--primary); font-size:16px;"><i class="ph-bold ph-phone-call"></i></a>` : '';
+
+            // 💰 DEDICATED UNPAID BILLS TAB (STAYS EVEN AFTER SERVED UNTIL MARKED PAID)
+            if (!isPaid && data.status !== 'Cancelled' && unpaidList) {
+                unpaidCount++;
+                unpaidTotalAmt += (Number(data.totalAmount) || 0);
+                const unpaidStatusTag = `<span class="qrio-pill" style="background:#fee2e2; color:#dc2626;">⚠️ UNPAID • ${data.status}</span>`;
+
+                unpaidList.innerHTML += `
+                    <div class="order-card premium-hover ${cardTypeClass}" style="${cardInlineTheme}">
+                        <div>
+                            <div class="qrio-meta-strip">${dietMeta.pill}${unpaidStatusTag}</div>
+                            <div class="card-top-row">
+                                ${tableDisplayBadge}
+                                <div class="order-time-display">
+                                    <span class="main-time">${displayTimeStr}</span>
+                                    <span class="time-ago-tracker ago-time" data-time="${date.getTime()}" style="color:${waitColor};">⏱️ ${waitText}</span>
+                                </div>
+                            </div>
+                            <div style="font-size:12px; font-weight:600; color:var(--text-main); background:rgba(255,255,255,0.75); padding:8px 12px; border-radius:10px; display:flex; justify-content:space-between; align-items:center; margin-top:8px;">
+                                <span><i class="ph-fill ph-user" style="color:var(--primary);"></i> ${data.customerName || "Guest"}</span>
+                                <span>${phoneLink}</span>
+                            </div>
+                            <div style="margin-top:12px; font-size:13px; font-weight:500;">${itemsHTML}${notesHtml}</div>
+                        </div>
+                        <div style="display:flex; justify-content:space-between; align-items:center; margin-top:14px; padding-top:12px; border-top:1px dashed rgba(0,0,0,0.12); gap:8px;">
+                            <span style="font-size:18px; font-weight:900; color:#dc2626; white-space:nowrap;">₹${data.totalAmount}</span>
+                            <div style="display:flex; gap:6px;">
+                                <button type="button" onclick="printBill('${data.docId}')" style="background:#ffffff; color:#1B2559; border:1px solid #cbd5e1; padding:8px 11px; border-radius:8px; font-size:12px; font-weight:700; cursor:pointer; display:flex; align-items:center; gap:4px;">
+                                    <i class="ph-bold ph-printer"></i> Bill
+                                </button>
+                                <button type="button" onclick="toggleOrderPayment('${data.docId}', false, event)" style="background:#16a34a; color:#ffffff; border:none; padding:8px 13px; border-radius:8px; font-size:12px; font-weight:700; cursor:pointer;">
+                                    Mark Paid ✅
+                                </button>
+                            </div>
+                        </div>
                     </div>`;
-                });
+            }
 
-                const notesHtml = (data.chefNotes && data.chefNotes !== "None" && data.chefNotes.trim() !== "") 
-                    ? `<div style="background:rgba(255, 59, 48, 0.08); color:var(--danger); padding:10px 15px; border-radius:12px; font-size:12px; font-weight:700; margin-top:10px; border:1px dashed var(--danger);"><i class="ph-bold ph-warning"></i> Note: ${data.chefNotes}</div>` 
-                    : '';
-
-                const cardTypeClass = data.orderType === 'Takeaway' ? 'type-takeaway' : 'type-dinein';
-                const tableDisplayBadge = data.orderType === 'Takeaway' 
-                    ? `<div class="table-id-box" style="color:var(--warning);"><div class="number-avatar" style="background:var(--warning);"><i class="ph-bold ph-shopping-bag"></i></div> Takeaway</div>` 
-                    : `<div class="table-id-box"><div class="number-avatar">${String(data.tableNumber || '#').padStart(2, '0')}</div> Table ${data.tableNumber}</div>`;
-                
+            // 🔥 ACTIVE PIPELINE CARDS (NEW INCOMING & ACTIVE IN KITCHEN)
+            if(data.status === 'New' || data.status === 'Accepted' || data.status === 'Preparing' || data.status === 'Ready') {
                 let statusBadge = '';
                 if(data.status === 'New') statusBadge = `<span class="status-badge status-new"><i class="ph-bold ph-bell-ringing"></i> New</span>`;
                 else if(data.status === 'Accepted') statusBadge = `<span class="status-badge status-accepted"><i class="ph-bold ph-thumbs-up"></i> Accepted</span>`;
                 else if(data.status === 'Preparing') statusBadge = `<span class="status-badge status-prep"><i class="ph-bold ph-cooking-pot"></i> Cooking</span>`;
                 else if(data.status === 'Ready') statusBadge = `<span class="status-badge status-ready"><i class="ph-bold ph-check-circle"></i> Ready</span>`;
 
-               const isPaid = data.isPaid === true;
                 let paidBadgeHTML = '';
-                
-                // 🔥 NAYA LOGIC: Agar customer ne App se payment mark kiya hai
                 if (!isPaid && data.paymentPending === true) {
                     paidBadgeHTML = `<span style="background:rgba(255, 159, 0, 0.15); color:var(--warning); border:1px solid var(--warning); padding:5px 12px; border-radius:10px; font-size:11px; font-weight:800; display:flex; align-items:center; gap:4px; animation: pulse 1s infinite;"><i class="ph-bold ph-spinner ph-spin"></i> Verify Payment</span>`;
-             } else if (isPaid) {
+                } else if (isPaid) {
                     paidBadgeHTML = `<button onclick="toggleOrderPayment('${data.docId}', true, event)" class="paid-active">PAID</button>`;
                 } else {
                     paidBadgeHTML = `<button onclick="toggleOrderPayment('${data.docId}', false, event)">UNPAID</button>`;
                 }
-                // 🔥 NAYA LOGIC: Verification Alert Box (Jo Manager ko Yes/No option dega)
+
                 let paymentVerificationHtml = '';
                 if (!isPaid && data.paymentPending === true) {
                     paymentVerificationHtml = `
@@ -536,7 +640,7 @@ window.initAdminData = function() {
                             ⚠️ Did you receive UPI Payment?
                         </div>
                         <div style="display: flex; gap: 8px;">
-                            <button onclick="verifyCustomerPayment('${data.docId}', true)" style="flex: 1; background: var(--success); color: white; border: none; padding: 8px; border-radius: 8px; font-weight: 700; font-size: 12px; cursor: pointer; box-shadow: 0 4px 10px rgba(36, 150, 63, 0.2);">
+                            <button onclick="verifyCustomerPayment('${data.docId}', true)" style="flex: 1; background: var(--success); color: white; border: none; padding: 8px; border-radius: 8px; font-weight: 700; font-size: 12px; cursor: pointer;">
                                 ✓ Yes, Received
                             </button>
                             <button onclick="verifyCustomerPayment('${data.docId}', false)" style="flex: 1; background: var(--danger); color: white; border: none; padding: 8px; border-radius: 8px; font-weight: 700; font-size: 12px; cursor: pointer;">
@@ -545,8 +649,8 @@ window.initAdminData = function() {
                         </div>
                     </div>`;
                 }
+
                 let actionButtons = '';
-                // 🔥 NAYA LOGIC: Buttons ko chhota aur premium banane ka CSS
                 const btnStyle = "padding: 8px 14px; font-size: 13px; font-weight: 700; border-radius: 8px; min-height: unset; height: auto; display: flex; align-items: center; justify-content: center; gap: 4px; box-shadow: none;";
                 
                 if(data.status === 'New') {
@@ -558,30 +662,29 @@ window.initAdminData = function() {
                 } else if(data.status === 'Preparing') {
                     actionButtons = `<button class="btn-action-new" style="background:var(--success); ${btnStyle}" onclick="updateOrderStatus('${data.docId}', 'Ready')">Ready 🔔</button>`;
                 } else if(data.status === 'Ready') {
-                    actionButtons = `<button class="btn-action-new" style="background:var(--primary); ${btnStyle}" onclick="updateOrderStatus('${data.docId}', 'Served')">Served 🎉</button>`;
+                    actionButtons = `<button class="btn-action-new" style="background:#ffffff; color:#1B2559; border:1px solid #cbd5e1; ${btnStyle}" onclick="printBill('${data.docId}')"><i class="ph-bold ph-printer"></i> Bill</button>
+                                     <button class="btn-action-new" style="background:var(--primary); ${btnStyle}" onclick="updateOrderStatus('${data.docId}', 'Served')">Served 🎉</button>`;
                 }
 
-               let diffMins = Math.floor((Date.now() - date.getTime()) / 60000);
-                let waitText = diffMins <= 0 ? 'Just now' : `${diffMins} min ago`;
-                let waitColor = diffMins >= 30 ? '#EF4444' : '#14213D';
-                const phoneLink = (data.customerPhone && data.customerPhone !== "N/A") ? `<a href="tel:${data.customerPhone}" style="color:var(--primary); font-size:16px;"><i class="ph-bold ph-phone-call"></i></a>` : '';
-
                 let cardHtml = `
-                    <div class="order-card premium-hover ${cardTypeClass} ${isPaid ? 'card-paid-done' : ''}">
-                        <div class="card-top-row">
-                            ${tableDisplayBadge}
-                            <div class="order-time-display">
-                                <span class="main-time">${displayTimeStr}</span>
-                                <span class="time-ago-tracker ago-time" data-time="${date.getTime()}" style="color:${waitColor};">⏱️ ${waitText}</span>
+                    <div class="order-card premium-hover ${cardTypeClass} ${isPaid ? 'card-paid-done' : ''}" style="${cardInlineTheme}">
+                        <div>
+                            <div class="qrio-meta-strip">${dietMeta.pill}</div>
+                            <div class="card-top-row">
+                                ${tableDisplayBadge}
+                                <div class="order-time-display">
+                                    <span class="main-time">${displayTimeStr}</span>
+                                    <span class="time-ago-tracker ago-time" data-time="${date.getTime()}" style="color:${waitColor};">⏱️ ${waitText}</span>
+                                </div>
                             </div>
+                            <div class="card-badge-row">${statusBadge}${paidBadgeHTML}</div>
+                            <div style="font-size:12px; font-weight:600; color:var(--text-main); background:rgba(255,255,255,0.75); padding:10px 15px; border-radius:12px; display:flex; justify-content:space-between; align-items:center;">
+                                <span><i class="ph-fill ph-user" style="color:var(--primary);"></i> ${data.customerName || "N/A"}</span>
+                                <span>${phoneLink}</span>
+                            </div>
+                            <div style="margin-top:14px; font-size:13px; font-weight:500;">${itemsHTML}${notesHtml}${paymentVerificationHtml}</div>
                         </div>
-                        <div class="card-badge-row">${statusBadge}${paidBadgeHTML}</div>
-                        <div style="font-size:12px; font-weight:600; color:var(--text-main); background:var(--input-bg); padding:10px 15px; border-radius:12px; display:flex; justify-content:space-between; align-items:center;">
-                            <span><i class="ph-fill ph-user" style="color:var(--primary);"></i> ${data.customerName || "N/A"}</span>
-                            <span>${phoneLink}</span>
-                        </div>
-                       <div style="margin-top:14px; font-size:13px; font-weight:500;">${itemsHTML}${notesHtml}${paymentVerificationHtml}</div>
-                       <div style="display:flex; justify-content:space-between; align-items:center; margin-top:15px; padding-top:15px; border-top:1px dashed var(--border); gap: 10px;">
+                        <div style="display:flex; justify-content:space-between; align-items:center; margin-top:15px; padding-top:15px; border-top:1px dashed rgba(0,0,0,0.12); gap: 10px;">
                             <span style="font-size:18px; font-weight:900; color:var(--primary); white-space: nowrap; flex-shrink: 0;">₹${data.totalAmount}</span>
                             <div class="order-actions-row" style="display: flex; gap: 8px; flex: 1; justify-content: flex-end; width: auto; overflow: hidden;">${actionButtons}</div>
                         </div>
@@ -594,12 +697,20 @@ window.initAdminData = function() {
                     if(soundToggle && soundToggle.checked && !isInitialLoad && soundActivated) {
                         if((new Date() - date) < 120000) document.getElementById('orderSound').play().catch(e=>{});
                     }
+                    if (!isInitialLoad) {
+                        const liveView = document.getElementById('view-live-orders');
+                        const isLiveOpen = liveView && liveView.style.display !== 'none';
+                        const dotN = document.getElementById('dot-tab-new');
+                        if (dotN && (!isLiveOpen || window.activeLiveOrderTab !== 'new')) {
+                            dotN.style.display = 'inline-flex';
+                        }
+                    }
                 } else {
                     kitchenCount++;
                     activeList.innerHTML += cardHtml;
                 }
             } else if (orderDateStr === selectedDate) {
-                pastCount++; // Aaj ke served orders ka badge counter
+                pastCount++;
             }
         });
 
@@ -608,7 +719,9 @@ window.initAdminData = function() {
         const bNew = document.getElementById('badge-new-count');
         const bActive = document.getElementById('badge-active-count');
         const bPast = document.getElementById('badge-past-count');
-        // 🔥 UPDATE NOTIFICATION BELL BADGE
+        const bUnpaid = document.getElementById('badge-unpaid-count');
+        const unpaidTotalLabel = document.getElementById('unpaid-total-cash-label');
+
         const bellBadge = document.getElementById('nav-bell-badge');
         if (bellBadge) {
             bellBadge.innerText = newCount;
@@ -617,6 +730,8 @@ window.initAdminData = function() {
         if(bNew) bNew.innerText = newCount;
         if(bActive) bActive.innerText = kitchenCount;
         if(bPast) bPast.innerText = pastCount;
+        if(bUnpaid) bUnpaid.innerText = unpaidCount;
+        if(unpaidTotalLabel) unpaidTotalLabel.innerText = `Total Pending: ₹${unpaidTotalAmt.toLocaleString('en-IN')}`;
 
         const pSale = document.getElementById('pulse-today-sale');
         const pTotal = document.getElementById('pulse-total-orders');
@@ -670,8 +785,9 @@ window.initAdminData = function() {
 
         if(window.updateRevenueChart) window.updateRevenueChart(window.allCompletedOrdersForChart);
         
-        if(newList.innerHTML === '') newList.innerHTML = '<div style="padding: 50px 20px; text-align: center; color: var(--text-sub);"><i class="ph-fill ph-bell-slash" style="font-size:40px; opacity:0.3; margin-bottom:10px;"></i><br><span style="font-size: 14px; font-weight:600;">No new incoming orders right now.</span></div>';
-        if(activeList.innerHTML === '') activeList.innerHTML = '<div style="padding: 50px 20px; text-align: center; color: var(--text-sub);"><i class="ph-fill ph-check-circle" style="font-size:40px; color:var(--success); opacity:0.5; margin-bottom:10px;"></i><br><span style="font-size: 14px; font-weight:600;">Kitchen is clear! No cooking pending. 🎉</span></div>';
+        if(newList.innerHTML === '') newList.innerHTML = '<div style="grid-column:1/-1; padding: 50px 20px; text-align: center; color: var(--text-sub);"><i class="ph-fill ph-bell-slash" style="font-size:40px; opacity:0.3; margin-bottom:10px;"></i><br><span style="font-size: 14px; font-weight:600;">No new incoming orders right now.</span></div>';
+        if(activeList.innerHTML === '') activeList.innerHTML = '<div style="grid-column:1/-1; padding: 50px 20px; text-align: center; color: var(--text-sub);"><i class="ph-fill ph-check-circle" style="font-size:40px; color:var(--success); opacity:0.5; margin-bottom:10px;"></i><br><span style="font-size: 14px; font-weight:600;">Kitchen is clear! No cooking pending. 🎉</span></div>';
+        if(unpaidList && unpaidList.innerHTML === '') unpaidList.innerHTML = '<div style="grid-column:1/-1; padding: 50px 20px; text-align: center; color: var(--text-sub);"><i class="ph-duotone ph-seal-check" style="font-size:46px; color:#16a34a; display:block; margin-bottom:10px;"></i><strong style="font-size:15px; color:var(--text-main); display:block;">All Bills Cleared!</strong><span style="font-size:13px;">Zero unpaid orders pending right now.</span></div>';
 
         const totCustomers = document.getElementById('total-customers');
         if(totCustomers) totCustomers.innerText = window.crmCustomersMap.size;
@@ -927,9 +1043,36 @@ document.getElementById('confirmDeleteBtn').addEventListener('click', async () =
     }
 });
 
+window.toggleOrderCardItems = (btn) => {
+    const card = btn.closest('.order-card');
+    if (!card) return;
+    const extras = card.querySelectorAll('.qrio-extra-item');
+    const isExpanded = btn.dataset.expanded === 'true';
+    extras.forEach(el => {
+        el.style.display = isExpanded ? 'none' : 'flex';
+    });
+    btn.dataset.expanded = isExpanded ? 'false' : 'true';
+    btn.innerHTML = isExpanded
+        ? `+${extras.length} More Items <i class="ph-bold ph-caret-down"></i>`
+        : `Show Less <i class="ph-bold ph-caret-up"></i>`;
+};
+
 window.updateOrderStatus = async (orderId, newStatus) => {
-    try { await updateDoc(doc(db, "orders", orderId), { status: newStatus }); } 
-    catch(e) { alert("Error updating order: " + e.message); }
+    try {
+        if (newStatus === 'Accepted') {
+            const dotK = document.getElementById('dot-tab-kitchen');
+            if (dotK) dotK.style.display = 'inline-flex';
+        }
+        if (newStatus === 'Served' && window.allOrdersMaster) {
+            const targetOrder = window.allOrdersMaster.find(o => o.docId === orderId);
+            if (targetOrder && targetOrder.isPaid !== true) {
+                alert(`⚠️ Table ${targetOrder.tableNumber || ''} ka ₹${targetOrder.totalAmount} abhi UNPAID hai!\n\nKhana Served mark ho gaya hai, lekin yeh order "Unpaid Bills" tab mein save rahega jab tak aap "Mark Paid ✅" nahi dabate.`);
+            }
+        }
+        await updateDoc(doc(db, "orders", orderId), { status: newStatus });
+    } catch(e) {
+        alert("Error updating order: " + e.message);
+    }
 };
 
 window.resolveAction = async (collectionName, id) => {
