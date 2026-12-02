@@ -1043,19 +1043,65 @@ document.getElementById('confirmDeleteBtn').addEventListener('click', async () =
     }
 });
 
+window.closeOrderZoomModal = () => {
+    const existing = document.getElementById('qrioOrderZoomOverlay');
+    if (existing) existing.remove();
+};
+
 window.toggleOrderCardItems = (btn) => {
     const card = btn.closest('.order-card');
     if (!card) return;
-    const extras = card.querySelectorAll('.qrio-extra-item');
-    const isExpanded = btn.dataset.expanded === 'true';
-    extras.forEach(el => {
-        el.style.display = isExpanded ? 'none' : 'flex';
+
+    window.closeOrderZoomModal();
+
+    const overlay = document.createElement('div');
+    overlay.id = 'qrioOrderZoomOverlay';
+    overlay.style.cssText = 'position:fixed; inset:0; background:rgba(15,23,42,0.6); backdrop-filter:blur(4px); z-index:999999; display:flex; align-items:center; justify-content:center; padding:16px; animation:modalPop 0.2s ease-out;';
+    overlay.onclick = (e) => {
+        if (e.target === overlay) window.closeOrderZoomModal();
+    };
+
+    const clonedCard = card.cloneNode(true);
+    clonedCard.style.cssText = card.getAttribute('style') || '';
+    clonedCard.style.setProperty('width', '430px', 'important');
+    clonedCard.style.setProperty('max-width', '95vw', 'important');
+    clonedCard.style.setProperty('max-height', '86vh', 'important');
+    clonedCard.style.setProperty('overflow-y', 'auto', 'important');
+    clonedCard.style.setProperty('position', 'relative', 'important');
+    clonedCard.style.setProperty('margin', '0', 'important');
+    clonedCard.style.setProperty('box-shadow', '0 25px 60px rgba(0,0,0,0.35)', 'important');
+
+    clonedCard.querySelectorAll('.qrio-extra-item').forEach(el => {
+        el.style.display = 'flex';
     });
-    card.style.alignSelf = isExpanded ? 'stretch' : 'start';
-    btn.dataset.expanded = isExpanded ? 'false' : 'true';
-    btn.innerHTML = isExpanded
-        ? `+${extras.length} More Items <i class="ph-bold ph-caret-down"></i>`
-        : `Show Less <i class="ph-bold ph-caret-up"></i>`;
+    const expandBtnInClone = clonedCard.querySelector('.qrio-expand-items-btn');
+    if (expandBtnInClone) expandBtnInClone.remove();
+
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.title = 'Close';
+    closeBtn.innerHTML = '<i class="ph-bold ph-x"></i>';
+    closeBtn.style.cssText = 'width:34px; height:34px; border-radius:50%; border:1px solid rgba(0,0,0,0.12); background:#ffffff; color:#1e293b; font-size:17px; font-weight:800; cursor:pointer; display:flex; align-items:center; justify-content:center; box-shadow:0 4px 12px rgba(0,0,0,0.12); flex-shrink:0;';
+    closeBtn.onclick = (e) => {
+        e.stopPropagation();
+        window.closeOrderZoomModal();
+    };
+
+    const topCloseBar = document.createElement('div');
+    topCloseBar.style.cssText = 'display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; padding-bottom:8px; border-bottom:1px dashed rgba(0,0,0,0.12);';
+    topCloseBar.innerHTML = '<span style="font-size:11.5px; font-weight:800; color:#475569; letter-spacing:0.3px;">FULL ORDER DETAILS</span>';
+    topCloseBar.appendChild(closeBtn);
+    clonedCard.insertBefore(topCloseBar, clonedCard.firstChild);
+
+    clonedCard.querySelectorAll('button').forEach(b => {
+        if (b === closeBtn) return;
+        b.addEventListener('click', () => {
+            setTimeout(() => window.closeOrderZoomModal(), 250);
+        });
+    });
+
+    overlay.appendChild(clonedCard);
+    document.body.appendChild(overlay);
 };
 
 window.updateOrderStatus = async (orderId, newStatus) => {
