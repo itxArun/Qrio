@@ -1396,9 +1396,9 @@
 
                 // 3. Zero-Scroll Compact Preview: First 3 items visible + "+X More Items" expand button
                 const itemRows = Array.from(card.querySelectorAll('div')).filter(el => {
-                    if (el.querySelector('button')) return false;
+                    if (el.querySelector('button') || el.querySelector('div')) return false;
                     const txt = (el.innerText || '').trim();
-                    return /^\d+\s*x\s+/i.test(txt) && !txt.includes('\n');
+                    return /^\d+\s*x\s+/i.test(txt);
                 });
 
                 if (itemRows.length > 3) {
@@ -1470,6 +1470,8 @@
             });
         };
 
+        let chartRetried = false;
+
         function attachCardObservers() {
             if (cardObserversAttached) return;
             const newBox = document.getElementById('admin-new-orders');
@@ -1477,19 +1479,6 @@
             if (!newBox || !activeBox) return;
 
             const observer = new MutationObserver(() => window.enhanceLiveOrderCards());
-            observer.observe(newBox, { childList: true });
-            observer.observe(activeBox, { childList: true });
-            cardObserversAttached = true;
-        }
-
-        // Attach instant MutationObservers so cards never flicker or overflow on re-render
-        function attachCardObservers() {
-            if (cardObserversAttached) return;
-            const newBox = document.getElementById('admin-new-orders');
-            const activeBox = document.getElementById('admin-active-orders');
-            if (!newBox || !activeBox) return;
-
-            const observer = new MutationObserver(() => enhanceLiveOrderCards());
             observer.observe(newBox, { childList: true });
             observer.observe(activeBox, { childList: true });
             cardObserversAttached = true;
