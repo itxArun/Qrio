@@ -1051,6 +1051,7 @@ window.toggleOrderCardItems = (btn) => {
     extras.forEach(el => {
         el.style.display = isExpanded ? 'none' : 'flex';
     });
+    card.style.alignSelf = isExpanded ? 'stretch' : 'start';
     btn.dataset.expanded = isExpanded ? 'false' : 'true';
     btn.innerHTML = isExpanded
         ? `+${extras.length} More Items <i class="ph-bold ph-caret-down"></i>`
