@@ -399,7 +399,7 @@
                 </div>
 
                 <!-- ==================================
-                     🔥 VIEW 2: LIVE ORDERS (PRO COLOR-CODED UNIFORM CARDS + 4 TABS)
+                     🔥 VIEW 2: LIVE ORDERS (UNIFORM SCROLLABLE CARDS + COLOR THEMES + UNPAID LOCK)
                 ================================== -->
                 <div id="view-live-orders" style="display: none; animation: modalPop 0.3s ease-out; width: 100%; height: auto; overflow: visible;">
                     <style>
@@ -422,68 +422,43 @@
                         }
                         #admin-new-orders, #admin-active-orders, #admin-unpaid-orders, #action-alerts-list {
                             display: grid !important;
-                            grid-template-columns: repeat(auto-fill, minmax(305px, 1fr)) !important;
+                            grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)) !important;
                             gap: 16px !important;
                             align-items: stretch !important;
                             width: 100% !important;
                         }
-                        /* UNIFORM FIXED HEIGHT FOR ALL ORDER CARDS */
-                        #admin-new-orders .order-card,
-                        #admin-active-orders .order-card,
-                        #admin-unpaid-orders .order-card {
+                        /* UNIFORM FIXED HEIGHT + ZERO OVERFLOW FOR EVERY CARD */
+                        #admin-new-orders > div,
+                        #admin-active-orders > div,
+                        #admin-unpaid-orders > div {
                             width: 100% !important;
                             max-width: 100% !important;
                             min-width: 0 !important;
-                            height: 315px !important;
-                            min-height: 315px !important;
-                            max-height: 315px !important;
+                            height: 335px !important;
+                            min-height: 335px !important;
+                            max-height: 335px !important;
+                            overflow: hidden !important;
                             margin: 0 !important;
                             box-sizing: border-box !important;
                             display: flex !important;
                             flex-direction: column !important;
                             justify-content: space-between !important;
                             border-radius: 16px !important;
-                            padding: 15px !important;
-                            transition: transform 0.2s ease, box-shadow 0.2s ease !important;
+                            padding: 14px 15px !important;
+                            position: relative !important;
                         }
-                        /* Scrollable Items Area inside Uniform Card */
+                        /* Internal Scrollable Items Box so items NEVER spill outside */
                         .qrio-card-items-scroll {
                             flex: 1 1 auto !important;
-                            max-height: 112px !important;
+                            min-height: 0 !important;
                             overflow-y: auto !important;
                             padding-right: 4px !important;
                             margin: 6px 0 !important;
                             scrollbar-width: thin;
                         }
                         .qrio-card-items-scroll::-webkit-scrollbar { width: 4px; }
-                        .qrio-card-items-scroll::-webkit-scrollbar-thumb { background: rgba(100,116,139,0.3); border-radius: 10px; }
+                        .qrio-card-items-scroll::-webkit-scrollbar-thumb { background: rgba(100,116,139,0.35); border-radius: 10px; }
 
-                        /* DIETARY COLOR THEMES */
-                        .qrio-theme-veg {
-                            background: linear-gradient(180deg, #f0fdf4 0%, #ffffff 42%) !important;
-                            border-left: 6px solid #16a34a !important;
-                        }
-                        .qrio-theme-nonveg {
-                            background: linear-gradient(180deg, #fef2f2 0%, #ffffff 42%) !important;
-                            border-left: 6px solid #dc2626 !important;
-                        }
-                        .qrio-theme-mixed {
-                            background: linear-gradient(180deg, #faf5ff 0%, #ffffff 42%) !important;
-                            border-left: 6px solid #9333ea !important;
-                        }
-                        /* PAYMENT STATUS BORDER HIGHLIGHTS */
-                        .qrio-card-unpaid {
-                            border-top: 1.5px solid #fca5a5 !important;
-                            border-right: 1.5px solid #fca5a5 !important;
-                            border-bottom: 1.5px solid #fca5a5 !important;
-                            box-shadow: 0 6px 18px rgba(239, 68, 68, 0.08) !important;
-                        }
-                        .qrio-card-paid {
-                            border-top: 1.5px solid #bbf7d0 !important;
-                            border-right: 1.5px solid #bbf7d0 !important;
-                            border-bottom: 1.5px solid #bbf7d0 !important;
-                            box-shadow: 0 4px 14px rgba(22, 163, 74, 0.06) !important;
-                        }
                         .qrio-meta-strip {
                             display: flex;
                             flex-wrap: wrap;
@@ -574,7 +549,7 @@
                             <h3 style="font-size: 16px; font-weight: 800; color: var(--text-main); margin: 0;">
                                 <i class="ph-bold ph-cooking-pot" style="color: var(--primary);"></i> Active in Kitchen
                             </h3>
-                            <span style="font-size: 12px; color: var(--text-sub); font-weight: 600;">Mark Ready when cooked • Unpaid orders stay locked until Paid</span>
+                            <span style="font-size: 12px; color: var(--text-sub); font-weight: 600;">Mark Ready when cooked • Unpaid orders stay in Unpaid Bills until Paid</span>
                         </div>
                         <div id="admin-active-orders"></div>
                     </div>
@@ -1168,16 +1143,19 @@
             });
         }
 
-        // 🔥 PRO COLOR-CODED & UNIFORM LIVE ORDERS ENGINE V2
+        // 🔥 PRO COLOR-CODED & UNIFORM LIVE ORDERS ENGINE V3 (DIRECT FIRESTORE + ZERO OVERFLOW)
         window.activeLiveOrderTab = 'new';
+        window.qrioLiveOrders = [];
         const knownNewOrderIds = new Set();
         let initialNewOrdersLoaded = false;
         let prevWaiterCount = -1;
         let statusHookInstalled = false;
+        let directOrdersListenerStarted = false;
+        let cardObserversAttached = false;
 
         window.filterLiveOrderCards = (query) => {
             const q = (query || '').trim().toLowerCase();
-            document.querySelectorAll('#admin-new-orders .order-card, #admin-active-orders .order-card, #admin-unpaid-orders .order-card').forEach(card => {
+            document.querySelectorAll('#admin-new-orders > div, #admin-active-orders > div, #admin-unpaid-orders > div').forEach(card => {
                 card.style.display = !q || card.innerText.toLowerCase().includes(q) ? 'flex' : 'none';
             });
         };
@@ -1239,62 +1217,133 @@
             });
         };
 
-        // Helper: Detect Pure Veg / Non-Veg / Mixed for any Order
-        function detectOrderDietType(order) {
+        // Direct Firestore Payment Clear Function for Unpaid Bills Tab
+        window.markQrioOrderPaid = (docId) => {
+            if (!docId || typeof firebase === 'undefined') return;
+            firebase.firestore().collection('orders').doc(docId).update({
+                isPaid: true,
+                paymentStatus: 'Paid'
+            }).catch(err => console.error('Payment update error:', err));
+        };
+
+        // Start Direct Firestore Listener for Current Hotel's Orders
+        function ensureDirectOrdersSync() {
+            if (directOrdersListenerStarted || typeof firebase === 'undefined' || !firebase.auth || !firebase.firestore) return;
+            const user = firebase.auth().currentUser;
+            if (!user || !user.email) return;
+
+            directOrdersListenerStarted = true;
+            const fdb = firebase.firestore();
+
+            fdb.collection('merchants').where('email', '==', user.email).limit(1).get()
+                .then(snap => {
+                    if (snap.empty) {
+                        directOrdersListenerStarted = false;
+                        return;
+                    }
+                    const merchant = snap.docs[0].data();
+                    const restId = merchant.restaurantId;
+                    if (!restId) return;
+
+                    fdb.collection('orders').where('restaurantId', '==', restId).onSnapshot(orderSnap => {
+                        const list = [];
+                        orderSnap.forEach(doc => {
+                            const d = doc.data();
+                            const paidFlag = d.isPaid === true || String(d.paymentStatus || '').toLowerCase() === 'paid';
+                            list.push({
+                                docId: doc.id,
+                                ...d,
+                                isPaid: paidFlag,
+                                tableNumber: d.tableNumber || d.tableNo || d.table || '0',
+                                totalAmount: Number(d.totalAmount || d.total || 0),
+                                customerName: d.customerName || d.name || 'Guest'
+                            });
+                        });
+
+                        // Sort latest first
+                        list.sort((a, b) => {
+                            const ta = a.timestamp && a.timestamp.toMillis ? a.timestamp.toMillis() : 0;
+                            const tb = b.timestamp && b.timestamp.toMillis ? b.timestamp.toMillis() : 0;
+                            return tb - ta;
+                        });
+
+                        window.qrioLiveOrders = list;
+                        renderUnpaidBillsTab();
+                        enhanceLiveOrderCards();
+                    });
+                })
+                .catch(() => { directOrdersListenerStarted = false; });
+        }
+
+        // Detect Pure Veg / Non-Veg / Mixed from Items or Text
+        function detectDietFromItemsAndText(items, rawText) {
             const menuList = window.allMenuItems || [];
             let hasVeg = false;
             let hasNonVeg = false;
-            const nonVegRegex = /\b(chicken|mutton|egg|anda|fish|prawn|keema|beef|pork|non-veg|non veg|meat|crab|lamb)\b/i;
+            const nonVegRegex = /\b(chicken|mutton|egg|anda|fish|prawn|keema|beef|pork|non-veg|non veg|meat|crab|lamb|tandoori chicken|butter chicken)\b/i;
 
-            (order.items || []).forEach(it => {
-                const nameLower = (it.name || '').trim().toLowerCase();
-                const matched = menuList.find(m => (m.name || '').trim().toLowerCase() === nameLower);
-                let isItemNonVeg = false;
+            if (Array.isArray(items) && items.length > 0) {
+                items.forEach(it => {
+                    const nameLower = (it.name || '').trim().toLowerCase();
+                    const matched = menuList.find(m => (m.name || '').trim().toLowerCase() === nameLower);
+                    let isItemNonVeg = false;
 
-                if (matched) {
-                    if (matched.isVeg === false || matched.veg === false || (matched.type || '').toLowerCase().includes('non')) {
+                    if (matched) {
+                        if (matched.isVeg === false || matched.veg === false || (matched.type || '').toLowerCase().includes('non')) {
+                            isItemNonVeg = true;
+                        }
+                    } else if (nonVegRegex.test(nameLower)) {
                         isItemNonVeg = true;
                     }
-                } else if (nonVegRegex.test(nameLower)) {
-                    isItemNonVeg = true;
-                }
 
-                if (isItemNonVeg) hasNonVeg = true;
-                else hasVeg = true;
-            });
+                    if (isItemNonVeg) hasNonVeg = true;
+                    else hasVeg = true;
+                });
+            } else if (rawText) {
+                const lines = rawText.split('\n').filter(l => /^\d+\s*x\s+/i.test(l.trim()));
+                lines.forEach(line => {
+                    if (nonVegRegex.test(line)) hasNonVeg = true;
+                    else hasVeg = true;
+                });
+            }
 
             if (hasVeg && hasNonVeg) return 'mixed';
             if (hasNonVeg) return 'nonveg';
             return 'veg';
         }
 
-        // Helper: Match DOM Card to Firestore Order Object
+        // Match DOM Card to Firestore Order
         function findOrderForCard(card) {
-            if (!window.allOrdersMaster) return null;
+            const orders = window.qrioLiveOrders || [];
+            if (!orders.length) return null;
+
             const html = card.innerHTML || '';
-            for (const o of window.allOrdersMaster) {
+            for (const o of orders) {
                 if (o.docId && html.includes(o.docId)) return o;
             }
+
             const tMatch = card.innerText.match(/T-0*(\d+)/i);
             const tableNum = tMatch ? tMatch[1] : null;
             const isNewBox = card.closest('#admin-new-orders') !== null;
 
-            return window.allOrdersMaster.find(o => {
+            return orders.find(o => {
+                const st = (o.status || '').toLowerCase();
                 const statusMatch = isNewBox
-                    ? (o.status === 'New' || o.status === 'Pending')
-                    : (o.status === 'Accepted' || o.status === 'Preparing' || o.status === 'Ready');
+                    ? (st === 'new' || st === 'pending')
+                    : (st === 'accepted' || st === 'preparing' || st === 'ready');
                 return statusMatch && String(o.tableNumber) === String(tableNum) && card.innerText.includes(String(o.totalAmount));
             }) || null;
         }
 
-        // Render Dedicated Unpaid Bills Tab
+        // Render Dedicated Unpaid Bills Tab (Includes Served/Completed Unpaid Orders Too!)
         function renderUnpaidBillsTab() {
             const unpaidContainer = document.getElementById('admin-unpaid-orders');
             const unpaidBadge = document.getElementById('badge-unpaid-count');
             const unpaidTotalLabel = document.getElementById('unpaid-total-cash-label');
-            if (!unpaidContainer || !window.allOrdersMaster) return;
+            if (!unpaidContainer) return;
 
-            const unpaidOrders = window.allOrdersMaster.filter(o => !o.isPaid && o.status !== 'Cancelled');
+            const orders = window.qrioLiveOrders || [];
+            const unpaidOrders = orders.filter(o => !o.isPaid && (o.status || '').toLowerCase() !== 'cancelled');
             if (unpaidBadge) unpaidBadge.innerText = unpaidOrders.length;
 
             const totalPendingAmt = unpaidOrders.reduce((sum, o) => sum + (Number(o.totalAmount) || 0), 0);
@@ -1302,7 +1351,7 @@
 
             if (unpaidOrders.length === 0) {
                 unpaidContainer.innerHTML = `
-                    <div style="grid-column: 1 / -1; text-align: center; padding: 50px 20px; color: var(--text-sub);">
+                    <div style="grid-column: 1 / -1; height: auto !important; min-height: 220px !important; max-height: none !important; text-align: center; padding: 50px 20px; color: var(--text-sub); justify-content: center !important; align-items: center !important;">
                         <i class="ph-duotone ph-seal-check" style="font-size: 46px; color: #16a34a; display: block; margin-bottom: 10px;"></i>
                         <strong style="font-size: 15px; color: var(--text-main); display: block;">All Bills Cleared!</strong>
                         <span style="font-size: 13px;">Zero unpaid orders pending right now.</span>
@@ -1311,8 +1360,13 @@
             }
 
             unpaidContainer.innerHTML = unpaidOrders.map(o => {
-                const diet = detectOrderDietType(o);
-                const themeClass = diet === 'nonveg' ? 'qrio-theme-nonveg' : (diet === 'mixed' ? 'qrio-theme-mixed' : 'qrio-theme-veg');
+                const diet = detectDietFromItemsAndText(o.items, '');
+                const bgStyle = diet === 'nonveg'
+                    ? 'linear-gradient(180deg, #fee2e2 0%, #ffffff 48%)'
+                    : (diet === 'mixed'
+                        ? 'linear-gradient(180deg, #f3e8ff 0%, #ffffff 48%)'
+                        : 'linear-gradient(180deg, #dcfce7 0%, #ffffff 48%)');
+                const leftColor = diet === 'nonveg' ? '#dc2626' : (diet === 'mixed' ? '#9333ea' : '#16a34a');
                 const dietBadge = diet === 'nonveg'
                     ? `<span class="qrio-pill" style="background:#fee2e2; color:#b91c1c;">🔴 NON-VEG</span>`
                     : (diet === 'mixed'
@@ -1320,14 +1374,14 @@
                         : `<span class="qrio-pill" style="background:#dcfce7; color:#15803d;">🟢 PURE VEG</span>`);
 
                 const itemsHtml = (o.items || []).map(it =>
-                    `<div style="display:flex; justify-content:space-between; font-size:12.5px; padding:3px 0; border-bottom:1px dashed #f1f5f9;">
+                    `<div style="display:flex; justify-content:space-between; font-size:12.5px; padding:4px 0; border-bottom:1px dashed #e2e8f0;">
                         <span><strong>${it.qty || 1}x</strong> ${it.name}</span>
-                        <span style="font-weight:600;">₹${(Number(it.price) || 0) * (Number(it.qty) || 1)}</span>
+                        <span style="font-weight:700;">₹${(Number(it.price) || 0) * (Number(it.qty) || 1)}</span>
                     </div>`
                 ).join('');
 
                 return `
-                <div class="order-card ${themeClass} qrio-card-unpaid">
+                <div style="background:${bgStyle} !important; border-left:6px solid ${leftColor} !important; border-top:1.5px solid #fca5a5 !important; border-right:1.5px solid #fca5a5 !important; border-bottom:1.5px solid #fca5a5 !important; box-shadow:0 6px 18px rgba(239,68,68,0.09) !important;">
                     <div>
                         <div style="display:flex; justify-content:space-between; align-items:center;">
                             <strong style="font-size:17px; color:var(--text-main);">T-${String(o.tableNumber || '0').padStart(2, '0')}</strong>
@@ -1335,20 +1389,20 @@
                         </div>
                         <div class="qrio-meta-strip">
                             ${dietBadge}
-                            <span class="qrio-pill" style="background:#f1f5f9; color:#334155;">${o.status || 'Active'}</span>
+                            <span class="qrio-pill" style="background:#f1f5f9; color:#334155;">${o.status || 'Served'}</span>
                             <span class="qrio-pill" style="background:#eff6ff; color:#1d4ed8;">👤 ${o.customerName || 'Guest'}</span>
                         </div>
                     </div>
 
                     <div class="qrio-card-items-scroll">${itemsHtml}</div>
 
-                    <div style="display:flex; justify-content:space-between; align-items:center; padding-top:10px; border-top:1px solid #f1f5f9;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; padding-top:8px; border-top:1px solid #e2e8f0;">
                         <strong style="font-size:17px; color:#dc2626;">₹${o.totalAmount || 0}</strong>
                         <div style="display:flex; gap:6px;">
-                            <button type="button" onclick="if(window.printTableBill) window.printTableBill('${o.tableNumber}')" style="background:#f1f5f9; color:#1B2559; border:1px solid #cbd5e1; padding:8px 11px; border-radius:10px; font-size:12px; font-weight:700; cursor:pointer;">
+                            <button type="button" onclick="if(window.printTableBill) window.printTableBill('${o.tableNumber}')" style="background:#f1f5f9; color:#1B2559; border:1px solid #cbd5e1; padding:7px 11px; border-radius:10px; font-size:12px; font-weight:700; cursor:pointer;">
                                 <i class="ph-bold ph-printer"></i> Bill
                             </button>
-                            <button type="button" onclick="if(window.togglePaymentStatus) window.togglePaymentStatus('${o.docId}', false)" style="background:#16a34a; color:#ffffff; border:none; padding:8px 14px; border-radius:10px; font-size:12px; font-weight:700; cursor:pointer; box-shadow:0 3px 8px rgba(22,163,74,0.25);">
+                            <button type="button" onclick="markQrioOrderPaid('${o.docId}')" style="background:#16a34a; color:#ffffff; border:none; padding:7px 13px; border-radius:10px; font-size:12px; font-weight:700; cursor:pointer; box-shadow:0 3px 8px rgba(22,163,74,0.25);">
                                 Mark Paid ✅
                             </button>
                         </div>
@@ -1357,42 +1411,58 @@
             }).join('');
         }
 
-        // Enhance Every Card in New Incoming & Active in Kitchen
+        // Enhance Every Card in New Incoming & Active in Kitchen (Zero Overflow + Guaranteed Colors)
         function enhanceLiveOrderCards() {
+            const orders = window.qrioLiveOrders || [];
             const activeKitchenTables = new Set();
-            if (window.allOrdersMaster) {
-                window.allOrdersMaster.forEach(o => {
-                    if ((o.status === 'Accepted' || o.status === 'Preparing' || o.status === 'Ready') && o.tableNumber) {
-                        activeKitchenTables.add(String(o.tableNumber));
-                    }
-                });
-            }
+            orders.forEach(o => {
+                const st = (o.status || '').toLowerCase();
+                if ((st === 'accepted' || st === 'preparing' || st === 'ready') && o.tableNumber) {
+                    activeKitchenTables.add(String(o.tableNumber));
+                }
+            });
 
-            document.querySelectorAll('#admin-new-orders .order-card, #admin-active-orders .order-card').forEach(card => {
+            document.querySelectorAll('#admin-new-orders > div, #admin-active-orders > div').forEach(card => {
+                // Skip empty state placeholders
+                if (!card.innerText.match(/T-\d+/i)) return;
+
                 const order = findOrderForCard(card);
                 const isUnpaid = order ? !order.isPaid : card.innerText.toUpperCase().includes('UNPAID');
-                const diet = order ? detectOrderDietType(order) : 'veg';
+                const diet = detectDietFromItemsAndText(order ? order.items : null, card.innerText);
 
-                // 1. Apply Veg / Non-Veg / Mixed + Unpaid/Paid Color Theme
-                card.classList.remove('qrio-theme-veg', 'qrio-theme-nonveg', 'qrio-theme-mixed', 'qrio-card-unpaid', 'qrio-card-paid');
-                card.classList.add(diet === 'nonveg' ? 'qrio-theme-nonveg' : (diet === 'mixed' ? 'qrio-theme-mixed' : 'qrio-theme-veg'));
-                card.classList.add(isUnpaid ? 'qrio-card-unpaid' : 'qrio-card-paid');
+                // 1. Force Veg / Non-Veg / Mixed Card Tint + Left Strip via !important inline styles
+                const bgGradient = diet === 'nonveg'
+                    ? 'linear-gradient(180deg, #fee2e2 0%, #ffffff 48%)'
+                    : (diet === 'mixed'
+                        ? 'linear-gradient(180deg, #f3e8ff 0%, #ffffff 48%)'
+                        : 'linear-gradient(180deg, #dcfce7 0%, #ffffff 48%)');
+                const leftStrip = diet === 'nonveg'
+                    ? '6px solid #dc2626'
+                    : (diet === 'mixed' ? '6px solid #9333ea' : '6px solid #16a34a');
+                const borderCol = isUnpaid ? '1.5px solid #fca5a5' : '1.5px solid #bbf7d0';
+
+                card.style.setProperty('background', bgGradient, 'important');
+                card.style.setProperty('border-left', leftStrip, 'important');
+                card.style.setProperty('border-top', borderCol, 'important');
+                card.style.setProperty('border-right', borderCol, 'important');
+                card.style.setProperty('border-bottom', borderCol, 'important');
 
                 if (card.dataset.qrioEnhanced === 'true') return;
                 card.dataset.qrioEnhanced = 'true';
 
-                // 2. Wrap middle item rows in a scrollable container so card height stays 315px uniform
-                const children = Array.from(card.children);
-                if (children.length >= 3) {
+                // 2. Wrap ALL middle item nodes into a single internal scroll box so nothing ever spills outside
+                const kids = Array.from(card.children);
+                if (kids.length >= 3) {
                     const scrollBox = document.createElement('div');
                     scrollBox.className = 'qrio-card-items-scroll';
-                    for (let i = 1; i < children.length - 1; i++) {
-                        scrollBox.appendChild(children[i]);
+                    // Keep first child (header) at top and last child (total + buttons) at bottom
+                    for (let i = 1; i < kids.length - 1; i++) {
+                        scrollBox.appendChild(kids[i]);
                     }
-                    card.insertBefore(scrollBox, children[children.length - 1]);
+                    card.insertBefore(scrollBox, kids[kids.length - 1]);
                 }
 
-                // 3. Inject Smart Badges (Veg/Non-Veg, Dine-In/Parcel, Add-On, Delay Alert)
+                // 3. Inject Smart Badges (Pure Veg / Non-Veg / Mixed, Dine-In / Parcel, Add-On, Delay)
                 const headerEl = card.firstElementChild;
                 if (headerEl) {
                     const dietPill = diet === 'nonveg'
@@ -1423,7 +1493,7 @@
                     headerEl.insertAdjacentHTML('beforeend', `<div class="qrio-meta-strip">${dietPill}${typePill}${extraPills}</div>`);
                 }
 
-                // 4. Add Bill Print Button + Unpaid Completion Guardrail on Kitchen Cards
+                // 4. Add Bill Print Button + Unpaid Alert on Kitchen Cards
                 const isKitchenCol = card.closest('#admin-active-orders') !== null;
                 const actionBtn = card.querySelector('button:last-of-type');
                 if (isKitchenCol && actionBtn && order) {
@@ -1439,21 +1509,13 @@
                         actionBtn.parentElement.insertBefore(printBtn, actionBtn);
                     }
 
-                    // Prevent closing/completing card while still UNPAID
                     actionBtn.addEventListener('click', (e) => {
                         const btnLabel = actionBtn.innerText.toLowerCase();
                         const currentlyUnpaid = !order.isPaid && card.innerText.toUpperCase().includes('UNPAID');
                         if (currentlyUnpaid && (btnLabel.includes('complete') || btnLabel.includes('serve') || btnLabel.includes('done'))) {
-                            e.preventDefault();
-                            e.stopImmediatePropagation();
-                            const confirmClear = confirm(`⚠️ Table ${order.tableNumber} ka ₹${order.totalAmount} abhi UNPAID hai!\n\nJab tak payment clear nahi hogi card nahi hatega.\nKya customer ne payment de di hai? (OK dabane par PAID mark hokar complete hoga)`);
-                            if (confirmClear) {
-                                if (typeof window.togglePaymentStatus === 'function') {
-                                    window.togglePaymentStatus(order.docId, false);
-                                }
-                                if (typeof window.updateOrderStatus === 'function') {
-                                    window.updateOrderStatus(order.docId, 'Completed');
-                                }
+                            const payNow = confirm(`⚠️ Table ${order.tableNumber} ka ₹${order.totalAmount} abhi UNPAID hai!\n\n• OK dabao: Agar payment mil gayi hai (PAID mark hokar complete hoga)\n• Cancel dabao: Khana serve ho gaya hai par bill abhi baki hai (Yeh automatically Unpaid Bills tab mein chala jayega)`);
+                            if (payNow) {
+                                markQrioOrderPaid(order.docId);
                             }
                         }
                     }, true);
@@ -1461,8 +1523,25 @@
             });
         }
 
+        // Attach instant MutationObservers so cards never flicker or overflow on re-render
+        function attachCardObservers() {
+            if (cardObserversAttached) return;
+            const newBox = document.getElementById('admin-new-orders');
+            const activeBox = document.getElementById('admin-active-orders');
+            if (!newBox || !activeBox) return;
+
+            const observer = new MutationObserver(() => enhanceLiveOrderCards());
+            observer.observe(newBox, { childList: true });
+            observer.observe(activeBox, { childList: true });
+            cardObserversAttached = true;
+        }
+
         setInterval(() => {
-            // 0. Hook window.updateOrderStatus once so Accepting ANY order lights up Kitchen NEW badge 100% reliably
+            ensureDirectOrdersSync();
+            attachCardObservers();
+            enhanceLiveOrderCards();
+
+            // 0. Hook window.updateOrderStatus once so Accepting ANY order lights up Kitchen NEW badge
             if (!statusHookInstalled && typeof window.updateOrderStatus === 'function') {
                 const origUpdateStatus = window.updateOrderStatus;
                 window.updateOrderStatus = function(docId, newStatus) {
@@ -1499,6 +1578,7 @@
             const topMediaEl = document.getElementById('top-dish-media');
             const extraTrendEl = document.getElementById('v2-extra-trending');
             const menuList = window.allMenuItems || [];
+            const ordersSource = window.qrioLiveOrders || [];
 
             if (topNameEl && topMediaEl && !topNameEl.classList.contains('skeleton')) {
                 const cleanTopTitle = topNameEl.innerText.split('(')[0].trim().toLowerCase();
@@ -1510,10 +1590,10 @@
                 }
             }
 
-            if (extraTrendEl && window.allOrdersMaster) {
+            if (extraTrendEl && ordersSource.length > 0) {
                 const dishCounts = {};
-                window.allOrdersMaster.forEach(o => {
-                    if (o.status === 'Cancelled') return;
+                ordersSource.forEach(o => {
+                    if ((o.status || '').toLowerCase() === 'cancelled') return;
                     (o.items || []).forEach(it => {
                         const dName = (it.name || '').trim();
                         if (!dName) return;
@@ -1540,15 +1620,16 @@
                 }
             }
 
-            if (window.allOrdersMaster && (sessionSparkChart || customerSparkChart)) {
+            if (ordersSource.length > 0 && (sessionSparkChart || customerSparkChart)) {
                 const rev7 = [0, 0, 0, 0, 0, 0, 0];
                 const done7 = [0, 0, 0, 0, 0, 0, 0];
                 const todayStart = new Date();
                 todayStart.setHours(0, 0, 0, 0);
                 const dayMs = 24 * 60 * 60 * 1000;
 
-                window.allOrdersMaster.forEach(o => {
-                    if (o.status === 'Cancelled') return;
+                ordersSource.forEach(o => {
+                    const st = (o.status || '').toLowerCase();
+                    if (st === 'cancelled') return;
                     const ts = o.timestamp && typeof o.timestamp.toMillis === 'function'
                         ? o.timestamp.toMillis()
                         : (o.timestamp ? new Date(o.timestamp).getTime() : 0);
@@ -1556,7 +1637,7 @@
                     const diffDays = Math.floor((todayStart.getTime() - new Date(ts).setHours(0, 0, 0, 0)) / dayMs);
                     if (diffDays >= 0 && diffDays < 7) {
                         const idx = 6 - diffDays;
-                        if (o.isPaid || o.status === 'Completed' || o.status === 'Served') {
+                        if (o.isPaid || st === 'completed' || st === 'served') {
                             rev7[idx] += (Number(o.totalAmount) || 0);
                             done7[idx] += 1;
                         }
@@ -1610,8 +1691,11 @@
             prevWaiterCount = waiterAlerts.length;
 
             // 5. Guaranteed New Order Badge Detection
-            if (window.allOrdersMaster) {
-                const newOrders = window.allOrdersMaster.filter(o => o.status === 'New' || o.status === 'Pending');
+            if (ordersSource.length > 0) {
+                const newOrders = ordersSource.filter(o => {
+                    const st = (o.status || '').toLowerCase();
+                    return st === 'new' || st === 'pending';
+                });
                 if (!initialNewOrdersLoaded) {
                     newOrders.forEach(o => knownNewOrderIds.add(o.docId));
                     initialNewOrdersLoaded = true;
@@ -1630,10 +1714,6 @@
                         }
                     }
                 }
-
-                // 6. Apply Uniform Height, Veg/Non-Veg Color Themes & Unpaid Tab Sync
-                enhanceLiveOrderCards();
-                renderUnpaidBillsTab();
             }
         }, 1000);
     </script>
