@@ -1043,56 +1043,66 @@ document.getElementById('confirmDeleteBtn').addEventListener('click', async () =
     }
 });
 
+if (!document.getElementById('qrioCardPointerStyle')) {
+    const st = document.createElement('style');
+    st.id = 'qrioCardPointerStyle';
+    st.innerHTML = '#admin-new-orders .order-card, #admin-active-orders .order-card, #admin-unpaid-orders .order-card { cursor: pointer !important; }';
+    document.head.appendChild(st);
+}
+
 window.closeOrderZoomModal = () => {
     const existing = document.getElementById('qrioOrderZoomOverlay');
     if (existing) existing.remove();
 };
 
-window.toggleOrderCardItems = (btn) => {
-    const card = btn.closest('.order-card');
+window.openOrderZoomCard = (card) => {
     if (!card) return;
-
     window.closeOrderZoomModal();
 
     const overlay = document.createElement('div');
     overlay.id = 'qrioOrderZoomOverlay';
-    overlay.style.cssText = 'position:fixed; inset:0; background:rgba(15,23,42,0.6); backdrop-filter:blur(4px); z-index:999999; display:flex; align-items:center; justify-content:center; padding:16px; animation:modalPop 0.2s ease-out;';
+    overlay.style.cssText = 'position:fixed; inset:0; background:rgba(15,23,42,0.65); backdrop-filter:blur(5px); z-index:999999; display:flex; align-items:center; justify-content:center; padding:16px; animation:modalPop 0.2s ease-out;';
     overlay.onclick = (e) => {
         if (e.target === overlay) window.closeOrderZoomModal();
     };
 
     const clonedCard = card.cloneNode(true);
     clonedCard.style.cssText = card.getAttribute('style') || '';
-    clonedCard.style.setProperty('width', '430px', 'important');
+    clonedCard.style.setProperty('width', '460px', 'important');
     clonedCard.style.setProperty('max-width', '95vw', 'important');
-    clonedCard.style.setProperty('max-height', '86vh', 'important');
+    clonedCard.style.setProperty('max-height', '88vh', 'important');
     clonedCard.style.setProperty('overflow-y', 'auto', 'important');
     clonedCard.style.setProperty('position', 'relative', 'important');
     clonedCard.style.setProperty('margin', '0', 'important');
-    clonedCard.style.setProperty('box-shadow', '0 25px 60px rgba(0,0,0,0.35)', 'important');
+    clonedCard.style.setProperty('padding', '20px', 'important');
+    clonedCard.style.setProperty('cursor', 'default', 'important');
+    clonedCard.style.setProperty('box-shadow', '0 25px 60px rgba(0,0,0,0.38)', 'important');
 
+    // Show ALL items clearly inside the centered modal
     clonedCard.querySelectorAll('.qrio-extra-item').forEach(el => {
-        el.style.display = 'flex';
+        el.style.setProperty('display', 'flex', 'important');
     });
     const expandBtnInClone = clonedCard.querySelector('.qrio-expand-items-btn');
     if (expandBtnInClone) expandBtnInClone.remove();
 
+    // Top bar with title & Cross (X) icon
     const closeBtn = document.createElement('button');
     closeBtn.type = 'button';
     closeBtn.title = 'Close';
     closeBtn.innerHTML = '<i class="ph-bold ph-x"></i>';
-    closeBtn.style.cssText = 'width:34px; height:34px; border-radius:50%; border:1px solid rgba(0,0,0,0.12); background:#ffffff; color:#1e293b; font-size:17px; font-weight:800; cursor:pointer; display:flex; align-items:center; justify-content:center; box-shadow:0 4px 12px rgba(0,0,0,0.12); flex-shrink:0;';
+    closeBtn.style.cssText = 'width:36px; height:36px; border-radius:50%; border:1px solid rgba(0,0,0,0.12); background:#ffffff; color:#1e293b; font-size:18px; font-weight:800; cursor:pointer; display:flex; align-items:center; justify-content:center; box-shadow:0 4px 12px rgba(0,0,0,0.12); flex-shrink:0; transition:0.15s;';
     closeBtn.onclick = (e) => {
         e.stopPropagation();
         window.closeOrderZoomModal();
     };
 
     const topCloseBar = document.createElement('div');
-    topCloseBar.style.cssText = 'display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; padding-bottom:8px; border-bottom:1px dashed rgba(0,0,0,0.12);';
-    topCloseBar.innerHTML = '<span style="font-size:11.5px; font-weight:800; color:#475569; letter-spacing:0.3px;">FULL ORDER DETAILS</span>';
+    topCloseBar.style.cssText = 'display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; padding-bottom:10px; border-bottom:1px dashed rgba(0,0,0,0.15);';
+    topCloseBar.innerHTML = '<span style="font-size:12px; font-weight:800; color:#334155; letter-spacing:0.4px; display:flex; align-items:center; gap:6px;"><i class="ph-bold ph-receipt" style="color:var(--primary); font-size:16px;"></i> COMPLETE ORDER DETAILS</span>';
     topCloseBar.appendChild(closeBtn);
     clonedCard.insertBefore(topCloseBar, clonedCard.firstChild);
 
+    // Auto-close modal if any action button inside it is clicked
     clonedCard.querySelectorAll('button').forEach(b => {
         if (b === closeBtn) return;
         b.addEventListener('click', () => {
@@ -1104,6 +1114,27 @@ window.toggleOrderCardItems = (btn) => {
     document.body.appendChild(overlay);
 };
 
+window.toggleOrderCardItems = (btn) => {
+    const card = btn.closest('.order-card');
+    if (card) window.openOrderZoomCard(card);
+};
+
+if (!window.qrioCardClickDelegateAttached) {
+    window.qrioCardClickDelegateAttached = true;
+    document.addEventListener('click', (e) => {
+        if (e.target.closest('#qrioOrderZoomOverlay')) return;
+        if (e.target.closest('button, a, input, select')) return;
+
+        const card = e.target.closest('#admin-new-orders .order-card, #admin-active-orders .order-card, #admin-unpaid-orders .order-card');
+        if (card) {
+            window.openOrderZoomCard(card);
+        }
+    });
+
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') window.closeOrderZoomModal();
+    });
+}
 window.updateOrderStatus = async (orderId, newStatus) => {
     try {
         if (newStatus === 'Accepted') {
