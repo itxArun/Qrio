@@ -598,22 +598,95 @@
                 </div>
 
                 <!-- ==================================
-                     🔥 VIEW 3: ORDER HISTORY
+                     🔥 VIEW 3: ORDER HISTORY (PRO EOD SUMMARY + SMART FILTERS + PRINT BILL CARDS)
                 ================================== -->
                 <div id="view-history" style="display: none; animation: modalPop 0.3s ease-out; width: 100%;">
-                    <div class="dashboard-card" style="padding: 25px;">
-                        <div class="card-header" style="flex-wrap: wrap; gap: 12px;">
-                            <h2><i class="ph-bold ph-clock-counter-clockwise" style="color: var(--primary);"></i> Order History</h2>
-                            <div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center;">
-                                <input type="text" id="historySearchInput" placeholder="Search name, phone, table or dish..." onkeyup="filterHistoryOrders()" style="padding: 10px 14px; border-radius: 10px; border: 1px solid #e2e8f0; background: #f8fafc; font-size: 13px; min-width: 220px; outline: none;">
-                                <div style="display: flex; gap: 6px; background: #f1f5f9; padding: 4px; border-radius: 10px;">
-                                    <button id="btn-hist-today" onclick="setHistoryFilter('today')" style="padding: 6px 14px; border-radius: 8px; border: none; font-size: 12px; font-weight: 700; cursor: pointer; background: #E53935; color: white;">Today</button>
-                                    <button id="btn-hist-all" onclick="setHistoryFilter('all')" style="padding: 6px 14px; border-radius: 8px; border: none; font-size: 12px; font-weight: 700; cursor: pointer; background: transparent; color: var(--text-sub);">All-Time</button>
+                    <div class="dashboard-card" style="padding: 24px;">
+                        
+                        <!-- Top Header: Title + Search + Date Picker + Quick Date Pills -->
+                        <div class="card-header" style="flex-wrap: wrap; gap: 12px; margin-bottom: 14px; padding-bottom: 14px; border-bottom: 1px dashed #e2e8f0;">
+                            <div>
+                                <h2 style="margin: 0; font-size: 20px; font-weight: 800; color: var(--text-main); display: flex; align-items: center; gap: 8px;">
+                                    <i class="ph-bold ph-clock-counter-clockwise" style="color: var(--primary);"></i> Order History
+                                </h2>
+                                <span style="font-size: 12px; color: var(--text-sub); font-weight: 600;">Tap any card for full details or click Print Bill</span>
+                            </div>
+
+                            <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center;">
+                                <!-- Search Box -->
+                                <div style="position: relative; display: flex; align-items: center;">
+                                    <i class="ph-bold ph-magnifying-glass" style="position: absolute; left: 11px; color: #94a3b8; font-size: 14px;"></i>
+                                    <input type="text" id="historySearchInput" placeholder="Search name, phone, table, dish..." onkeyup="filterHistoryOrders()" style="padding: 9px 12px 9px 32px; border-radius: 10px; border: 1px solid #e2e8f0; background: #f8fafc; font-family: 'Poppins', sans-serif; font-size: 12.5px; width: 225px; outline: none;">
+                                </div>
+
+                                <!-- Specific Calendar Date Picker -->
+                                <input type="date" id="historyDateInput" onchange="setHistoryCustomDate(this.value)" title="Pick Specific Date" style="padding: 8px 11px; border-radius: 10px; border: 1px solid #e2e8f0; background: #ffffff; font-family: 'Poppins', sans-serif; font-size: 12px; font-weight: 700; color: var(--text-main); cursor: pointer; outline: none;">
+
+                                <!-- Quick Date Range Pills -->
+                                <div style="display: flex; gap: 4px; background: #f1f5f9; padding: 4px; border-radius: 10px;">
+                                    <button type="button" id="btn-hist-today" onclick="setHistoryFilter('today')" style="padding: 6px 12px; border-radius: 8px; border: none; font-family: 'Poppins', sans-serif; font-size: 12px; font-weight: 700; cursor: pointer; background: var(--primary); color: #ffffff; transition: 0.2s;">Today</button>
+                                    <button type="button" id="btn-hist-yesterday" onclick="setHistoryFilter('yesterday')" style="padding: 6px 12px; border-radius: 8px; border: none; font-family: 'Poppins', sans-serif; font-size: 12px; font-weight: 700; cursor: pointer; background: transparent; color: var(--text-sub); transition: 0.2s;">Yesterday</button>
+                                    <button type="button" id="btn-hist-week" onclick="setHistoryFilter('week')" style="padding: 6px 12px; border-radius: 8px; border: none; font-family: 'Poppins', sans-serif; font-size: 12px; font-weight: 700; cursor: pointer; background: transparent; color: var(--text-sub); transition: 0.2s;">This Week</button>
+                                    <button type="button" id="btn-hist-all" onclick="setHistoryFilter('all')" style="padding: 6px 12px; border-radius: 8px; border: none; font-family: 'Poppins', sans-serif; font-size: 12px; font-weight: 700; cursor: pointer; background: transparent; color: var(--text-sub); transition: 0.2s;">All-Time</button>
                                 </div>
                             </div>
                         </div>
-                        <div id="history-cards-container" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 15px;">
-                            <div style="padding: 40px; text-align: center; color: var(--text-sub);">Loading order history...</div>
+
+                        <!-- EOD Hisab-Kitab (4-Card Summary Strip) -->
+                        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 12px; margin-bottom: 16px;">
+                            <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 14px; padding: 12px 15px; display: flex; justify-content: space-between; align-items: center;">
+                                <div>
+                                    <span style="font-size: 11px; font-weight: 700; color: var(--text-sub); text-transform: uppercase;">Total Orders</span>
+                                    <div id="hist-stat-orders" style="font-size: 20px; font-weight: 900; color: var(--text-main); margin-top: 2px;">0</div>
+                                </div>
+                                <div style="width: 38px; height: 38px; border-radius: 10px; background: #eff6ff; color: #2563eb; display: flex; align-items: center; justify-content: center; font-size: 18px;">
+                                    <i class="ph-bold ph-receipt"></i>
+                                </div>
+                            </div>
+
+                            <div style="background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 14px; padding: 12px 15px; display: flex; justify-content: space-between; align-items: center;">
+                                <div>
+                                    <span style="font-size: 11px; font-weight: 700; color: #15803d; text-transform: uppercase;">Total Sale</span>
+                                    <div id="hist-stat-revenue" style="font-size: 20px; font-weight: 900; color: #16a34a; margin-top: 2px;">₹0</div>
+                                </div>
+                                <div style="width: 38px; height: 38px; border-radius: 10px; background: #dcfce7; color: #16a34a; display: flex; align-items: center; justify-content: center; font-size: 18px;">
+                                    <i class="ph-bold ph-currency-inr"></i>
+                                </div>
+                            </div>
+
+                            <div style="background: #fff1f2; border: 1px solid #fecdd3; border-radius: 14px; padding: 12px 15px; display: flex; justify-content: space-between; align-items: center;">
+                                <div>
+                                    <span style="font-size: 11px; font-weight: 700; color: #be123c; text-transform: uppercase;">Unpaid Pending</span>
+                                    <div id="hist-stat-unpaid" style="font-size: 20px; font-weight: 900; color: #e11d48; margin-top: 2px;">₹0</div>
+                                </div>
+                                <div style="width: 38px; height: 38px; border-radius: 10px; background: #ffe4e6; color: #e11d48; display: flex; align-items: center; justify-content: center; font-size: 18px;">
+                                    <i class="ph-bold ph-warning-circle"></i>
+                                </div>
+                            </div>
+
+                            <div style="background: #fef2f2; border: 1px solid #fecaca; border-radius: 14px; padding: 12px 15px; display: flex; justify-content: space-between; align-items: center;">
+                                <div>
+                                    <span style="font-size: 11px; font-weight: 700; color: #b91c1c; text-transform: uppercase;">Cancelled</span>
+                                    <div id="hist-stat-cancelled" style="font-size: 20px; font-weight: 900; color: #dc2626; margin-top: 2px;">0</div>
+                                </div>
+                                <div style="width: 38px; height: 38px; border-radius: 10px; background: #fee2e2; color: #dc2626; display: flex; align-items: center; justify-content: center; font-size: 18px;">
+                                    <i class="ph-bold ph-x-circle"></i>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Status Filter Pills -->
+                        <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 16px;">
+                            <span style="font-size: 11.5px; font-weight: 700; color: var(--text-sub); margin-right: 2px;">Filter Status:</span>
+                            <button type="button" id="hist-status-all" onclick="setHistoryStatusFilter('all')" style="padding: 5px 13px; border-radius: 20px; border: none; background: #1e293b; color: #ffffff; font-family: 'Poppins', sans-serif; font-size: 11.5px; font-weight: 700; cursor: pointer;">All</button>
+                            <button type="button" id="hist-status-served" onclick="setHistoryStatusFilter('served')" style="padding: 5px 13px; border-radius: 20px; border: 1px solid #bbf7d0; background: #f0fdf4; color: #15803d; font-family: 'Poppins', sans-serif; font-size: 11.5px; font-weight: 700; cursor: pointer;">✅ Served</button>
+                            <button type="button" id="hist-status-cancelled" onclick="setHistoryStatusFilter('cancelled')" style="padding: 5px 13px; border-radius: 20px; border: 1px solid #fecaca; background: #fef2f2; color: #b91c1c; font-family: 'Poppins', sans-serif; font-size: 11.5px; font-weight: 700; cursor: pointer;">✕ Cancelled</button>
+                            <button type="button" id="hist-status-unpaid" onclick="setHistoryStatusFilter('unpaid')" style="padding: 5px 13px; border-radius: 20px; border: 1px solid #fecdd3; background: #fff1f2; color: #e11d48; font-family: 'Poppins', sans-serif; font-size: 11.5px; font-weight: 700; cursor: pointer;">⚠️ Unpaid</button>
+                        </div>
+
+                        <!-- History Cards Grid -->
+                        <div id="history-cards-container" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 16px; align-items: stretch;">
+                            <div style="grid-column: 1 / -1; padding: 50px 20px; text-align: center; color: var(--text-sub);">Loading order history...</div>
                         </div>
                     </div>
                 </div>
