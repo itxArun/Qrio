@@ -762,6 +762,28 @@ window.initAdminData = function() {
                             </div>
                         </div>
                     </div>`;
+                    if (data.status === 'New') {
+                    newCount++;
+                    newList.innerHTML = cardHtml + newList.innerHTML;
+                    const soundToggle = document.getElementById('soundToggle');
+                    if(soundToggle && soundToggle.checked && !isInitialLoad && soundActivated) {
+                        if((new Date() - date) < 120000) document.getElementById('orderSound').play().catch(e=>{});
+                    }
+                    if (!isInitialLoad) {
+                        const liveView = document.getElementById('view-live-orders');
+                        const isLiveOpen = liveView && liveView.style.display !== 'none';
+                        const dotN = document.getElementById('dot-tab-new');
+                        if (dotN && (!isLiveOpen || window.activeLiveOrderTab !== 'new')) {
+                            dotN.style.display = 'inline-flex';
+                        }
+                    }
+                } else {
+                    kitchenCount++;
+                    activeList.innerHTML += cardHtml;
+                }
+            } else if (orderDateStr === selectedDate) {
+                pastCount++;
+            }
         });
 
         isInitialLoad = false;
