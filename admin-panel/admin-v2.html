@@ -692,32 +692,100 @@
                 </div>
                 
                 <!-- ==================================
-                     🔥 VIEW 4: MENUS MANAGEMENT
+                     🔥 VIEW 4: MANAGE MENUS (PRO SUMMARY + DIET/STOCK FILTERS + GRADIENT DISH CARDS)
                 ================================== -->
                 <div id="view-menus" style="display: none; animation: modalPop 0.3s ease-out; width: 100%;">
-                    <div class="dashboard-card" style="padding: 30px; min-height: 500px;">
-                        <div class="card-header" style="flex-wrap: wrap; gap: 12px; margin-bottom: 20px;">
-                            <h2 style="color: var(--text-main); font-size: 22px;"><i class="ph-bold ph-fork-knife" style="color: var(--primary);"></i> Manage Menus</h2>
-                            
-                            <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
-                                <button class="btn-cancel admin-cat-pill active" onclick="filterAdminCat('All', this)">All</button>
-                                <button class="btn-cancel admin-cat-pill" onclick="filterAdminCat('Starters', this)">Starters</button>
-                                <button class="btn-cancel admin-cat-pill" onclick="filterAdminCat('Main Course', this)">Main Course</button>
-                                <button class="btn-cancel admin-cat-pill" onclick="filterAdminCat('Breads', this)">Breads</button>
-                                <button class="btn-cancel admin-cat-pill" onclick="filterAdminCat('Rice', this)">Rice</button>
-                                <button class="btn-cancel admin-cat-pill" onclick="filterAdminCat('Drinks', this)">Drinks</button>
-                                <button class="btn-cancel admin-cat-pill" onclick="filterAdminCat('Desserts', this)">Desserts</button>
-                                
-                                <button class="btn-primary" onclick="openModal()" style="padding: 10px 15px; font-size: 13px; display: flex; align-items: center; gap: 5px; margin-left: 8px;">
-                                    <i class="ph-bold ph-plus-circle"></i> Add New Dish
+                    <div class="dashboard-card" style="padding: 24px;">
+                        
+                        <!-- Header: Title + Search + Add New Dish -->
+                        <div class="card-header" style="flex-wrap: wrap; gap: 12px; margin-bottom: 14px; padding-bottom: 14px; border-bottom: 1px dashed #e2e8f0;">
+                            <div>
+                                <h2 style="margin: 0; font-size: 20px; font-weight: 800; color: var(--text-main); display: flex; align-items: center; gap: 8px;">
+                                    <i class="ph-bold ph-fork-knife" style="color: var(--primary);"></i> Manage Menus
+                                </h2>
+                                <span style="font-size: 12px; color: var(--text-sub); font-weight: 600;">Toggle live stock, check Full/Half rates, or edit dishes in 1 click</span>
+                            </div>
+
+                            <div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center;">
+                                <!-- Search Box -->
+                                <div style="position: relative; display: flex; align-items: center;">
+                                    <i class="ph-bold ph-magnifying-glass" style="position: absolute; left: 11px; color: #94a3b8; font-size: 14px;"></i>
+                                    <input type="text" id="adminSearchInput" placeholder="Search dish name..." onkeyup="filterAdminMenu()" style="padding: 9px 12px 9px 32px; border-radius: 10px; border: 1px solid #e2e8f0; background: #f8fafc; font-family: 'Poppins', sans-serif; font-size: 12.5px; width: 220px; outline: none;">
+                                </div>
+
+                                <button type="button" onclick="openModal()" style="background: linear-gradient(135deg, #FF6B00, #FF3B30); color: #ffffff; border: none; padding: 10px 16px; border-radius: 12px; font-family: 'Poppins', sans-serif; font-size: 12.5px; font-weight: 800; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; box-shadow: 0 6px 16px rgba(255, 107, 0, 0.25);">
+                                    <i class="ph-bold ph-plus-circle" style="font-size: 16px;"></i> Add New Dish
                                 </button>
                             </div>
                         </div>
-                        
-                        <div id="menu-body" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 20px;">
-                            <div style="grid-column: 1 / -1; text-align: center; padding: 40px; color: var(--text-sub);">
-                                <i class="ph-bold ph-spinner ph-spin" style="font-size: 24px; color: var(--primary);"></i><br><br>Loading your delicious menu...
+
+                        <!-- 4-Card Menu Summary Strip -->
+                        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 12px; margin-bottom: 16px;">
+                            <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 14px; padding: 12px 15px; display: flex; justify-content: space-between; align-items: center;">
+                                <div>
+                                    <span style="font-size: 11px; font-weight: 700; color: var(--text-sub); text-transform: uppercase;">Total Dishes</span>
+                                    <div id="total-dishes" style="font-size: 20px; font-weight: 900; color: var(--text-main); margin-top: 2px;">0</div>
+                                </div>
+                                <div style="width: 38px; height: 38px; border-radius: 10px; background: #eff6ff; color: #2563eb; display: flex; align-items: center; justify-content: center; font-size: 18px;">
+                                    <i class="ph-bold ph-fork-knife"></i>
+                                </div>
                             </div>
+
+                            <div style="background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 14px; padding: 12px 15px; display: flex; justify-content: space-between; align-items: center;">
+                                <div>
+                                    <span style="font-size: 11px; font-weight: 700; color: #15803d; text-transform: uppercase;">Pure Veg</span>
+                                    <div id="menu-stat-veg" style="font-size: 20px; font-weight: 900; color: #16a34a; margin-top: 2px;">0</div>
+                                </div>
+                                <div style="width: 38px; height: 38px; border-radius: 10px; background: #dcfce7; color: #16a34a; display: flex; align-items: center; justify-content: center; font-size: 18px;">
+                                    <i class="ph-fill ph-leaf"></i>
+                                </div>
+                            </div>
+
+                            <div style="background: #fef2f2; border: 1px solid #fecaca; border-radius: 14px; padding: 12px 15px; display: flex; justify-content: space-between; align-items: center;">
+                                <div>
+                                    <span style="font-size: 11px; font-weight: 700; color: #b91c1c; text-transform: uppercase;">Non-Veg</span>
+                                    <div id="menu-stat-nonveg" style="font-size: 20px; font-weight: 900; color: #dc2626; margin-top: 2px;">0</div>
+                                </div>
+                                <div style="width: 38px; height: 38px; border-radius: 10px; background: #fee2e2; color: #dc2626; display: flex; align-items: center; justify-content: center; font-size: 18px;">
+                                    <i class="ph-fill ph-bone"></i>
+                                </div>
+                            </div>
+
+                            <div style="background: #fffbeb; border: 1px solid #fde68a; border-radius: 14px; padding: 12px 15px; display: flex; justify-content: space-between; align-items: center;">
+                                <div>
+                                    <span style="font-size: 11px; font-weight: 700; color: #b45309; text-transform: uppercase;">Out of Stock</span>
+                                    <div id="menu-stat-out" style="font-size: 20px; font-weight: 900; color: #d97706; margin-top: 2px;">0</div>
+                                </div>
+                                <div style="width: 38px; height: 38px; border-radius: 10px; background: #fef3c7; color: #d97706; display: flex; align-items: center; justify-content: center; font-size: 18px;">
+                                    <i class="ph-bold ph-prohibit"></i>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Row 1: Diet & Stock Quick Pills -->
+                        <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px;">
+                            <span style="font-size: 11.5px; font-weight: 700; color: var(--text-sub); margin-right: 2px;">Diet & Stock:</span>
+                            <button type="button" id="menu-diet-All" onclick="setAdminDietFilter('All')" style="padding: 5px 13px; border-radius: 20px; border: none; background: #1e293b; color: #ffffff; font-family: 'Poppins', sans-serif; font-size: 11.5px; font-weight: 700; cursor: pointer;">All Items</button>
+                            <button type="button" id="menu-diet-Veg" onclick="setAdminDietFilter('Veg')" style="padding: 5px 13px; border-radius: 20px; border: 1px solid #bbf7d0; background: #f0fdf4; color: #15803d; font-family: 'Poppins', sans-serif; font-size: 11.5px; font-weight: 700; cursor: pointer;">🟢 Pure Veg</button>
+                            <button type="button" id="menu-diet-Non-Veg" onclick="setAdminDietFilter('Non-Veg')" style="padding: 5px 13px; border-radius: 20px; border: 1px solid #fecaca; background: #fef2f2; color: #b91c1c; font-family: 'Poppins', sans-serif; font-size: 11.5px; font-weight: 700; cursor: pointer;">🔴 Non-Veg</button>
+                            <button type="button" id="menu-diet-OutOfStock" onclick="setAdminDietFilter('OutOfStock')" style="padding: 5px 13px; border-radius: 20px; border: 1px solid #fde68a; background: #fffbeb; color: #b45309; font-family: 'Poppins', sans-serif; font-size: 11.5px; font-weight: 700; cursor: pointer;">🚫 Out of Stock</button>
+                        </div>
+
+                        <!-- Row 2: Category Filter Pills -->
+                        <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 18px; padding-bottom: 14px; border-bottom: 1px solid #f1f5f9;">
+                            <span style="font-size: 11.5px; font-weight: 700; color: var(--text-sub); margin-right: 2px;">Category:</span>
+                            <button type="button" class="admin-cat-pill active" onclick="filterAdminCat('All', this)">All</button>
+                            <button type="button" class="admin-cat-pill" onclick="filterAdminCat('Starters', this)">Starters</button>
+                            <button type="button" class="admin-cat-pill" onclick="filterAdminCat('Main Course', this)">Main Course</button>
+                            <button type="button" class="admin-cat-pill" onclick="filterAdminCat('Breads', this)">Breads</button>
+                            <button type="button" class="admin-cat-pill" onclick="filterAdminCat('Rice', this)">Rice</button>
+                            <button type="button" class="admin-cat-pill" onclick="filterAdminCat('Drinks', this)">Drinks</button>
+                            <button type="button" class="admin-cat-pill" onclick="filterAdminCat('Desserts', this)">Desserts</button>
+                        </div>
+
+                        <!-- Gradient Dish Cards Grid -->
+                        <div id="menu-body" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(295px, 1fr)); gap: 16px; align-items: stretch;">
+                            <div style="grid-column: 1 / -1; padding: 50px 20px; text-align: center; color: var(--text-sub);">Loading menu items...</div>
                         </div>
                     </div>
                 </div>
