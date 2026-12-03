@@ -408,7 +408,7 @@ window.initAdminData = function() {
         }
     });
     
-    // Helper: Detect Pure Veg / Non-Veg / Mixed from Menu Data
+    // Helper: Detect Pure Veg / Non-Veg / Mixed Pill (Matching Pro Card UI)
     const getOrderDietMeta = (items) => {
         let hasVeg = false;
         let hasNonVeg = false;
@@ -432,36 +432,57 @@ window.initAdminData = function() {
         });
 
         if (hasVeg && hasNonVeg) {
-            return {
-                bg: '#f5f3ff',
-                leftBorder: '6px solid #7e22ce',
-                pill: `<span class="qrio-pill" style="background:#7e22ce; color:#ffffff;">🟣 VEG + NON-VEG</span>`
-            };
+            return `<span style="background:#f3e8ff; color:#7e22ce; border:1px solid #d8b4fe; padding:4px 10px; border-radius:20px; font-size:10.5px; font-weight:800; display:inline-flex; align-items:center; gap:4px;"><i class="ph-fill ph-cooking-pot"></i> MIXED</span>`;
         }
         if (hasNonVeg) {
+            return `<span style="background:#fee2e2; color:#b91c1c; border:1px solid #fecaca; padding:4px 10px; border-radius:20px; font-size:10.5px; font-weight:800; display:inline-flex; align-items:center; gap:4px;"><i class="ph-fill ph-bone"></i> NON-VEG</span>`;
+        }
+        return `<span style="background:#dcfce7; color:#15803d; border:1px solid #bbf7d0; padding:4px 10px; border-radius:20px; font-size:10.5px; font-weight:800; display:inline-flex; align-items:center; gap:4px;"><i class="ph-fill ph-leaf"></i> PURE VEG</span>`;
+    };
+
+    // Helper: Status-Wise Card Colors & Top Pill (Purple = Kitchen, Green = Ready, Orange = Served/New)
+    const getOrderStatusTheme = (status) => {
+        const st = (status || '').toLowerCase();
+        if (st === 'ready') {
             return {
-                bg: '#fef2f2',
-                leftBorder: '6px solid #dc2626',
-                pill: `<span class="qrio-pill" style="background:#dc2626; color:#ffffff;">🔴 NON-VEG</span>`
+                bg: 'linear-gradient(180deg, #dcfce7 0%, #f0fdf4 28%, #ffffff 65%)',
+                border: '#22c55e',
+                accent: '#16a34a',
+                topBadge: `<span style="background:#16a34a; color:#ffffff; padding:4px 11px; border-radius:20px; font-size:10.5px; font-weight:800; display:inline-flex; align-items:center; gap:5px; letter-spacing:0.3px;"><i class="ph-fill ph-check-circle"></i> READY TO SERVE</span>`
+            };
+        }
+        if (st === 'accepted' || st === 'preparing') {
+            return {
+                bg: 'linear-gradient(180deg, #ede9fe 0%, #f5f3ff 28%, #ffffff 65%)',
+                border: '#8b5cf6',
+                accent: '#7c3aed',
+                topBadge: `<span style="background:#7c3aed; color:#ffffff; padding:4px 11px; border-radius:20px; font-size:10.5px; font-weight:800; display:inline-flex; align-items:center; gap:5px; letter-spacing:0.3px;"><i class="ph-fill ph-fork-knife"></i> IN KITCHEN</span>`
+            };
+        }
+        if (st === 'served' || st === 'completed') {
+            return {
+                bg: 'linear-gradient(180deg, #ffedd5 0%, #fff7ed 28%, #ffffff 65%)',
+                border: '#f97316',
+                accent: '#ea580c',
+                topBadge: `<span style="background:#f97316; color:#ffffff; padding:4px 11px; border-radius:20px; font-size:10.5px; font-weight:800; display:inline-flex; align-items:center; gap:5px; letter-spacing:0.3px;"><i class="ph-fill ph-fork-knife"></i> SERVED</span>`
             };
         }
         return {
-            bg: '#ecfdf5',
-            leftBorder: '6px solid #16a34a',
-            pill: `<span class="qrio-pill" style="background:#16a34a; color:#ffffff;">🟢 PURE VEG</span>`
+            bg: 'linear-gradient(180deg, #ffedd5 0%, #fff7ed 28%, #ffffff 65%)',
+            border: '#fb923c',
+            accent: '#ea580c',
+            topBadge: `<span style="background:#ea580c; color:#ffffff; padding:4px 11px; border-radius:20px; font-size:10.5px; font-weight:800; display:inline-flex; align-items:center; gap:5px; letter-spacing:0.3px;"><i class="ph-fill ph-bell-ringing"></i> NEW ORDER</span>`
         };
     };
 
-    // Helper: 4-Step Animated Kitchen Progress Stepper (Option 1 - Bottom Above Buttons)
+    // Helper: Animated 4-Step Order Progress + Stage Banner
     window.qrioPrevOrderSteps = window.qrioPrevOrderSteps || {};
 
     window.animateOrderProgressBars = () => {
         requestAnimationFrame(() => {
             document.querySelectorAll('.qrio-progress-fill-track[data-target-pct]').forEach(track => {
                 const target = track.getAttribute('data-target-pct');
-                if (target !== null) {
-                    track.style.width = target + '%';
-                }
+                if (target !== null) track.style.width = target + '%';
             });
         });
     };
@@ -470,11 +491,23 @@ window.initAdminData = function() {
         const st = (status || '').toLowerCase();
         if (st === 'new' || st === 'pending' || st === 'cancelled') return '';
 
-        let activeStep = 1; // Accepted
+        let activeStep = 1;
         let targetPct = 0;
-        if (st === 'preparing') { activeStep = 2; targetPct = 33.33; }
-        else if (st === 'ready') { activeStep = 3; targetPct = 66.66; }
-        else if (st === 'served' || st === 'completed') { activeStep = 5; targetPct = 100; }
+        let stageBanner = `<div style="background:#f3e8ff; color:#6d28d9; font-size:11px; font-weight:800; padding:6px 10px; border-radius:10px; text-align:center; margin-top:8px;">📋 Current Stage: Accepted</div>`;
+
+        if (st === 'preparing') {
+            activeStep = 2;
+            targetPct = 33.33;
+            stageBanner = `<div style="background:#f3e8ff; color:#6d28d9; font-size:11px; font-weight:800; padding:6px 10px; border-radius:10px; text-align:center; margin-top:8px;">🔥 Current Stage: Cooking</div>`;
+        } else if (st === 'ready') {
+            activeStep = 3;
+            targetPct = 66.66;
+            stageBanner = `<div style="background:#dcfce7; color:#15803d; font-size:11px; font-weight:800; padding:6px 10px; border-radius:10px; text-align:center; margin-top:8px;">✅ Ready for Pickup</div>`;
+        } else if (st === 'served' || st === 'completed') {
+            activeStep = 5;
+            targetPct = 100;
+            stageBanner = `<div style="background:#dcfce7; color:#15803d; font-size:11px; font-weight:800; padding:6px 10px; border-radius:10px; text-align:center; margin-top:8px;">✅ Food Served</div>`;
+        }
 
         const prevPct = (docId && window.qrioPrevOrderSteps[docId] !== undefined)
             ? window.qrioPrevOrderSteps[docId]
@@ -491,33 +524,37 @@ window.initAdminData = function() {
         const nodesHtml = steps.map(step => {
             const isCompleted = step.num < activeStep;
             const isCurrent = step.num === activeStep;
+            const isCookingStep = isCurrent && step.num === 2;
 
-            const circleBg = (isCompleted || isCurrent) ? '#34a853' : '#e2e8f0';
-            const circleColor = (isCompleted || isCurrent) ? '#ffffff' : '#64748b';
-            const circleInner = isCompleted ? '✓' : step.num;
-            const labelColor = isCompleted ? '#34a853' : (isCurrent ? '#1e293b' : '#94a3b8');
-            const labelWeight = isCurrent ? '800' : '700';
-            const pulseClass = isCurrent ? 'qrio-step-active-pulse' : '';
+            const circleBg = isCookingStep ? '#7c3aed' : ((isCompleted || isCurrent) ? '#16a34a' : '#cbd5e1');
+            const circleInner = isCookingStep ? '<i class="ph-fill ph-cooking-pot" style="font-size:11px;"></i>' : '✓';
+            const labelBg = isCookingStep ? '#ede9fe' : (isCurrent ? '#dcfce7' : 'transparent');
+            const labelColor = isCookingStep ? '#6d28d9' : ((isCompleted || isCurrent) ? '#15803d' : '#64748b');
+            const pulseClass = isCurrent ? (isCookingStep ? 'qrio-step-pulse-purple' : 'qrio-step-active-pulse') : '';
 
             return `
-                <div style="display:flex; flex-direction:column; align-items:center; z-index:2; width:52px;">
-                    <div class="${pulseClass}" style="width:22px; height:22px; border-radius:50%; background:${circleBg}; color:${circleColor}; font-size:11px; font-weight:800; display:flex; align-items:center; justify-content:center; transition:all 0.35s ease;">
+                <div style="display:flex; flex-direction:column; align-items:center; z-index:2; width:56px;">
+                    <div class="${pulseClass}" style="width:22px; height:22px; border-radius:50%; background:${circleBg}; color:#ffffff; font-size:11px; font-weight:800; display:flex; align-items:center; justify-content:center; transition:all 0.35s ease;">
                         ${circleInner}
                     </div>
-                    <span style="margin-top:4px; font-size:9.5px; font-weight:${labelWeight}; color:${labelColor}; white-space:nowrap;">${step.label}</span>
+                    <span style="margin-top:4px; font-size:9.5px; font-weight:800; color:${labelColor}; background:${labelBg}; padding:1px 6px; border-radius:8px; white-space:nowrap;">${step.label}</span>
                 </div>`;
         }).join('');
 
         return `
-            <div class="qrio-stepper-pill" data-order-id="${docId || ''}" style="background:rgba(255,255,255,0.95); border:1px solid rgba(0,0,0,0.06); border-radius:14px; padding:9px 6px 7px 6px; margin-bottom:10px; position:relative; pointer-events:none; user-select:none; box-shadow:0 2px 6px rgba(0,0,0,0.03);">
-                <!-- Background Gray Track -->
-                <div style="position:absolute; top:19px; left:32px; right:32px; height:2.5px; background:#e2e8f0; border-radius:4px; z-index:1; overflow:hidden;">
-                    <!-- Animated Filling Green Line -->
-                    <div class="qrio-progress-fill-track" data-target-pct="${targetPct}" style="width:${prevPct}%; height:100%; background:linear-gradient(90deg, #34a853, #4ade80, #34a853); background-size:200% 100%; animation:qrioTrackShimmer 2s linear infinite; transition:width 0.65s cubic-bezier(0.22, 1, 0.36, 1);"></div>
+            <div style="width:100%; margin-bottom:10px; pointer-events:none; user-select:none;">
+                <div style="font-size:11px; font-weight:800; color:#1e293b; margin-bottom:7px; display:flex; align-items:center; gap:5px;">
+                    <i class="ph-bold ph-chart-bar" style="color:#6366f1; font-size:13px;"></i> Order Progress
                 </div>
-                <div style="display:flex; align-items:flex-start; justify-content:space-between; position:relative; z-index:2;">
-                    ${nodesHtml}
+                <div style="position:relative; padding:2px 0;">
+                    <div style="position:absolute; top:12px; left:28px; right:28px; height:2.5px; background:#e2e8f0; border-radius:4px; z-index:1; overflow:hidden;">
+                        <div class="qrio-progress-fill-track" data-target-pct="${targetPct}" style="width:${prevPct}%; height:100%; background:linear-gradient(90deg, #16a34a, #4ade80, #16a34a); background-size:200% 100%; animation:qrioTrackShimmer 2s linear infinite; transition:width 0.65s cubic-bezier(0.22, 1, 0.36, 1);"></div>
+                    </div>
+                    <div style="display:flex; align-items:flex-start; justify-content:space-between; position:relative; z-index:2;">
+                        ${nodesHtml}
+                    </div>
                 </div>
+                ${stageBanner}
             </div>`;
     };
 
@@ -559,8 +596,6 @@ window.initAdminData = function() {
             const date = data.timestamp ? data.timestamp.toDate() : new Date();
             const todayDate = new Date();
             const isToday = date.getDate() === todayDate.getDate() && date.getMonth() === todayDate.getMonth() && date.getFullYear() === todayDate.getFullYear();
-            const timeFormat = date.toLocaleTimeString('en-US', {hour: 'numeric', minute:'2-digit', hour12: true});
-            const displayTimeStr = isToday ? timeFormat : `${date.toLocaleDateString('en-US', {day: 'numeric', month: 'short'})}, ${timeFormat}`;
             const orderDateStr = date.toISOString().split('T')[0];
 
             if(data.customerPhone && data.customerPhone !== "N/A") {
@@ -615,17 +650,17 @@ window.initAdminData = function() {
             }
 
             const isPaid = data.isPaid === true;
-            const dietMeta = getOrderDietMeta(data.items);
-            const outerBorder = isPaid ? '1.5px solid #86efac' : '1.5px solid #f87171';
-            const cardInlineTheme = `background: ${dietMeta.bg} !important; border-left: ${dietMeta.leftBorder} !important; border-top: ${outerBorder} !important; border-right: ${outerBorder} !important; border-bottom: ${outerBorder} !important;`;
+            const dietPillHtml = getOrderDietMeta(data.items);
+            const theme = getOrderStatusTheme(data.status);
+            const cardInlineTheme = `background: ${theme.bg} !important; border: 1.5px solid ${theme.border} !important; border-radius: 18px !important; padding: 14px !important; box-shadow: 0 6px 18px rgba(0,0,0,0.05) !important;`;
 
-            // Build Zero-Scroll 3-Item Compact List + Expand Button
             const orderItemsArr = data.items || [];
+            const totalItemQty = orderItemsArr.reduce((s, it) => s + (Number(it.qty) || 1), 0);
             let itemsHTML = '';
             orderItemsArr.forEach((item, idx) => {
                 const isExtra = idx >= 3;
-                itemsHTML += `<div class="${isExtra ? 'qrio-extra-item' : ''}" style="display:${isExtra ? 'none' : 'flex'}; justify-content:space-between; margin-bottom:6px; border-bottom:1px solid rgba(0,0,0,0.06); padding-bottom:6px;">
-                    <span><b>${item.qty}x</b> ${item.name} <span style="color:var(--text-sub); font-size:11px;">${item.variant || ""}</span></span>
+                itemsHTML += `<div class="${isExtra ? 'qrio-extra-item' : ''}" style="display:${isExtra ? 'none' : 'flex'}; justify-content:space-between; align-items:center; padding:5px 0; font-size:12.5px; color:#1e293b;">
+                    <span><b>${item.qty} ×</b> ${item.name} <span style="color:#64748b; font-size:11px;">${item.variant || ""}</span></span>
                     <span style="font-weight:700;">₹${item.price * item.qty}</span>
                 </div>`;
             });
@@ -634,55 +669,85 @@ window.initAdminData = function() {
             }
 
             const notesHtml = (data.chefNotes && data.chefNotes !== "None" && data.chefNotes.trim() !== "") 
-                ? `<div style="background:rgba(255, 59, 48, 0.08); color:var(--danger); padding:10px 15px; border-radius:12px; font-size:12px; font-weight:700; margin-top:10px; border:1px dashed var(--danger);"><i class="ph-bold ph-warning"></i> Note: ${data.chefNotes}</div>` 
+                ? `<div style="background:#fff7ed; border:1px solid #fed7aa; padding:8px 11px; border-radius:12px; margin-top:8px; display:flex; align-items:flex-start; gap:8px;">
+                    <span style="width:20px; height:20px; border-radius:50%; background:#f97316; color:#fff; font-size:11px; font-weight:900; display:flex; align-items:center; justify-content:center; flex-shrink:0; margin-top:1px;">!</span>
+                    <div style="font-size:11.5px; line-height:1.35;">
+                        <strong style="color:#c2410c; display:block;">Special Instructions</strong>
+                        <span style="color:#334155; font-weight:600;">${data.chefNotes}</span>
+                    </div>
+                   </div>` 
                 : '';
-            const progressStepperHtml = buildOrderProgressBar(data.status, data.docId);
 
+            const progressStepperHtml = buildOrderProgressBar(data.status, data.docId);
             const cardTypeClass = data.orderType === 'Takeaway' ? 'type-takeaway' : 'type-dinein';
-            const tableDisplayBadge = data.orderType === 'Takeaway' 
-                ? `<div class="table-id-box" style="color:var(--warning);"><div class="number-avatar" style="background:var(--warning);"><i class="ph-bold ph-shopping-bag"></i></div> Takeaway</div>` 
-                : `<div class="table-id-box"><div class="number-avatar">${String(data.tableNumber || '#').padStart(2, '0')}</div> Table ${data.tableNumber}</div>`;
+            const bigTitle = data.orderType === 'Takeaway' ? 'PARCEL' : `T-${String(data.tableNumber || '0').padStart(2, '0')}`;
+            const shortOrderId = (data.docId || '').slice(-4).toUpperCase();
 
             let diffMins = Math.floor((Date.now() - date.getTime()) / 60000);
             let waitText = diffMins <= 0 ? 'Just now' : `${diffMins} min ago`;
-            let waitColor = diffMins >= 30 ? '#EF4444' : '#14213D';
-            const phoneLink = (data.customerPhone && data.customerPhone !== "N/A") ? `<a href="tel:${data.customerPhone}" style="color:var(--primary); font-size:16px;"><i class="ph-bold ph-phone-call"></i></a>` : '';
+            let waitColor = diffMins >= 15 ? '#dc2626' : '#64748b';
+            const custLabel = (data.customerName && data.customerName !== 'N/A') ? ` • 👤 ${data.customerName}` : '';
+            const phoneLink = (data.customerPhone && data.customerPhone !== "N/A") ? `<a href="tel:${data.customerPhone}" style="color:${theme.accent}; font-size:14px; margin-left:4px;"><i class="ph-bold ph-phone-call"></i></a>` : '';
+
+            let paidBadgeHTML = '';
+            if (!isPaid && data.paymentPending === true) {
+                paidBadgeHTML = `<span style="background:#fef3c7; color:#b45309; border:1px solid #f59e0b; padding:4px 10px; border-radius:20px; font-size:10.5px; font-weight:800; display:inline-flex; align-items:center; gap:4px;"><i class="ph-bold ph-spinner ph-spin"></i> VERIFY UPI</span>`;
+            } else if (isPaid) {
+                paidBadgeHTML = `<button type="button" onclick="toggleOrderPayment('${data.docId}', true, event)" style="background:#16a34a; color:#ffffff; border:none; padding:4px 11px; border-radius:20px; font-size:10.5px; font-weight:800; cursor:pointer; display:inline-flex; align-items:center; gap:4px;"><i class="ph-fill ph-credit-card"></i> PAID</button>`;
+            } else {
+                paidBadgeHTML = `<button type="button" onclick="toggleOrderPayment('${data.docId}', false, event)" style="background:#ef4444; color:#ffffff; border:none; padding:4px 11px; border-radius:20px; font-size:10.5px; font-weight:800; cursor:pointer; display:inline-flex; align-items:center; gap:4px;"><i class="ph-fill ph-credit-card"></i> UNPAID</button>`;
+            }
+
+            const headerAndItemsBox = `
+                <div>
+                    <!-- Top Row: Status Badge + Time -->
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                        ${theme.topBadge}
+                        <span class="time-ago-tracker" data-time="${date.getTime()}" style="font-size:11px; font-weight:700; color:${waitColor};">⏱️ ${waitText}</span>
+                    </div>
+
+                    <!-- Big Table Number + Diet Pill -->
+                    <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:8px;">
+                        <div>
+                            <div style="font-size:24px; font-weight:900; color:#0f172a; line-height:1.1; letter-spacing:-0.5px;">${bigTitle}</div>
+                            <div style="font-size:11px; font-weight:600; color:#64748b; margin-top:2px;">Order #${shortOrderId}${custLabel}${phoneLink}</div>
+                        </div>
+                        ${dietPillHtml}
+                    </div>
+
+                    <!-- Payment Status Pill -->
+                    <div style="margin-bottom:10px;">${paidBadgeHTML}</div>
+
+                    <!-- Inner White Items + Total Box -->
+                    <div style="background:rgba(255,255,255,0.92); border:1px solid rgba(0,0,0,0.06); border-radius:14px; padding:10px 12px;">
+                        <div style="display:flex; justify-content:space-between; align-items:center; padding-bottom:7px; margin-bottom:6px; border-bottom:1px solid #f1f5f9;">
+                            <span style="font-size:12px; font-weight:800; color:#1e293b; display:inline-flex; align-items:center; gap:5px;">
+                                <i class="ph-fill ph-shopping-bag" style="color:${theme.accent}; font-size:14px;"></i> Items (${totalItemQty})
+                            </span>
+                            <span style="font-size:18px; font-weight:900; color:${theme.accent};">₹${data.totalAmount}</span>
+                        </div>
+                        ${itemsHTML}
+                    </div>
+                    ${notesHtml}
+                </div>`;
 
             // 💰 DEDICATED UNPAID BILLS TAB (STAYS EVEN AFTER SERVED UNTIL MARKED PAID)
             if (!isPaid && data.status !== 'Cancelled' && unpaidList) {
                 unpaidCount++;
                 unpaidTotalAmt += (Number(data.totalAmount) || 0);
-                const unpaidStatusTag = `<span class="qrio-pill" style="background:#fee2e2; color:#dc2626;">⚠️ UNPAID • ${data.status}</span>`;
 
                 unpaidList.innerHTML += `
                     <div class="order-card premium-hover ${cardTypeClass}" style="${cardInlineTheme}">
-                        <div>
-                            <div class="qrio-meta-strip">${dietMeta.pill}${unpaidStatusTag}</div>
-                            <div class="card-top-row">
-                                ${tableDisplayBadge}
-                                <div class="order-time-display">
-                                    <span class="main-time">${displayTimeStr}</span>
-                                    <span class="time-ago-tracker ago-time" data-time="${date.getTime()}" style="color:${waitColor};">⏱️ ${waitText}</span>
-                                </div>
-                            </div>
-                            <div style="font-size:12px; font-weight:600; color:var(--text-main); background:rgba(255,255,255,0.75); padding:8px 12px; border-radius:10px; display:flex; justify-content:space-between; align-items:center; margin-top:8px;">
-                                <span><i class="ph-fill ph-user" style="color:var(--primary);"></i> ${data.customerName || "Guest"}</span>
-                                <span>${phoneLink}</span>
-                            </div>
-                            <div style="margin-top:12px; font-size:13px; font-weight:500;">${itemsHTML}${notesHtml}</div>
-                        </div>
-                        <div style="margin-top:14px; padding-top:12px; border-top:1px dashed rgba(0,0,0,0.12);">
+                        ${headerAndItemsBox}
+                        <div class="qrio-card-footer" style="margin-top:12px; padding-top:10px; border-top:1px dashed rgba(0,0,0,0.1);">
                             ${progressStepperHtml}
-                            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-                                <span style="font-size:18px; font-weight:900; color:#dc2626; white-space:nowrap;">₹${data.totalAmount}</span>
-                                <div style="display:flex; gap:6px;">
-                                    <button type="button" onclick="printBill('${data.docId}')" style="background:#ffffff; color:#1B2559; border:1px solid #cbd5e1; padding:8px 11px; border-radius:8px; font-size:12px; font-weight:700; cursor:pointer; display:flex; align-items:center; gap:4px;">
-                                        <i class="ph-bold ph-printer"></i> Bill
-                                    </button>
-                                    <button type="button" onclick="toggleOrderPayment('${data.docId}', false, event)" style="background:#16a34a; color:#ffffff; border:none; padding:8px 13px; border-radius:8px; font-size:12px; font-weight:700; cursor:pointer;">
-                                        Mark Paid ✅
-                                    </button>
-                                </div>
+                            <div class="qrio-action-btn-row">
+                                <button type="button" onclick="printBill('${data.docId}')" style="background:#ffffff; color:#1e293b; border:1px solid #cbd5e1; padding:8px 11px; border-radius:10px; font-size:11.5px; font-weight:700; cursor:pointer; display:inline-flex; align-items:center; gap:4px; white-space:nowrap;">
+                                    <i class="ph-bold ph-printer"></i> Bill
+                                </button>
+                                <button type="button" onclick="toggleOrderPayment('${data.docId}', false, event)" style="flex:1; background:#16a34a; color:#ffffff; border:none; padding:9px 12px; border-radius:10px; font-size:12px; font-weight:800; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; gap:5px; white-space:nowrap;">
+                                    ✓ Mark Paid (₹${data.totalAmount})
+                                </button>
                             </div>
                         </div>
                     </div>`;
@@ -690,79 +755,56 @@ window.initAdminData = function() {
 
             // 🔥 ACTIVE PIPELINE CARDS (NEW INCOMING & ACTIVE IN KITCHEN)
             if(data.status === 'New' || data.status === 'Accepted' || data.status === 'Preparing' || data.status === 'Ready') {
-                let statusBadge = '';
-                if(data.status === 'New') statusBadge = `<span class="status-badge status-new"><i class="ph-bold ph-bell-ringing"></i> New</span>`;
-
-                let paidBadgeHTML = '';
-                if (!isPaid && data.paymentPending === true) {
-                    paidBadgeHTML = `<span style="background:rgba(255, 159, 0, 0.15); color:var(--warning); border:1px solid var(--warning); padding:5px 12px; border-radius:10px; font-size:11px; font-weight:800; display:flex; align-items:center; gap:4px; animation: pulse 1s infinite;"><i class="ph-bold ph-spinner ph-spin"></i> Verify Payment</span>`;
-                } else if (isPaid) {
-                    paidBadgeHTML = `<button onclick="toggleOrderPayment('${data.docId}', true, event)" class="paid-active">PAID</button>`;
-                } else {
-                    paidBadgeHTML = `<button onclick="toggleOrderPayment('${data.docId}', false, event)">UNPAID</button>`;
-                }
-
                 let paymentVerificationHtml = '';
                 if (!isPaid && data.paymentPending === true) {
                     paymentVerificationHtml = `
-                    <div style="background: rgba(255, 159, 0, 0.1); border: 1px dashed var(--warning); padding: 10px; border-radius: 12px; margin-top: 10px; text-align: center;">
-                        <div style="font-size: 12px; font-weight: 800; color: var(--warning); margin-bottom: 8px;">
-                            ⚠️ Did you receive UPI Payment?
-                        </div>
-                        <div style="display: flex; gap: 8px;">
-                            <button onclick="verifyCustomerPayment('${data.docId}', true)" style="flex: 1; background: var(--success); color: white; border: none; padding: 8px; border-radius: 8px; font-weight: 700; font-size: 12px; cursor: pointer;">
-                                ✓ Yes, Received
-                            </button>
-                            <button onclick="verifyCustomerPayment('${data.docId}', false)" style="flex: 1; background: var(--danger); color: white; border: none; padding: 8px; border-radius: 8px; font-weight: 700; font-size: 12px; cursor: pointer;">
-                                ✗ No, Fake
-                            </button>
+                    <div style="background: rgba(255, 159, 0, 0.12); border: 1px dashed #f59e0b; padding: 8px; border-radius: 10px; margin-top: 8px; text-align: center;">
+                        <div style="font-size: 11px; font-weight: 800; color: #b45309; margin-bottom: 6px;">⚠️ Verify UPI Payment Received?</div>
+                        <div style="display: flex; gap: 6px;">
+                            <button onclick="verifyCustomerPayment('${data.docId}', true)" style="flex: 1; background: #16a34a; color: white; border: none; padding: 6px; border-radius: 7px; font-weight: 700; font-size: 11px; cursor: pointer;">✓ Yes</button>
+                            <button onclick="verifyCustomerPayment('${data.docId}', false)" style="flex: 1; background: #ef4444; color: white; border: none; padding: 6px; border-radius: 7px; font-weight: 700; font-size: 11px; cursor: pointer;">✗ No</button>
                         </div>
                     </div>`;
                 }
 
+                const utilBtn = "background:#ffffff; color:#1e293b; border:1px solid #cbd5e1; padding:8px 9px; border-radius:10px; font-size:11.5px; font-weight:700; cursor:pointer; display:inline-flex; align-items:center; gap:4px; white-space:nowrap; flex-shrink:0;";
+                const mainBtn = "flex:1; color:#ffffff; border:none; padding:9px 10px; border-radius:10px; font-size:12px; font-weight:800; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; gap:5px; white-space:nowrap;";
+
                 let actionButtons = '';
-                const btnStyle = "padding: 8px 14px; font-size: 13px; font-weight: 700; border-radius: 8px; min-height: unset; height: auto; display: flex; align-items: center; justify-content: center; gap: 4px; box-shadow: none;";
-                
                 if(data.status === 'New') {
-                    actionButtons = `<button class="btn-action-new" style="background:var(--success); ${btnStyle}" onclick="updateOrderStatus('${data.docId}', 'Accepted')">Accept ✓</button>
-                                     <button class="btn-action-new" style="background:rgba(255,59,48,0.1); color:var(--danger); flex:0.3; ${btnStyle}" onclick="updateOrderStatus('${data.docId}', 'Cancelled')"><i class="ph-bold ph-x" style="font-size:16px;"></i></button>`;
+                    actionButtons = `
+                        <button type="button" onclick="updateOrderStatus('${data.docId}', 'Cancelled')" style="background:#fee2e2; color:#dc2626; border:1px solid #fecaca; padding:8px 11px; border-radius:10px; font-size:13px; font-weight:800; cursor:pointer;"><i class="ph-bold ph-x"></i></button>
+                        <button type="button" onclick="updateOrderStatus('${data.docId}', 'Accepted')" style="${mainBtn} background:#16a34a;">✓ Accept Order</button>`;
                 } else if(data.status === 'Accepted') {
-                    actionButtons = `<button class="btn-action-new" style="background:var(--info); color: white; ${btnStyle}" onclick="printKOT('${data.docId}')"><i class="ph-bold ph-printer"></i> KOT</button>
-                                     <button class="btn-action-new" style="background:var(--warning); ${btnStyle}" onclick="updateOrderStatus('${data.docId}', 'Preparing')">Cook 🍳</button>`;
+                    actionButtons = `
+                        <button type="button" onclick="printKOT('${data.docId}')" style="${utilBtn}"><i class="ph-bold ph-printer"></i> KOT</button>
+                        <button type="button" onclick="printBill('${data.docId}')" style="${utilBtn}"><i class="ph-bold ph-receipt"></i> Bill</button>
+                        <button type="button" onclick="updateOrderStatus('${data.docId}', 'Preparing')" style="${mainBtn} background:#7c3aed;">🍳 Start Cook</button>`;
                 } else if(data.status === 'Preparing') {
-                    actionButtons = `<button class="btn-action-new" style="background:var(--success); ${btnStyle}" onclick="updateOrderStatus('${data.docId}', 'Ready')">Ready 🔔</button>`;
+                    actionButtons = `
+                        <button type="button" onclick="printKOT('${data.docId}')" style="${utilBtn}"><i class="ph-bold ph-printer"></i> KOT</button>
+                        <button type="button" onclick="printBill('${data.docId}')" style="${utilBtn}"><i class="ph-bold ph-receipt"></i> Bill</button>
+                        <button type="button" onclick="updateOrderStatus('${data.docId}', 'Ready')" style="${mainBtn} background:#7c3aed;">✓ Mark Ready</button>`;
                 } else if(data.status === 'Ready') {
-                    actionButtons = `<button class="btn-action-new" style="background:#ffffff; color:#1B2559; border:1px solid #cbd5e1; ${btnStyle}" onclick="printBill('${data.docId}')"><i class="ph-bold ph-printer"></i> Bill</button>
-                                     <button class="btn-action-new" style="background:var(--primary); ${btnStyle}" onclick="updateOrderStatus('${data.docId}', 'Served')">Served 🎉</button>`;
+                    actionButtons = `
+                        <button type="button" onclick="printKOT('${data.docId}')" style="${utilBtn}"><i class="ph-bold ph-printer"></i> KOT</button>
+                        <button type="button" onclick="printBill('${data.docId}')" style="${utilBtn}"><i class="ph-bold ph-receipt"></i> Bill</button>
+                        <button type="button" onclick="updateOrderStatus('${data.docId}', 'Served')" style="${mainBtn} background:#16a34a;">✓ Mark Served</button>`;
                 }
 
                 let cardHtml = `
                     <div class="order-card premium-hover ${cardTypeClass} ${isPaid ? 'card-paid-done' : ''}" style="${cardInlineTheme}">
                         <div>
-                            <div class="qrio-meta-strip">${dietMeta.pill}</div>
-                            <div class="card-top-row">
-                                ${tableDisplayBadge}
-                                <div class="order-time-display">
-                                    <span class="main-time">${displayTimeStr}</span>
-                                    <span class="time-ago-tracker ago-time" data-time="${date.getTime()}" style="color:${waitColor};">⏱️ ${waitText}</span>
-                                </div>
-                            </div>
-                            <div class="card-badge-row">${statusBadge}${paidBadgeHTML}</div>
-                            <div style="font-size:12px; font-weight:600; color:var(--text-main); background:rgba(255,255,255,0.75); padding:10px 15px; border-radius:12px; display:flex; justify-content:space-between; align-items:center;">
-                                <span><i class="ph-fill ph-user" style="color:var(--primary);"></i> ${data.customerName || "N/A"}</span>
-                                <span>${phoneLink}</span>
-                            </div>
-                            <div style="margin-top:14px; font-size:13px; font-weight:500;">${itemsHTML}${notesHtml}${paymentVerificationHtml}</div>
+                            ${headerAndItemsBox}
+                            ${paymentVerificationHtml}
                         </div>
-                        <div style="margin-top:15px; padding-top:12px; border-top:1px dashed rgba(0,0,0,0.12);">
+                        <div class="qrio-card-footer" style="margin-top:12px; padding-top:10px; border-top:1px dashed rgba(0,0,0,0.1);">
                             ${progressStepperHtml}
-                            <div style="display:flex; justify-content:space-between; align-items:center; gap: 10px;">
-                                <span style="font-size:18px; font-weight:900; color:var(--primary); white-space: nowrap; flex-shrink: 0;">₹${data.totalAmount}</span>
-                                <div class="order-actions-row" style="display: flex; gap: 8px; flex: 1; justify-content: flex-end; width: auto; overflow: hidden;">${actionButtons}</div>
-                            </div>
+                            <div class="qrio-action-btn-row">${actionButtons}</div>
                         </div>
                     </div>`;
-                    if (data.status === 'New') {
+
+                if (data.status === 'New') {
                     newCount++;
                     newList.innerHTML = cardHtml + newList.innerHTML;
                     const soundToggle = document.getElementById('soundToggle');
@@ -1120,17 +1162,41 @@ if (!document.getElementById('qrioCardPointerStyle')) {
     const st = document.createElement('style');
     st.id = 'qrioCardPointerStyle';
     st.innerHTML = `
-        #admin-new-orders .order-card, #admin-active-orders .order-card, #admin-unpaid-orders .order-card { cursor: pointer !important; }
+        #admin-new-orders .order-card, #admin-active-orders .order-card, #admin-unpaid-orders .order-card {
+            cursor: pointer !important;
+            display: flex !important;
+            flex-direction: column !important;
+            justify-content: space-between !important;
+        }
+        .qrio-card-footer {
+            display: flex !important;
+            flex-direction: column !important;
+            width: 100% !important;
+            box-sizing: border-box !important;
+        }
+        .qrio-action-btn-row {
+            display: flex !important;
+            flex-direction: row !important;
+            align-items: center !important;
+            gap: 6px !important;
+            width: 100% !important;
+        }
         @keyframes qrioStepPulse {
-            0% { box-shadow: 0 0 0 0 rgba(52, 168, 83, 0.55); transform: scale(1); }
-            50% { box-shadow: 0 0 0 6px rgba(52, 168, 83, 0); transform: scale(1.08); }
-            100% { box-shadow: 0 0 0 0 rgba(52, 168, 83, 0); transform: scale(1); }
+            0% { box-shadow: 0 0 0 0 rgba(22, 163, 74, 0.55); transform: scale(1); }
+            50% { box-shadow: 0 0 0 6px rgba(22, 163, 74, 0); transform: scale(1.08); }
+            100% { box-shadow: 0 0 0 0 rgba(22, 163, 74, 0); transform: scale(1); }
+        }
+        @keyframes qrioStepPulsePurple {
+            0% { box-shadow: 0 0 0 0 rgba(124, 58, 237, 0.55); transform: scale(1); }
+            50% { box-shadow: 0 0 0 6px rgba(124, 58, 237, 0); transform: scale(1.08); }
+            100% { box-shadow: 0 0 0 0 rgba(124, 58, 237, 0); transform: scale(1); }
         }
         @keyframes qrioTrackShimmer {
             0% { background-position: 200% 0; }
             100% { background-position: -200% 0; }
         }
         .qrio-step-active-pulse { animation: qrioStepPulse 1.6s infinite ease-in-out; }
+        .qrio-step-pulse-purple { animation: qrioStepPulsePurple 1.6s infinite ease-in-out; }
     `;
     document.head.appendChild(st);
 }
