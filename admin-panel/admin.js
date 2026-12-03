@@ -1171,7 +1171,16 @@ window.filterAdminCat = (cat, element) => {
     window.filterAdminMenu();
 };
 
-window.filterAdminMenu = () => {
+window.handleGlobalMenuSearch = (val) => {
+    const menuView = document.getElementById('view-menus');
+    if (menuView && menuView.style.display === 'none' && typeof window.switchV2View === 'function') {
+        const menuNavBtn = document.querySelector("[onclick*=\"switchV2View('menus'\"]");
+        window.switchV2View('menus', menuNavBtn || null);
+    }
+    window.filterAdminMenu(val);
+};
+
+window.filterAdminMenu = (typedVal) => {
     // Update Summary Strip Stats from full menu
     let vegTotal = 0;
     let nonVegTotal = 0;
@@ -1184,16 +1193,27 @@ window.filterAdminMenu = () => {
     });
 
     const elTotal = document.getElementById('menu-stat-total');
- const elVeg = document.getElementById('menu-stat-veg');
- const elNonVeg = document.getElementById('menu-stat-nonveg');
- const elOut = document.getElementById('menu-stat-out');
- if (elTotal) elTotal.innerText = allMenuData.length;
- if (elVeg) elVeg.innerText = vegTotal;
- if (elNonVeg) elNonVeg.innerText = nonVegTotal;
- if (elOut) elOut.innerText = outTotal;
+    const elVeg = document.getElementById('menu-stat-veg');
+    const elNonVeg = document.getElementById('menu-stat-nonveg');
+    const elOut = document.getElementById('menu-stat-out');
+    if (elTotal) elTotal.innerText = allMenuData.length;
+    if (elVeg) elVeg.innerText = vegTotal;
+    if (elNonVeg) elNonVeg.innerText = nonVegTotal;
+    if (elOut) elOut.innerText = outTotal;
 
-    const searchInput = document.getElementById('adminSearchInput');
-    const q = searchInput ? searchInput.value.trim().toLowerCase() : '';
+    const topSearch = document.getElementById('adminSearchInput');
+    const tabSearch = document.getElementById('menuTabSearchInput');
+
+    if (typeof typedVal === 'string') {
+        if (topSearch && topSearch.value !== typedVal) topSearch.value = typedVal;
+        if (tabSearch && tabSearch.value !== typedVal) tabSearch.value = typedVal;
+    }
+
+    const rawQuery = (typeof typedVal === 'string')
+        ? typedVal
+        : ((tabSearch && tabSearch.value) || (topSearch && topSearch.value) || '');
+    const q = rawQuery.trim().toLowerCase();
+
     let filtered = allMenuData;
 
     if (window.adminDietFilter === 'Veg') {
@@ -1208,7 +1228,10 @@ window.filterAdminMenu = () => {
         filtered = filtered.filter(d => d.category === window.adminActiveCat);
     }
     if (q) {
-        filtered = filtered.filter(d => (d.name || '').toLowerCase().includes(q));
+        filtered = filtered.filter(d =>
+            (d.name || '').toLowerCase().includes(q) ||
+            (d.category || '').toLowerCase().includes(q)
+        );
     }
     renderAdminMenu(filtered);
 };
