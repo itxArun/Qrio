@@ -1317,7 +1317,7 @@ if (!document.getElementById('qrioCardPointerStyle')) {
     const st = document.createElement('style');
     st.id = 'qrioCardPointerStyle';
     st.innerHTML = `
-        #admin-new-orders .order-card, #admin-active-orders .order-card, #admin-unpaid-orders .order-card {
+        #admin-new-orders .order-card, #admin-active-orders .order-card, #admin-unpaid-orders .order-card, #history-cards-container .order-card {
             cursor: pointer !important;
             display: flex !important;
             flex-direction: column !important;
@@ -1431,7 +1431,7 @@ if (!window.qrioCardClickDelegateAttached) {
         if (e.target.closest('#qrioOrderZoomOverlay')) return;
         if (e.target.closest('button, a, input, select')) return;
 
-        const card = e.target.closest('#admin-new-orders .order-card, #admin-active-orders .order-card, #admin-unpaid-orders .order-card');
+        const card = e.target.closest('#admin-new-orders .order-card, #admin-active-orders .order-card, #admin-unpaid-orders .order-card, #history-cards-container .order-card');
         if (card) {
             window.openOrderZoomCard(card);
         }
@@ -1572,27 +1572,76 @@ window.toggleTheme = () => {
 // 🔥 NEW: UNIVERSAL ORDER HISTORY SEARCH & LIFETIME CRM
 // =======================================================
 window.historyFilterType = 'today';
+window.historyCustomDate = '';
+window.historyStatusFilter = 'all';
 window.historySearchQuery = '';
 window.allOrdersMaster = [];
 window.crmCustomersMap = new Map();
 
+const toLocalDateStr = (d) => {
+    const yr = d.getFullYear();
+    const mo = String(d.getMonth() + 1).padStart(2, '0');
+    const dy = String(d.getDate()).padStart(2, '0');
+    return `${yr}-${mo}-${dy}`;
+};
+
 window.setHistoryFilter = (type) => {
     window.historyFilterType = type;
-    const btnToday = document.getElementById('btn-hist-today');
-    const btnAll = document.getElementById('btn-hist-all');
-    if (btnToday && btnAll) {
-        if (type === 'today') {
-            btnToday.style.background = 'var(--danger, #E53935)';
-            btnToday.style.color = 'white';
-            btnAll.style.background = 'transparent';
-            btnAll.style.color = 'var(--text-sub)';
-        } else {
-            btnAll.style.background = 'var(--danger, #E53935)';
-            btnAll.style.color = 'white';
-            btnToday.style.background = 'transparent';
-            btnToday.style.color = 'var(--text-sub)';
-        }
+    window.historyCustomDate = '';
+    const datePicker = document.getElementById('historyDateInput');
+    if (datePicker) datePicker.value = '';
+
+    ['today', 'yesterday', 'week', 'all'].forEach(key => {
+        const btn = document.getElementById('btn-hist-' + key);
+        if (!btn) return;
+        const active = key === type;
+        btn.style.background = active ? 'var(--primary, #FF6B00)' : 'transparent';
+        btn.style.color = active ? '#ffffff' : 'var(--text-sub)';
+    });
+    window.renderPastOrdersList();
+};
+
+window.setHistoryCustomDate = (dateStr) => {
+    window.historyCustomDate = dateStr || '';
+    if (window.historyCustomDate) {
+        window.historyFilterType = 'custom';
+        ['today', 'yesterday', 'week', 'all'].forEach(key => {
+            const btn = document.getElementById('btn-hist-' + key);
+            if (btn) {
+                btn.style.background = 'transparent';
+                btn.style.color = 'var(--text-sub)';
+            }
+        });
+    } else {
+        window.setHistoryFilter('today');
+        return;
     }
+    window.renderPastOrdersList();
+};
+
+window.setHistoryStatusFilter = (st) => {
+    window.historyStatusFilter = st;
+    const styles = {
+        all: { bg: '#1e293b', color: '#ffffff', border: 'none' },
+        served: { bg: '#16a34a', color: '#ffffff', border: '1px solid #16a34a' },
+        cancelled: { bg: '#dc2626', color: '#ffffff', border: '1px solid #dc2626' },
+        unpaid: { bg: '#e11d48', color: '#ffffff', border: '1px solid #e11d48' }
+    };
+    const idle = {
+        all: { bg: '#f1f5f9', color: '#334155', border: 'none' },
+        served: { bg: '#f0fdf4', color: '#15803d', border: '1px solid #bbf7d0' },
+        cancelled: { bg: '#fef2f2', color: '#b91c1c', border: '1px solid #fecaca' },
+        unpaid: { bg: '#fff1f2', color: '#e11d48', border: '1px solid #fecdd3' }
+    };
+
+    ['all', 'served', 'cancelled', 'unpaid'].forEach(key => {
+        const btn = document.getElementById('hist-status-' + key);
+        if (!btn) return;
+        const cfg = (key === st) ? styles[key] : idle[key];
+        btn.style.background = cfg.bg;
+        btn.style.color = cfg.color;
+        btn.style.border = cfg.border;
+    });
     window.renderPastOrdersList();
 };
 
@@ -1607,16 +1656,40 @@ window.renderPastOrdersList = () => {
     if (!container) return;
 
     const todayDate = new Date();
-    let filtered = window.allOrdersMaster.filter(data => {
+    const todayStr = toLocalDateStr(todayDate);
+    const yesterdayDate = new Date(todayDate);
+    yesterdayDate.setDate(todayDate.getDate() - 1);
+    const yesterdayStr = toLocalDateStr(yesterdayDate);
+    const todayStartMs = new Date(todayDate.getFullYear(), todayDate.getMonth(), todayDate.getDate()).getTime();
+    const dayMs = 24 * 60 * 60 * 1000;
+
+    // 1. Filter by Date Range first
+    let dateMatched = window.allOrdersMaster.filter(data => {
         const date = data.timestamp ? data.timestamp.toDate() : new Date();
-        const isToday = date.getDate() === todayDate.getDate() && date.getMonth() === todayDate.getMonth() && date.getFullYear() === todayDate.getFullYear();
-        
-        if (window.historyFilterType === 'today' && !isToday) return false;
-        return (data.status === 'Completed' || data.status === 'Served' || data.status === 'Cancelled' || !isToday);
+        const orderDayStr = toLocalDateStr(date);
+        const orderDayMs = new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+
+        if (window.historyFilterType === 'custom' && window.historyCustomDate) {
+            if (orderDayStr !== window.historyCustomDate) return false;
+        } else if (window.historyFilterType === 'today') {
+            if (orderDayStr !== todayStr) return false;
+        } else if (window.historyFilterType === 'yesterday') {
+            if (orderDayStr !== yesterdayStr) return false;
+        } else if (window.historyFilterType === 'week') {
+            const diffDays = Math.floor((todayStartMs - orderDayMs) / dayMs);
+            if (diffDays < 0 || diffDays >= 7) return false;
+        }
+
+        const st = (data.status || '').toLowerCase();
+        if (window.historyStatusFilter === 'unpaid') {
+            return !data.isPaid && st !== 'cancelled';
+        }
+        return (st === 'completed' || st === 'served' || st === 'cancelled' || orderDayStr !== todayStr);
     });
 
+    // 2. Apply Search Query
     if (window.historySearchQuery) {
-        filtered = filtered.filter(data => {
+        dateMatched = dateMatched.filter(data => {
             const nameMatch = (data.customerName || "").toLowerCase().includes(window.historySearchQuery);
             const phoneMatch = String(data.customerPhone || "").includes(window.historySearchQuery);
             const tableMatch = String(data.tableNumber || "").includes(window.historySearchQuery);
@@ -1625,49 +1698,162 @@ window.renderPastOrdersList = () => {
         });
     }
 
+    // 3. Compute EOD Hisab-Kitab Stats before Status Pill narrowing
+    let totalOrdersCount = dateMatched.length;
+    let totalSaleAmt = 0;
+    let unpaidPendingAmt = 0;
+    let cancelledCount = 0;
+
+    dateMatched.forEach(o => {
+        const st = (o.status || '').toLowerCase();
+        const amt = Number(o.totalAmount) || 0;
+        if (st === 'cancelled') {
+            cancelledCount++;
+        } else {
+            totalSaleAmt += amt;
+            if (!o.isPaid) unpaidPendingAmt += amt;
+        }
+    });
+
+    const elOrders = document.getElementById('hist-stat-orders');
+    const elRev = document.getElementById('hist-stat-revenue');
+    const elUnpaid = document.getElementById('hist-stat-unpaid');
+    const elCanc = document.getElementById('hist-stat-cancelled');
+    if (elOrders) elOrders.innerText = totalOrdersCount;
+    if (elRev) elRev.innerText = '₹' + totalSaleAmt.toLocaleString('en-IN');
+    if (elUnpaid) elUnpaid.innerText = '₹' + unpaidPendingAmt.toLocaleString('en-IN');
+    if (elCanc) elCanc.innerText = cancelledCount;
+
+    // 4. Filter by Status Pill
+    const filtered = dateMatched.filter(data => {
+        const st = (data.status || '').toLowerCase();
+        if (window.historyStatusFilter === 'served') return st === 'served' || st === 'completed';
+        if (window.historyStatusFilter === 'cancelled') return st === 'cancelled';
+        if (window.historyStatusFilter === 'unpaid') return !data.isPaid && st !== 'cancelled';
+        return true;
+    });
+
     container.innerHTML = '';
     if (filtered.length === 0) {
-        container.innerHTML = '<div style="padding: 40px; text-align: center; color: var(--text-sub); font-size: 13px;"><i class="ph-fill ph-clock-counter-clockwise" style="font-size:40px; opacity:0.3; margin-bottom:10px;"></i><br><span style="font-size: 14px; font-weight:600;">No matching past orders found.</span></div>';
+        container.innerHTML = `
+            <div style="grid-column: 1 / -1; padding: 55px 20px; text-align: center; color: var(--text-sub);">
+                <i class="ph-duotone ph-clock-counter-clockwise" style="font-size: 46px; color: #94a3b8; display: block; margin-bottom: 10px;"></i>
+                <strong style="font-size: 15px; color: var(--text-main); display: block;">No Matching Orders Found</strong>
+                <span style="font-size: 13px;">Try switching to Yesterday, This Week, or All-Time to view older bills.</span>
+            </div>`;
         return;
     }
 
+    const nonVegRegex = /\b(chicken|mutton|egg|anda|fish|prawn|keema|beef|pork|non-veg|non veg|meat|crab|lamb)\b/i;
+
     filtered.forEach(data => {
         const date = data.timestamp ? data.timestamp.toDate() : new Date();
-        const displayTimeStr = date.toLocaleDateString('en-US', {day: 'numeric', month: 'short', hour: 'numeric', minute:'2-digit', hour12: true});
+        const displayTimeStr = date.toLocaleDateString('en-US', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true });
         const cardTypeClass = data.orderType === 'Takeaway' ? 'type-takeaway' : 'type-dinein';
-        
-        let itemsHTML = '';
-        (data.items || []).forEach(item => {
-            itemsHTML += `<div style="display:flex; justify-content:space-between; margin-bottom:4px; border-bottom:1px solid var(--border); padding-bottom:4px;">
-                <span><b>${item.qty}x</b> ${item.name}</span>
-                <span>₹${item.price * item.qty}</span>
-            </div>`;
+        const isCancelled = (data.status || '').toLowerCase() === 'cancelled';
+        const isPaid = data.isPaid === true;
+
+        // Detect Diet Pill
+        let hasVeg = false, hasNonVeg = false;
+        (data.items || []).forEach(it => {
+            const nm = (it.name || '').trim().toLowerCase();
+            const dish = allMenuData.find(m => (m.name || '').trim().toLowerCase() === nm);
+            const isNV = dish
+                ? (dish.foodType === 'Non-Veg' || dish.isVeg === false || dish.veg === false || dish.category === 'Non-Veg')
+                : nonVegRegex.test(nm);
+            if (isNV) hasNonVeg = true;
+            else hasVeg = true;
         });
 
-        let statusBadge = data.status === 'Cancelled' 
-            ? `<span class="status-badge status-canc"><i class="ph-bold ph-x-circle"></i> Cancelled</span>`
-            : `<span class="status-badge status-done"><i class="ph-bold ph-flag-checkered"></i> Served</span>`;
+        const dietPillHtml = (hasVeg && hasNonVeg)
+            ? `<span style="background:#f3e8ff; color:#7e22ce; border:1px solid #d8b4fe; padding:4px 10px; border-radius:20px; font-size:10.5px; font-weight:800; display:inline-flex; align-items:center; gap:4px;"><i class="ph-fill ph-cooking-pot"></i> MIXED</span>`
+            : (hasNonVeg
+                ? `<span style="background:#fee2e2; color:#b91c1c; border:1px solid #fecaca; padding:4px 10px; border-radius:20px; font-size:10.5px; font-weight:800; display:inline-flex; align-items:center; gap:4px;"><i class="ph-fill ph-bone"></i> NON-VEG</span>`
+                : `<span style="background:#dcfce7; color:#15803d; border:1px solid #bbf7d0; padding:4px 10px; border-radius:20px; font-size:10.5px; font-weight:800; display:inline-flex; align-items:center; gap:4px;"><i class="ph-fill ph-leaf"></i> PURE VEG</span>`);
+
+        // Card Theme by Status
+        const cardTheme = isCancelled
+            ? `background: linear-gradient(180deg, #fee2e2 0%, #fef2f2 26%, #ffffff 62%) !important; border: 1.5px solid #ef4444 !important; border-radius: 18px !important; padding: 14px !important; box-shadow: 0 6px 18px rgba(239,68,68,0.06) !important;`
+            : `background: linear-gradient(180deg, #dcfce7 0%, #f0fdf4 26%, #ffffff 62%) !important; border: 1.5px solid #22c55e !important; border-radius: 18px !important; padding: 14px !important; box-shadow: 0 6px 18px rgba(34,197,94,0.06) !important;`;
+
+        const accentColor = isCancelled ? '#dc2626' : '#16a34a';
+        const topStatusBadge = isCancelled
+            ? `<span style="background:#dc2626; color:#ffffff; padding:4px 11px; border-radius:20px; font-size:10.5px; font-weight:800; display:inline-flex; align-items:center; gap:4px;"><i class="ph-bold ph-x-circle"></i> CANCELLED</span>`
+            : `<span style="background:#16a34a; color:#ffffff; padding:4px 11px; border-radius:20px; font-size:10.5px; font-weight:800; display:inline-flex; align-items:center; gap:4px;"><i class="ph-fill ph-check-circle"></i> SERVED</span>`;
+
+        const paymentPill = isCancelled
+            ? `<span style="background:#f1f5f9; color:#64748b; padding:3px 10px; border-radius:20px; font-size:10.5px; font-weight:800; display:inline-flex; align-items:center; gap:4px;">VOID ORDER</span>`
+            : (isPaid
+                ? `<span style="background:#dcfce7; color:#15803d; border:1px solid #86efac; padding:3px 10px; border-radius:20px; font-size:10.5px; font-weight:800; display:inline-flex; align-items:center; gap:4px;"><i class="ph-fill ph-credit-card"></i> PAID</span>`
+                : `<span style="background:#fee2e2; color:#dc2626; border:1px solid #fca5a5; padding:3px 10px; border-radius:20px; font-size:10.5px; font-weight:800; display:inline-flex; align-items:center; gap:4px;"><i class="ph-fill ph-warning-circle"></i> UNPAID</span>`);
+
+        const bigTitle = data.orderType === 'Takeaway' ? 'PARCEL' : `T-${String(data.tableNumber || '0').padStart(2, '0')}`;
+        const shortOrderId = (data.docId || '').slice(-4).toUpperCase();
+        const custLabel = (data.customerName && data.customerName !== 'N/A') ? ` • 👤 ${data.customerName}` : '';
+        const phoneText = (data.customerPhone && data.customerPhone !== 'N/A') ? ` (${data.customerPhone})` : '';
+
+        const orderItemsArr = data.items || [];
+        let itemsHTML = '';
+        orderItemsArr.forEach((item, idx) => {
+            const isExtra = idx >= 3;
+            itemsHTML += `<div class="${isExtra ? 'qrio-extra-item' : ''}" style="display:${isExtra ? 'none' : 'flex'}; justify-content:space-between; align-items:center; padding:5px 0; font-size:12.5px; color:#1e293b;">
+                <span><b>${item.qty} ×</b> ${item.name} <span style="color:#64748b; font-size:11px;">${item.variant || ""}</span></span>
+                <span style="font-weight:700;">₹${item.price * item.qty}</span>
+            </div>`;
+        });
+        if (orderItemsArr.length > 3) {
+            itemsHTML += `<button type="button" class="qrio-expand-items-btn" data-expanded="false" onclick="toggleOrderCardItems(this)">+${orderItemsArr.length - 3} More Items <i class="ph-bold ph-caret-down"></i></button>`;
+        }
+
+        const notesHtml = (data.chefNotes && data.chefNotes !== "None" && data.chefNotes.trim() !== "")
+            ? `<div style="background:#fff7ed; border:1px solid #fed7aa; padding:8px 11px; border-radius:12px; margin-top:8px; font-size:11.5px; color:#334155; font-weight:600;">
+                <strong style="color:#c2410c;">Note:</strong> ${data.chefNotes}
+               </div>`
+            : '';
 
         container.innerHTML += `
-            <div class="order-card premium-hover ${cardTypeClass}" style="margin-bottom: 12px;">
-                <div class="card-top-row">
-                    <div class="table-id-box"><div class="number-avatar">${String(data.tableNumber || '#').padStart(2, '0')}</div> Table ${data.tableNumber || 'N/A'}</div>
-                    <span class="main-time" style="font-size: 11px;">${displayTimeStr}</span>
+            <div class="order-card premium-hover ${cardTypeClass}" style="${cardTheme}">
+                <div>
+                    <!-- Top Row: Served/Cancelled + Date & Time -->
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                        ${topStatusBadge}
+                        <span style="font-size:11px; font-weight:700; color:#64748b;">${displayTimeStr}</span>
+                    </div>
+
+                    <!-- Big Table Number + Diet Pill -->
+                    <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:8px;">
+                        <div>
+                            <div style="font-size:24px; font-weight:900; color:#0f172a; line-height:1.1; letter-spacing:-0.5px;">${bigTitle}</div>
+                            <div style="font-size:11px; font-weight:600; color:#64748b; margin-top:2px;">Order #${shortOrderId}${custLabel}${phoneText}</div>
+                        </div>
+                        ${dietPillHtml}
+                    </div>
+
+                    <!-- Payment Pill -->
+                    <div style="margin-bottom:10px;">${paymentPill}</div>
+
+                    <!-- Inner White Items + Total Box -->
+                    <div style="background:rgba(255,255,255,0.94); border:1px solid rgba(0,0,0,0.06); border-radius:14px; padding:10px 12px;">
+                        <div style="display:flex; justify-content:space-between; align-items:center; padding-bottom:7px; margin-bottom:6px; border-bottom:1px solid #f1f5f9;">
+                            <span style="font-size:12px; font-weight:800; color:#1e293b; display:inline-flex; align-items:center; gap:5px;">
+                                <i class="ph-fill ph-shopping-bag" style="color:${accentColor}; font-size:14px;"></i> Items (${orderItemsArr.length})
+                            </span>
+                            <span style="font-size:18px; font-weight:900; color:${accentColor};">₹${data.totalAmount || 0}</span>
+                        </div>
+                        ${itemsHTML}
+                    </div>
+                    ${notesHtml}
                 </div>
-                <div class="card-badge-row">${statusBadge}</div>
-                <div style="font-size:12px; font-weight:600; color:var(--text-main); background:var(--input-bg); padding:8px 12px; border-radius:10px; display:flex; justify-content:space-between; align-items:center; margin-bottom: 10px;">
-                    <span><i class="ph-fill ph-user" style="color:var(--primary);"></i> ${data.customerName || "Customer"}</span>
-                    <span><i class="ph-fill ph-phone" style="color:var(--info);"></i> ${data.customerPhone || "N/A"}</span>
+
+                <!-- Footer: Print Bill Button -->
+                <div class="qrio-card-footer" style="margin-top:12px; padding-top:10px; border-top:1px dashed rgba(0,0,0,0.1);">
+                    <div class="qrio-action-btn-row">
+                        <button type="button" onclick="printBill('${data.docId}')" style="width:100%; background:#ffffff; color:#1e293b; border:1px solid #cbd5e1; padding:9px 14px; border-radius:10px; font-size:12.5px; font-weight:800; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; gap:6px; box-shadow:0 2px 6px rgba(0,0,0,0.04);">
+                            <i class="ph-bold ph-printer" style="font-size:16px; color:var(--primary);"></i> Print Bill
+                        </button>
+                    </div>
                 </div>
-                <div style="font-size:12px; font-weight:500;">${itemsHTML}</div>
-                <div style="display:flex; justify-content:space-between; align-items:center; margin-top:10px; padding-top:10px; border-top:1px dashed var(--border);">
-                    <span style="font-size:16px; font-weight:800; color:var(--primary);">Total: ₹${data.totalAmount || 0}</span>
-                    <button onclick="printBill('${data.docId}')" style="background: var(--input-bg); color: var(--text-main); border: 1px solid var(--border); padding: 8px 14px; border-radius: 12px; font-size: 12px; font-weight: 700; cursor: pointer; display: flex; align-items: center; gap: 6px;">
-                        <i class="ph-bold ph-printer" style="font-size: 16px; color: var(--info);"></i> Print Bill
-                    </button>
-                </div>
-            </div>
-        `;
+            </div>`;
     });
 };
 
