@@ -216,6 +216,139 @@ window.executeLogout = () => {
 };
 
 // ==========================================
+// ✨ QRIO CUSTOM POPUP & CONFIRM ENGINE (REPLACES BROWSER ALERT/CONFIRM)
+// ==========================================
+window.closeQrioPopup = () => {
+    const overlay = document.getElementById('qrioGlobalPopupOverlay');
+    if (overlay) overlay.remove();
+};
+
+window.showQrioPopup = (rawMessage, customTitle = null, customType = null) => {
+    window.closeQrioPopup();
+    const msg = String(rawMessage || '').trim();
+    const lower = msg.toLowerCase();
+
+    let type = customType;
+    if (!type) {
+        if (lower.includes('permission') || lower.includes('failed') || lower.includes('error') || lower.includes('invalid') || lower.includes('incorrect')) {
+            type = 'error';
+        } else if (msg.startsWith('⚠️') || lower.includes('unpaid') || lower.includes('please enter') || lower.includes('already')) {
+            type = 'warning';
+        } else if (msg.includes('✅') || msg.includes('🎉') || lower.includes('success') || lower.includes('approved')) {
+            type = 'success';
+        } else {
+            type = 'info';
+        }
+    }
+
+    const themes = {
+        error: {
+            title: customTitle || 'Action Failed',
+            icon: 'ph-fill ph-warning-octagon',
+            iconBg: '#fee2e2',
+            iconColor: '#dc2626',
+            btnBg: 'linear-gradient(135deg, #ef4444, #dc2626)'
+        },
+        warning: {
+            title: customTitle || 'Attention Required',
+            icon: 'ph-fill ph-warning-circle',
+            iconBg: '#fef3c7',
+            iconColor: '#d97706',
+            btnBg: 'linear-gradient(135deg, #f59e0b, #d97706)'
+        },
+        success: {
+            title: customTitle || 'Done!',
+            icon: 'ph-fill ph-check-circle',
+            iconBg: '#dcfce7',
+            iconColor: '#16a34a',
+            btnBg: 'linear-gradient(135deg, #16a34a, #15803d)'
+        },
+        info: {
+            title: customTitle || 'Notice',
+            icon: 'ph-fill ph-info',
+            iconBg: '#eff6ff',
+            iconColor: '#2563eb',
+            btnBg: 'linear-gradient(135deg, #FF6B00, #FF3B30)'
+        }
+    };
+
+    const cfg = themes[type] || themes.info;
+    const cleanText = msg.replace(/^⚠️\s*/, '').replace(/\n/g, '<br>');
+
+    const overlay = document.createElement('div');
+    overlay.id = 'qrioGlobalPopupOverlay';
+    overlay.style.cssText = 'position:fixed; inset:0; background:rgba(15,23,42,0.62); backdrop-filter:blur(5px); z-index:9999999; display:flex; align-items:center; justify-content:center; padding:16px; animation:modalPop 0.2s ease-out;';
+    overlay.onclick = (e) => {
+        if (e.target === overlay) window.closeQrioPopup();
+    };
+
+    overlay.innerHTML = `
+        <div style="background:#ffffff; width:370px; max-width:92vw; border-radius:22px; padding:24px 20px; text-align:center; box-shadow:0 25px 60px rgba(0,0,0,0.32); border:1px solid #f1f5f9; font-family:'Poppins',sans-serif;">
+            <div style="width:58px; height:58px; border-radius:50%; background:${cfg.iconBg}; color:${cfg.iconColor}; display:flex; align-items:center; justify-content:center; font-size:30px; margin:0 auto 14px auto;">
+                <i class="${cfg.icon}"></i>
+            </div>
+            <h3 style="margin:0 0 8px 0; font-size:18px; font-weight:800; color:#0f172a;">${cfg.title}</h3>
+            <p style="margin:0 0 20px 0; font-size:13px; font-weight:500; color:#475569; line-height:1.55;">${cleanText}</p>
+            <button type="button" id="qrioPopupOkBtn" onclick="closeQrioPopup()" style="width:100%; padding:12px 16px; border-radius:12px; border:none; background:${cfg.btnBg}; color:#ffffff; font-family:'Poppins',sans-serif; font-size:13.5px; font-weight:800; cursor:pointer; box-shadow:0 6px 16px rgba(0,0,0,0.14);">
+                OK, Got It
+            </button>
+        </div>
+    `;
+
+    document.body.appendChild(overlay);
+    const okBtn = document.getElementById('qrioPopupOkBtn');
+    if (okBtn) okBtn.focus();
+};
+
+// Override default browser alert globally
+window.alert = (message) => {
+    window.showQrioPopup(message);
+};
+
+// Custom Promise-based Confirmation Popup (Replaces browser confirm)
+window.qrioConfirm = ({ title = 'Are you sure?', message = '', confirmText = 'Yes, Confirm', cancelText = 'Cancel', danger = true } = {}) => {
+    return new Promise((resolve) => {
+        const existing = document.getElementById('qrioGlobalConfirmOverlay');
+        if (existing) existing.remove();
+
+        const overlay = document.createElement('div');
+        overlay.id = 'qrioGlobalConfirmOverlay';
+        overlay.style.cssText = 'position:fixed; inset:0; background:rgba(15,23,42,0.62); backdrop-filter:blur(5px); z-index:9999999; display:flex; align-items:center; justify-content:center; padding:16px; animation:modalPop 0.2s ease-out;';
+
+        const finish = (result) => {
+            overlay.remove();
+            resolve(result);
+        };
+
+        overlay.onclick = (e) => {
+            if (e.target === overlay) finish(false);
+        };
+
+        const iconBg = danger ? '#fee2e2' : '#eff6ff';
+        const iconColor = danger ? '#dc2626' : '#2563eb';
+        const iconClass = danger ? 'ph-fill ph-trash' : 'ph-fill ph-question';
+        const confirmBg = danger ? 'linear-gradient(135deg, #ef4444, #dc2626)' : 'linear-gradient(135deg, #16a34a, #15803d)';
+
+        overlay.innerHTML = `
+            <div style="background:#ffffff; width:360px; max-width:92vw; border-radius:22px; padding:24px 20px; text-align:center; box-shadow:0 25px 60px rgba(0,0,0,0.32); border:1px solid #f1f5f9; font-family:'Poppins',sans-serif;">
+                <div style="width:58px; height:58px; border-radius:50%; background:${iconBg}; color:${iconColor}; display:flex; align-items:center; justify-content:center; font-size:28px; margin:0 auto 14px auto;">
+                    <i class="${iconClass}"></i>
+                </div>
+                <h3 style="margin:0 0 8px 0; font-size:18px; font-weight:800; color:#0f172a;">${title}</h3>
+                <p style="margin:0 0 20px 0; font-size:13px; font-weight:500; color:#475569; line-height:1.5;">${message}</p>
+                <div style="display:flex; gap:10px;">
+                    <button type="button" id="qrioConfirmNoBtn" style="flex:0.45; padding:11px; border-radius:12px; border:1px solid #cbd5e1; background:#f8fafc; color:#334155; font-family:'Poppins',sans-serif; font-size:13px; font-weight:700; cursor:pointer;">${cancelText}</button>
+                    <button type="button" id="qrioConfirmYesBtn" style="flex:0.55; padding:11px; border-radius:12px; border:none; background:${confirmBg}; color:#ffffff; font-family:'Poppins',sans-serif; font-size:13px; font-weight:800; cursor:pointer;">${confirmText}</button>
+                </div>
+            </div>
+        `;
+
+        document.body.appendChild(overlay);
+        document.getElementById('qrioConfirmNoBtn').onclick = () => finish(false);
+        document.getElementById('qrioConfirmYesBtn').onclick = () => finish(true);
+    });
+};
+// ==========================================
 // 🔊 SOUND & UTILS (SILENT AUDIO AUTOPLAY)
 // ==========================================
 let soundActivated = false;
@@ -3771,11 +3904,16 @@ window.saveInventoryItem = async () => {
 };
 
 window.deleteInventoryItem = async (docId, itemName) => {
-    if (!confirm(`Delete "${itemName}" from inventory?`)) return;
+    const ok = await window.qrioConfirm({
+        title: 'Delete Stock Item?',
+        message: `Are you sure you want to delete <b>"${itemName}"</b> from inventory?`,
+        confirmText: 'Yes, Delete'
+    });
+    if (!ok) return;
     try {
         await deleteDoc(doc(db, "inventory", docId));
     } catch (e) {
-        alert("Failed to delete stock item: " + e.message);
+        window.showQrioPopup("Failed to delete stock item: " + e.message, 'Delete Failed', 'error');
     }
 };
 
@@ -4096,10 +4234,15 @@ window.saveStaffMember = async () => {
 };
 
 window.deleteStaffMember = async (docId, staffName) => {
-    if (!confirm(`Remove "${staffName}" from staff directory?`)) return;
+    const ok = await window.qrioConfirm({
+        title: 'Remove Staff Member?',
+        message: `Are you sure you want to remove <b>"${staffName}"</b> from your staff list?`,
+        confirmText: 'Yes, Remove'
+    });
+    if (!ok) return;
     try {
         await deleteDoc(doc(db, "staff", docId));
     } catch (e) {
-        alert("Failed to remove staff: " + e.message);
+        window.showQrioPopup("Failed to remove staff: " + e.message, 'Remove Failed', 'error');
     }
 };
