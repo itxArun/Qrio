@@ -613,9 +613,9 @@ window.initAdminData = function() {
             }
 
             const notesHtml = (data.chefNotes && data.chefNotes !== "None" && data.chefNotes.trim() !== "") 
-            const progressStepperHtml = buildOrderProgressBar(data.status);
-                ? `<div style="background:rgba(255, 59, 48, 0.08); color:var(--danger); padding:10px 15px; border-radius:12px; font-size:12px; font-weight:700; margin-top:10px; border:1px dashed var(--danger);"><i class="ph-bold ph-warning"></i> Note: ${data.chefNotes}</div>` 
-                : '';
+             ? `<div style="background:rgba(255, 59, 48, 0.08); color:var(--danger); padding:10px 15px; border-radius:12px; font-size:12px; font-weight:700; margin-top:10px; border:1px dashed var(--danger);"><i class="ph-bold ph-warning"></i> Note: ${data.chefNotes}</div>` 
+             : '';
+         const progressStepperHtml = buildOrderProgressBar(data.status);
 
             const cardTypeClass = data.orderType === 'Takeaway' ? 'type-takeaway' : 'type-dinein';
             const tableDisplayBadge = data.orderType === 'Takeaway' 
