@@ -326,6 +326,7 @@ window.adminActiveCat = 'All';
 
 window.initAdminData = function() {
     if (typeof window.initInventorySync === 'function') window.initInventorySync();
+    if (typeof window.initStaffSync === 'function') window.initStaffSync();
     const reportDateEl = document.getElementById('reportDate');
     const selectedDate = reportDateEl ? reportDateEl.value : new Date().toISOString().split('T')[0];
 
@@ -3775,5 +3776,330 @@ window.deleteInventoryItem = async (docId, itemName) => {
         await deleteDoc(doc(db, "inventory", docId));
     } catch (e) {
         alert("Failed to delete stock item: " + e.message);
+    }
+};
+
+// =======================================================
+// 👨‍🍳 MULTI-TENANT STAFF & SHIFT MANAGER
+// =======================================================
+window.allStaffData = [];
+window.staffDutyFilter = 'All';
+window.staffRoleFilter = 'All';
+let activeStaffUnsub = null;
+
+window.initStaffSync = () => {
+    if (!window.currentRestaurantId) return;
+    if (typeof activeStaffUnsub === 'function') {
+        activeStaffUnsub();
+        activeStaffUnsub = null;
+    }
+
+    const qStaff = query(collection(db, "staff"), where("restaurantId", "==", window.currentRestaurantId));
+    activeStaffUnsub = onSnapshot(qStaff, (snap) => {
+        window.allStaffData = [];
+        snap.forEach(d => {
+            const member = d.data();
+            member.docId = d.id;
+            window.allStaffData.push(member);
+        });
+        window.allStaffData.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+        window.filterStaff();
+    });
+};
+
+window.setStaffDutyFilter = (duty) => {
+    window.staffDutyFilter = duty;
+    const activeStyles = {
+        All: { bg: '#1e293b', color: '#ffffff', border: 'none' },
+        OnDuty: { bg: '#16a34a', color: '#ffffff', border: '1px solid #16a34a' },
+        OffDuty: { bg: '#ea580c', color: '#ffffff', border: '1px solid #ea580c' }
+    };
+    const idleStyles = {
+        All: { bg: '#f1f5f9', color: '#334155', border: 'none' },
+        OnDuty: { bg: '#f0fdf4', color: '#15803d', border: '1px solid #bbf7d0' },
+        OffDuty: { bg: '#fff7ed', color: '#c2410c', border: '1px solid #fed7aa' }
+    };
+
+    ['All', 'OnDuty', 'OffDuty'].forEach(key => {
+        const btn = document.getElementById('staff-duty-' + key);
+        if (!btn) return;
+        const cfg = (key === duty) ? activeStyles[key] : idleStyles[key];
+        btn.style.background = cfg.bg;
+        btn.style.color = cfg.color;
+        btn.style.border = cfg.border;
+    });
+    window.filterStaff();
+};
+
+window.setStaffRoleFilter = (role, el) => {
+    window.staffRoleFilter = role;
+    document.querySelectorAll('.staff-role-pill').forEach(btn => {
+        const isSelected = btn === el || btn.getAttribute('data-role') === role;
+        btn.style.background = isSelected ? 'var(--primary, #FF6B00)' : '#f8fafc';
+        btn.style.color = isSelected ? '#ffffff' : '#475569';
+        btn.style.border = isSelected ? 'none' : '1px solid #e2e8f0';
+    });
+    window.filterStaff();
+};
+
+window.filterStaff = () => {
+    let onDutyCount = 0;
+    let offDutyCount = 0;
+    let totalPayroll = 0;
+
+    window.allStaffData.forEach(s => {
+        const isOnDuty = s.onDuty !== false;
+        if (isOnDuty) onDutyCount++;
+        else offDutyCount++;
+        totalPayroll += (Number(s.salary) || 0);
+    });
+
+    const elTotal = document.getElementById('staff-stat-total');
+    const elOn = document.getElementById('staff-stat-onduty');
+    const elOff = document.getElementById('staff-stat-offduty');
+    const elPay = document.getElementById('staff-stat-payroll');
+    if (elTotal) elTotal.innerText = window.allStaffData.length;
+    if (elOn) elOn.innerText = onDutyCount;
+    if (elOff) elOff.innerText = offDutyCount;
+    if (elPay) elPay.innerText = '₹' + totalPayroll.toLocaleString('en-IN');
+
+    const searchEl = document.getElementById('staffSearchInput');
+    const q = searchEl ? searchEl.value.trim().toLowerCase() : '';
+
+    let filtered = window.allStaffData;
+    if (window.staffDutyFilter === 'OnDuty') {
+        filtered = filtered.filter(s => s.onDuty !== false);
+    } else if (window.staffDutyFilter === 'OffDuty') {
+        filtered = filtered.filter(s => s.onDuty === false);
+    }
+
+    if (window.staffRoleFilter !== 'All') {
+        filtered = filtered.filter(s => (s.role || '') === window.staffRoleFilter);
+    }
+
+    if (q) {
+        filtered = filtered.filter(s =>
+            (s.name || '').toLowerCase().includes(q) ||
+            String(s.phone || '').includes(q) ||
+            (s.role || '').toLowerCase().includes(q)
+        );
+    }
+
+    renderStaffGrid(filtered);
+};
+
+const getStaffRoleMeta = (role) => {
+    const r = (role || '').toLowerCase();
+    if (r.includes('chef') || r.includes('kitchen')) return { icon: '👨‍🍳', badgeBg: '#fef3c7', badgeColor: '#b45309' };
+    if (r.includes('waiter') || r.includes('captain')) return { icon: '🛎️', badgeBg: '#e0f2fe', badgeColor: '#0369a1' };
+    if (r.includes('cashier') || r.includes('manager')) return { icon: '🧾', badgeBg: '#ede9fe', badgeColor: '#6d28d9' };
+    if (r.includes('housekeeping')) return { icon: '🧹', badgeBg: '#f1f5f9', badgeColor: '#334155' };
+    return { icon: '👤', badgeBg: '#f1f5f9', badgeColor: '#334155' };
+};
+
+window.renderStaffGrid = (members) => {
+    const grid = document.getElementById('staff-grid');
+    if (!grid) return;
+
+    grid.innerHTML = '';
+    if (members.length === 0) {
+        grid.innerHTML = `
+            <div style="grid-column: 1 / -1; padding: 55px 20px; text-align: center; color: var(--text-sub);">
+                <i class="ph-duotone ph-users-three" style="font-size: 46px; color: #94a3b8; display: block; margin-bottom: 10px;"></i>
+                <strong style="font-size: 15px; color: var(--text-main); display: block;">No Staff Members Found</strong>
+                <span style="font-size: 13px;">Click "+ Add Staff" to add chefs, waiters, or managers to your team.</span>
+            </div>`;
+        return;
+    }
+
+    members.forEach(s => {
+        const isOnDuty = s.onDuty !== false;
+        const roleMeta = getStaffRoleMeta(s.role);
+        const salaryAmt = Number(s.salary) || 0;
+        const rawPhone = String(s.phone || '').trim();
+        const digitsPhone = rawPhone.replace(/\D/g, '');
+        const waPhone = digitsPhone.length === 10 ? `91${digitsPhone}` : digitsPhone;
+        const initials = (s.name || 'ST').trim().split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase();
+
+        const cardBg = isOnDuty
+            ? 'linear-gradient(180deg, #dcfce7 0%, #f0fdf4 28%, #ffffff 65%)'
+            : 'linear-gradient(180deg, #ffedd5 0%, #fff7ed 28%, #ffffff 65%)';
+        const borderCol = isOnDuty ? '#22c55e' : '#f97316';
+        const accentCol = isOnDuty ? '#16a34a' : '#ea580c';
+
+        const statusPill = isOnDuty
+            ? `<span style="background:#16a34a; color:#ffffff; padding:3px 10px; border-radius:20px; font-size:10px; font-weight:800; display:inline-flex; align-items:center; gap:4px;"><i class="ph-fill ph-check-circle"></i> ON DUTY</span>`
+            : `<span style="background:#ea580c; color:#ffffff; padding:3px 10px; border-radius:20px; font-size:10px; font-weight:800; display:inline-flex; align-items:center; gap:4px;"><i class="ph-fill ph-clock-afternoon"></i> OFF DUTY</span>`;
+
+        const roleBadge = `<span style="background:${roleMeta.badgeBg}; color:${roleMeta.badgeColor}; padding:3px 10px; border-radius:20px; font-size:10.5px; font-weight:800; display:inline-flex; align-items:center; gap:4px;">${roleMeta.icon} ${s.role || 'Staff'}</span>`;
+
+        const contactBtns = digitsPhone
+            ? `<div style="display:flex; align-items:center; gap:5px;">
+                   <a href="tel:${rawPhone}" title="Call ${s.name}" style="width:32px; height:32px; border-radius:9px; background:#eff6ff; color:#2563eb; border:1px solid #bfdbfe; display:inline-flex; align-items:center; justify-content:center; font-size:15px; text-decoration:none;">
+                       <i class="ph-bold ph-phone-call"></i>
+                   </a>
+                   <a href="https://wa.me/${waPhone}" target="_blank" title="WhatsApp ${s.name}" style="width:32px; height:32px; border-radius:9px; background:#f0fdf4; color:#16a34a; border:1px solid #bbf7d0; display:inline-flex; align-items:center; justify-content:center; font-size:16px; text-decoration:none;">
+                       <i class="ph-bold ph-whatsapp-logo"></i>
+                   </a>
+               </div>`
+            : '';
+
+        const dutyToggleBtn = isOnDuty
+            ? `<button type="button" onclick="toggleStaffDuty('${s.docId}', true)" style="background:#dcfce7; color:#15803d; border:1px solid #86efac; padding:7px 11px; border-radius:10px; font-size:11.5px; font-weight:800; cursor:pointer; display:inline-flex; align-items:center; gap:5px; white-space:nowrap;">
+                   <span style="width:8px; height:8px; border-radius:50%; background:#16a34a;"></span> On Duty
+               </button>`
+            : `<button type="button" onclick="toggleStaffDuty('${s.docId}', false)" style="background:#ffedd5; color:#c2410c; border:1px solid #fdba74; padding:7px 11px; border-radius:10px; font-size:11.5px; font-weight:800; cursor:pointer; display:inline-flex; align-items:center; gap:5px; white-space:nowrap;">
+                   <span style="width:8px; height:8px; border-radius:50%; background:#ea580c;"></span> Off Duty
+               </button>`;
+
+        grid.insertAdjacentHTML('beforeend', `
+            <div class="premium-hover" style="background:${cardBg}; border:1.5px solid ${borderCol}; border-radius:18px; padding:14px; display:flex; flex-direction:column; justify-content:space-between; box-shadow:0 6px 18px rgba(0,0,0,0.04); transition:0.2s;">
+                <div>
+                    <!-- Top Row: Duty Pill + Role Pill -->
+                    <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:10px;">
+                        ${statusPill}
+                        ${roleBadge}
+                    </div>
+
+                    <!-- Avatar + Name + Shift -->
+                    <div style="display:flex; align-items:center; gap:11px; margin-bottom:10px;">
+                        <div style="width:46px; height:46px; border-radius:13px; background:#ffffff; border:1px solid rgba(0,0,0,0.08); color:${accentCol}; font-size:16px; font-weight:900; display:flex; align-items:center; justify-content:center; flex-shrink:0; box-shadow:0 3px 8px rgba(0,0,0,0.05);">
+                            ${initials}
+                        </div>
+                        <div style="min-width:0; flex:1;">
+                            <div style="font-size:16px; font-weight:900; color:#0f172a; line-height:1.2; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${s.name}</div>
+                            <div style="font-size:11px; font-weight:600; color:#64748b; margin-top:3px;">🕒 ${s.shift || 'Full Day'}</div>
+                        </div>
+                    </div>
+
+                    <!-- Inner White Box: Salary + Phone + Direct Call/WhatsApp -->
+                    <div style="background:rgba(255,255,255,0.95); border:1px solid rgba(0,0,0,0.06); border-radius:14px; padding:10px 12px; display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                        <div>
+                            <span style="font-size:10px; font-weight:700; color:#64748b; text-transform:uppercase; display:block;">Monthly Salary</span>
+                            <span style="font-size:18px; font-weight:900; color:${accentCol};">₹${salaryAmt.toLocaleString('en-IN')}</span>
+                            ${rawPhone ? `<div style="font-size:11px; font-weight:600; color:#475569; margin-top:1px;">📞 ${rawPhone}</div>` : ''}
+                        </div>
+                        ${contactBtns}
+                    </div>
+                </div>
+
+                <!-- Footer: 1-Click Duty Toggle + Edit + Delete -->
+                <div style="margin-top:12px; padding-top:10px; border-top:1px dashed rgba(0,0,0,0.1); display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                    ${dutyToggleBtn}
+                    <div style="display:flex; gap:6px; align-items:center;">
+                        <button type="button" onclick="openStaffModal('${s.docId}')" style="background:#ffffff; color:#1e293b; border:1px solid #cbd5e1; padding:7px 11px; border-radius:10px; font-size:12px; font-weight:700; cursor:pointer; display:inline-flex; align-items:center; gap:4px;">
+                            <i class="ph-bold ph-pencil-simple" style="color:#2563eb;"></i> Edit
+                        </button>
+                        <button type="button" onclick="deleteStaffMember('${s.docId}', '${(s.name || '').replace(/'/g, "\\'")}')" title="Remove Staff" style="background:#fee2e2; color:#dc2626; border:1px solid #fecaca; width:34px; height:34px; border-radius:10px; font-size:15px; cursor:pointer; display:inline-flex; align-items:center; justify-content:center;">
+                            <i class="ph-bold ph-trash"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        `);
+    });
+};
+
+window.toggleStaffDuty = async (docId, currentDuty) => {
+    try {
+        await updateDoc(doc(db, "staff", docId), {
+            onDuty: !currentDuty,
+            updatedAt: new Date()
+        });
+    } catch (e) {
+        alert("Failed to update duty status: " + e.message);
+    }
+};
+
+window.openStaffModal = (docId = null) => {
+    const modal = document.getElementById('staffItemModal');
+    const title = document.getElementById('staffModalTitle');
+    if (!modal) return;
+
+    if (docId) {
+        const s = window.allStaffData.find(m => m.docId === docId);
+        if (!s) return;
+        if (title) title.innerHTML = '<i class="ph-fill ph-pencil-simple" style="color: #2563eb;"></i> Edit Staff Member';
+        document.getElementById('staffDocId').value = s.docId;
+        document.getElementById('staffNameInput').value = s.name || '';
+        document.getElementById('staffRoleInput').value = s.role || 'Chef / Kitchen';
+        document.getElementById('staffShiftInput').value = s.shift || 'Full Day (10 AM - 10 PM)';
+        document.getElementById('staffPhoneInput').value = s.phone || '';
+        document.getElementById('staffSalaryInput').value = s.salary || '';
+        document.getElementById('staffDutyInput').value = s.onDuty === false ? 'false' : 'true';
+    } else {
+        if (title) title.innerHTML = '<i class="ph-fill ph-user-plus" style="color: var(--primary);"></i> Add Staff Member';
+        document.getElementById('staffDocId').value = '';
+        document.getElementById('staffNameInput').value = '';
+        document.getElementById('staffRoleInput').value = 'Chef / Kitchen';
+        document.getElementById('staffShiftInput').value = 'Full Day (10 AM - 10 PM)';
+        document.getElementById('staffPhoneInput').value = '';
+        document.getElementById('staffSalaryInput').value = '';
+        document.getElementById('staffDutyInput').value = 'true';
+    }
+
+    modal.style.display = 'flex';
+};
+
+window.closeStaffModal = () => {
+    const modal = document.getElementById('staffItemModal');
+    if (modal) modal.style.display = 'none';
+};
+
+window.saveStaffMember = async () => {
+    const name = document.getElementById('staffNameInput').value.trim();
+    const role = document.getElementById('staffRoleInput').value;
+    const shift = document.getElementById('staffShiftInput').value;
+    const phone = document.getElementById('staffPhoneInput').value.trim();
+    const salary = parseFloat(document.getElementById('staffSalaryInput').value) || 0;
+    const onDuty = document.getElementById('staffDutyInput').value === 'true';
+    const docId = document.getElementById('staffDocId').value;
+
+    if (!name || !phone) {
+        alert("Please enter both Staff Name and Phone Number!");
+        return;
+    }
+
+    const btn = document.getElementById('btnSaveStaff');
+    if (btn) {
+        btn.innerHTML = '<i class="ph-bold ph-spinner ph-spin"></i> Saving...';
+        btn.disabled = true;
+    }
+
+    const payload = {
+        name,
+        role,
+        shift,
+        phone,
+        salary,
+        onDuty,
+        restaurantId: window.currentRestaurantId,
+        updatedAt: new Date()
+    };
+
+    try {
+        if (docId) {
+            await updateDoc(doc(db, "staff", docId), payload);
+        } else {
+            payload.createdAt = new Date();
+            await addDoc(collection(db, "staff"), payload);
+        }
+        window.closeStaffModal();
+    } catch (e) {
+        alert("Failed to save staff member: " + e.message);
+    } finally {
+        if (btn) {
+            btn.innerHTML = 'Save Staff ✓';
+            btn.disabled = false;
+        }
+    }
+};
+
+window.deleteStaffMember = async (docId, staffName) => {
+    if (!confirm(`Remove "${staffName}" from staff directory?`)) return;
+    try {
+        await deleteDoc(doc(db, "staff", docId));
+    } catch (e) {
+        alert("Failed to remove staff: " + e.message);
     }
 };
