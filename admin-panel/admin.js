@@ -558,6 +558,73 @@ window.initAdminData = function() {
             </div>`;
     };
 
+    // Helper: Capture & Smoothly Glide Neighboring Cards (FLIP Animation)
+    const captureGridPositions = (container) => {
+        const posMap = new Map();
+        if (!container) return posMap;
+        container.querySelectorAll('.order-card[data-order-doc]').forEach(card => {
+            const id = card.getAttribute('data-order-doc');
+            const rect = card.getBoundingClientRect();
+            if (id && rect.width > 0 && rect.height > 0) {
+                posMap.set(id, rect);
+            }
+        });
+        return posMap;
+    };
+
+    const playGridFlipAnimation = (container, prevPosMap, animateEntrance = false) => {
+        if (!container) return;
+        const cards = Array.from(container.querySelectorAll('.order-card[data-order-doc]'));
+        const movingCards = [];
+
+        cards.forEach(card => {
+            const id = card.getAttribute('data-order-doc');
+            const oldRect = prevPosMap.get(id);
+            const newRect = card.getBoundingClientRect();
+            if (!newRect.width || !newRect.height) return;
+
+            if (oldRect) {
+                const dx = oldRect.left - newRect.left;
+                const dy = oldRect.top - newRect.top;
+                if (Math.abs(dx) > 1 || Math.abs(dy) > 1) {
+                    card.style.setProperty('transition', 'none', 'important');
+                    card.style.setProperty('transform', `translate(${dx}px, ${dy}px)`, 'important');
+                    movingCards.push({ card, type: 'glide' });
+                }
+            } else if (animateEntrance) {
+                card.style.setProperty('transition', 'none', 'important');
+                card.style.setProperty('opacity', '0', 'important');
+                card.style.setProperty('transform', 'scale(0.92) translateY(14px)', 'important');
+                movingCards.push({ card, type: 'enter' });
+            }
+        });
+
+        if (movingCards.length === 0) return;
+
+        void container.offsetWidth;
+
+        requestAnimationFrame(() => {
+            movingCards.forEach(({ card, type }) => {
+                if (type === 'glide') {
+                    card.style.setProperty('transition', 'transform 0.48s cubic-bezier(0.22, 1, 0.36, 1)', 'important');
+                    card.style.setProperty('transform', 'translate(0px, 0px)', 'important');
+                } else {
+                    card.style.setProperty('transition', 'opacity 0.4s ease, transform 0.45s cubic-bezier(0.22, 1, 0.36, 1)', 'important');
+                    card.style.setProperty('opacity', '1', 'important');
+                    card.style.setProperty('transform', 'scale(1) translateY(0px)', 'important');
+                }
+            });
+
+            setTimeout(() => {
+                movingCards.forEach(({ card }) => {
+                    card.style.removeProperty('transition');
+                    card.style.removeProperty('transform');
+                    card.style.removeProperty('opacity');
+                });
+            }, 520);
+        });
+    };
+
     // 3. 🚨 3-TAB PIPELINE ORDERS BOUNCER & SAAS ANALYTICS
     const qLive = query(collection(db, "orders"), where("restaurantId", "==", window.currentRestaurantId));
     onSnapshot(qLive, (snap) => {
@@ -567,9 +634,13 @@ window.initAdminData = function() {
         
         if(!newList || !activeList) return;
 
-        newList.innerHTML = '';
-        activeList.innerHTML = '';
-        if (unpaidList) unpaidList.innerHTML = '';
+     const prevNewPos = captureGridPositions(newList);
+     const prevActivePos = captureGridPositions(activeList);
+     const prevUnpaidPos = captureGridPositions(unpaidList);
+
+     newList.innerHTML = '';
+     activeList.innerHTML = '';
+     if (unpaidList) unpaidList.innerHTML = '';
         
         let newCount = 0; let kitchenCount = 0; let pastCount = 0;
         let unpaidCount = 0; let unpaidTotalAmt = 0;
@@ -837,7 +908,7 @@ window.initAdminData = function() {
                 }
 
                 let cardHtml = `
-                    <div class="order-card premium-hover ${cardTypeClass} ${isPaid ? 'card-paid-done' : ''}" style="${cardInlineTheme}">
+                 <div class="order-card premium-hover ${cardTypeClass} ${isPaid ? 'card-paid-done' : ''}" data-order-doc="${data.docId}" style="${cardInlineTheme}">
                         <div>
                             ${headerAndItemsBox}
                             ${paymentVerificationHtml}
@@ -874,6 +945,12 @@ window.initAdminData = function() {
 
         isInitialLoad = false;
         window.animateOrderProgressBars();
+        const wasBooted = !isInitialLoad;
+     isInitialLoad = false;
+     window.animateOrderProgressBars();
+     playGridFlipAnimation(newList, prevNewPos, wasBooted);
+     playGridFlipAnimation(activeList, prevActivePos, wasBooted);
+     playGridFlipAnimation(unpaidList, prevUnpaidPos, wasBooted);
         
         const bNew = document.getElementById('badge-new-count');
         const bActive = document.getElementById('badge-active-count');
