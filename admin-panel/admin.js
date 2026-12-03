@@ -321,6 +321,7 @@ let isInitialLoad = true;
 window.adminActiveCat = 'All';
 
 window.initAdminData = function() {
+    if (typeof window.initInventorySync === 'function') window.initInventorySync();
     const reportDateEl = document.getElementById('reportDate');
     const selectedDate = reportDateEl ? reportDateEl.value : new Date().toISOString().split('T')[0];
 
@@ -3356,3 +3357,318 @@ window.printTableBill = (tableNum) => {
     }, 500);
 };
 
+// =======================================================
+// 📦 MULTI-TENANT INVENTORY & STOCK MANAGER
+// =======================================================
+window.allInventoryData = [];
+window.invStatusFilter = 'All';
+window.invCatFilter = 'All';
+let activeInventoryUnsub = null;
+
+window.initInventorySync = () => {
+    if (!window.currentRestaurantId) return;
+    if (typeof activeInventoryUnsub === 'function') {
+        activeInventoryUnsub();
+        activeInventoryUnsub = null;
+    }
+
+    const qInv = query(collection(db, "inventory"), where("restaurantId", "==", window.currentRestaurantId));
+    activeInventoryUnsub = onSnapshot(qInv, (snap) => {
+        window.allInventoryData = [];
+        snap.forEach(d => {
+            const item = d.data();
+            item.docId = d.id;
+            window.allInventoryData.push(item);
+        });
+        window.allInventoryData.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+        window.filterInventory();
+    });
+};
+
+const getInventoryState = (item) => {
+    const qty = Number(item.qty) || 0;
+    const minAlert = Number(item.minAlert) || 0;
+    if (qty <= 0) return 'Out';
+    if (qty <= minAlert) return 'Low';
+    return 'Healthy';
+};
+
+window.setInvStatusFilter = (status) => {
+    window.invStatusFilter = status;
+    const activeStyles = {
+        All: { bg: '#1e293b', color: '#ffffff', border: 'none' },
+        Healthy: { bg: '#16a34a', color: '#ffffff', border: '1px solid #16a34a' },
+        Low: { bg: '#ea580c', color: '#ffffff', border: '1px solid #ea580c' },
+        Out: { bg: '#dc2626', color: '#ffffff', border: '1px solid #dc2626' }
+    };
+    const idleStyles = {
+        All: { bg: '#f1f5f9', color: '#334155', border: 'none' },
+        Healthy: { bg: '#f0fdf4', color: '#15803d', border: '1px solid #bbf7d0' },
+        Low: { bg: '#fff7ed', color: '#c2410c', border: '1px solid #fed7aa' },
+        Out: { bg: '#fef2f2', color: '#b91c1c', border: '1px solid #fecaca' }
+    };
+
+    ['All', 'Healthy', 'Low', 'Out'].forEach(key => {
+        const btn = document.getElementById('inv-status-' + key);
+        if (!btn) return;
+        const cfg = (key === status) ? activeStyles[key] : idleStyles[key];
+        btn.style.background = cfg.bg;
+        btn.style.color = cfg.color;
+        btn.style.border = cfg.border;
+    });
+    window.filterInventory();
+};
+
+window.setInvCatFilter = (cat, el) => {
+    window.invCatFilter = cat;
+    document.querySelectorAll('.inv-cat-pill').forEach(btn => {
+        const isSelected = btn === el || btn.getAttribute('data-cat') === cat;
+        btn.style.background = isSelected ? 'var(--primary, #FF6B00)' : '#f8fafc';
+        btn.style.color = isSelected ? '#ffffff' : '#475569';
+        btn.style.border = isSelected ? 'none' : '1px solid #e2e8f0';
+    });
+    window.filterInventory();
+};
+
+window.filterInventory = () => {
+    let healthyCount = 0;
+    let lowCount = 0;
+    let outCount = 0;
+
+    window.allInventoryData.forEach(item => {
+        const st = getInventoryState(item);
+        if (st === 'Healthy') healthyCount++;
+        else if (st === 'Low') lowCount++;
+        else outCount++;
+    });
+
+    const elTotal = document.getElementById('inv-stat-total');
+    const elHealthy = document.getElementById('inv-stat-healthy');
+    const elLow = document.getElementById('inv-stat-low');
+    const elOut = document.getElementById('inv-stat-out');
+    if (elTotal) elTotal.innerText = window.allInventoryData.length;
+    if (elHealthy) elHealthy.innerText = healthyCount;
+    if (elLow) elLow.innerText = lowCount;
+    if (elOut) elOut.innerText = outCount;
+
+    const searchEl = document.getElementById('invSearchInput');
+    const q = searchEl ? searchEl.value.trim().toLowerCase() : '';
+
+    let filtered = window.allInventoryData;
+    if (window.invStatusFilter !== 'All') {
+        filtered = filtered.filter(item => getInventoryState(item) === window.invStatusFilter);
+    }
+    if (window.invCatFilter !== 'All') {
+        filtered = filtered.filter(item => (item.category || '') === window.invCatFilter);
+    }
+    if (q) {
+        filtered = filtered.filter(item =>
+            (item.name || '').toLowerCase().includes(q) ||
+            (item.category || '').toLowerCase().includes(q)
+        );
+    }
+
+    renderInventoryGrid(filtered);
+};
+
+const getInvCategoryIcon = (cat) => {
+    const c = (cat || '').toLowerCase();
+    if (c.includes('dairy')) return '🥛';
+    if (c.includes('meat')) return '🍗';
+    if (c.includes('grocer') || c.includes('spice')) return '🌾';
+    if (c.includes('beverag')) return '🥤';
+    if (c.includes('packag')) return '🥡';
+    return '📦';
+};
+
+window.renderInventoryGrid = (items) => {
+    const grid = document.getElementById('inventory-grid');
+    if (!grid) return;
+
+    grid.innerHTML = '';
+    if (items.length === 0) {
+        grid.innerHTML = `
+            <div style="grid-column: 1 / -1; padding: 55px 20px; text-align: center; color: var(--text-sub);">
+                <i class="ph-duotone ph-package" style="font-size: 46px; color: #94a3b8; display: block; margin-bottom: 10px;"></i>
+                <strong style="font-size: 15px; color: var(--text-main); display: block;">No Stock Items Found</strong>
+                <span style="font-size: 13px;">Click "+ Add Stock Item" to start tracking your kitchen inventory.</span>
+            </div>`;
+        return;
+    }
+
+    items.forEach(item => {
+        const state = getInventoryState(item);
+        const qty = Number(item.qty) || 0;
+        const minAlert = Number(item.minAlert) || 0;
+        const unit = item.unit || 'kg';
+        const cost = Number(item.unitCost) || 0;
+
+        const isOut = state === 'Out';
+        const isLow = state === 'Low';
+
+        const cardBg = isOut
+            ? 'linear-gradient(180deg, #fee2e2 0%, #fef2f2 28%, #ffffff 65%)'
+            : (isLow
+                ? 'linear-gradient(180deg, #ffedd5 0%, #fff7ed 28%, #ffffff 65%)'
+                : 'linear-gradient(180deg, #dcfce7 0%, #f0fdf4 28%, #ffffff 65%)');
+        const borderCol = isOut ? '#ef4444' : (isLow ? '#f97316' : '#22c55e');
+        const accentCol = isOut ? '#dc2626' : (isLow ? '#ea580c' : '#16a34a');
+
+        const statusBadge = isOut
+            ? `<span style="background:#dc2626; color:#ffffff; padding:3px 10px; border-radius:20px; font-size:10px; font-weight:800; display:inline-flex; align-items:center; gap:4px;"><i class="ph-fill ph-prohibit"></i> OUT OF STOCK</span>`
+            : (isLow
+                ? `<span style="background:#ea580c; color:#ffffff; padding:3px 10px; border-radius:20px; font-size:10px; font-weight:800; display:inline-flex; align-items:center; gap:4px;"><i class="ph-fill ph-warning"></i> LOW STOCK</span>`
+                : `<span style="background:#16a34a; color:#ffffff; padding:3px 10px; border-radius:20px; font-size:10px; font-weight:800; display:inline-flex; align-items:center; gap:4px;"><i class="ph-fill ph-check-circle"></i> IN STOCK</span>`);
+
+        const catBadge = `<span style="background:rgba(255,255,255,0.88); border:1px solid rgba(0,0,0,0.08); color:#475569; padding:3px 9px; border-radius:20px; font-size:10.5px; font-weight:700;">${getInvCategoryIcon(item.category)} ${item.category || 'General'}</span>`;
+        const costLine = cost > 0 ? ` • Rate: ₹${cost}/${unit}` : '';
+
+        grid.insertAdjacentHTML('beforeend', `
+            <div class="premium-hover" style="background:${cardBg}; border:1.5px solid ${borderCol}; border-radius:18px; padding:14px; display:flex; flex-direction:column; justify-content:space-between; box-shadow:0 6px 18px rgba(0,0,0,0.04); transition:0.2s;">
+                <div>
+                    <!-- Top Row: Status + Category -->
+                    <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:10px;">
+                        ${statusBadge}
+                        ${catBadge}
+                    </div>
+
+                    <!-- Item Title & Min Limit -->
+                    <div style="margin-bottom:10px;">
+                        <div style="font-size:17px; font-weight:900; color:#0f172a; line-height:1.2;">${item.name}</div>
+                        <div style="font-size:11px; font-weight:600; color:#64748b; margin-top:3px;">Alert below: <b>${minAlert} ${unit}</b>${costLine}</div>
+                    </div>
+
+                    <!-- Inner White Stock Box with 1-Click - / + Controls -->
+                    <div style="background:rgba(255,255,255,0.95); border:1px solid rgba(0,0,0,0.06); border-radius:14px; padding:10px 12px; display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                        <div>
+                            <span style="font-size:10px; font-weight:700; color:#64748b; text-transform:uppercase; display:block;">Available Stock</span>
+                            <span style="font-size:21px; font-weight:900; color:${accentCol};">${qty} <span style="font-size:13px; font-weight:800;">${unit}</span></span>
+                        </div>
+
+                        <div style="display:flex; align-items:center; gap:6px;">
+                            <button type="button" onclick="adjustInventoryQty('${item.docId}', -1)" title="Decrease 1 ${unit}" style="width:34px; height:34px; border-radius:10px; border:1px solid #fecaca; background:#fef2f2; color:#dc2626; font-size:17px; font-weight:900; cursor:pointer; display:flex; align-items:center; justify-content:center;">−</button>
+                            <button type="button" onclick="adjustInventoryQty('${item.docId}', 1)" title="Add 1 ${unit}" style="width:34px; height:34px; border-radius:10px; border:1px solid #bbf7d0; background:#dcfce7; color:#15803d; font-size:17px; font-weight:900; cursor:pointer; display:flex; align-items:center; justify-content:center;">+</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Footer: Edit & Delete -->
+                <div style="margin-top:12px; padding-top:10px; border-top:1px dashed rgba(0,0,0,0.1); display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                    <button type="button" onclick="openInventoryModal('${item.docId}')" style="flex:1; background:#ffffff; color:#1e293b; border:1px solid #cbd5e1; padding:8px 12px; border-radius:10px; font-size:12px; font-weight:700; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; gap:5px;">
+                        <i class="ph-bold ph-pencil-simple" style="color:#2563eb;"></i> Edit Item
+                    </button>
+                    <button type="button" onclick="deleteInventoryItem('${item.docId}', '${(item.name || '').replace(/'/g, "\\'")}')" title="Delete Stock Item" style="background:#fee2e2; color:#dc2626; border:1px solid #fecaca; width:36px; height:36px; border-radius:10px; font-size:15px; cursor:pointer; display:inline-flex; align-items:center; justify-content:center;">
+                        <i class="ph-bold ph-trash"></i>
+                    </button>
+                </div>
+            </div>
+        `);
+    });
+};
+
+window.adjustInventoryQty = async (docId, delta) => {
+    const item = window.allInventoryData.find(i => i.docId === docId);
+    if (!item) return;
+    const nextQty = Math.max(0, Number(((Number(item.qty) || 0) + delta).toFixed(2)));
+    try {
+        await updateDoc(doc(db, "inventory", docId), {
+            qty: nextQty,
+            updatedAt: new Date()
+        });
+    } catch (e) {
+        alert("Stock update failed: " + e.message);
+    }
+};
+
+window.openInventoryModal = (docId = null) => {
+    const modal = document.getElementById('inventoryItemModal');
+    const title = document.getElementById('invModalTitle');
+    if (!modal) return;
+
+    if (docId) {
+        const item = window.allInventoryData.find(i => i.docId === docId);
+        if (!item) return;
+        if (title) title.innerHTML = '<i class="ph-fill ph-pencil-simple" style="color: #2563eb;"></i> Edit Stock Item';
+        document.getElementById('invDocId').value = item.docId;
+        document.getElementById('invItemName').value = item.name || '';
+        document.getElementById('invItemCategory').value = item.category || 'Dairy & Veg';
+        document.getElementById('invItemUnit').value = item.unit || 'kg';
+        document.getElementById('invItemQty').value = item.qty ?? 0;
+        document.getElementById('invItemMin').value = item.minAlert ?? 5;
+        document.getElementById('invItemCost').value = item.unitCost || '';
+    } else {
+        if (title) title.innerHTML = '<i class="ph-fill ph-plus-circle" style="color: var(--primary);"></i> Add Stock Item';
+        document.getElementById('invDocId').value = '';
+        document.getElementById('invItemName').value = '';
+        document.getElementById('invItemCategory').value = 'Dairy & Veg';
+        document.getElementById('invItemUnit').value = 'kg';
+        document.getElementById('invItemQty').value = '';
+        document.getElementById('invItemMin').value = '5';
+        document.getElementById('invItemCost').value = '';
+    }
+
+    modal.style.display = 'flex';
+};
+
+window.closeInventoryModal = () => {
+    const modal = document.getElementById('inventoryItemModal');
+    if (modal) modal.style.display = 'none';
+};
+
+window.saveInventoryItem = async () => {
+    const name = document.getElementById('invItemName').value.trim();
+    const category = document.getElementById('invItemCategory').value;
+    const unit = document.getElementById('invItemUnit').value;
+    const qtyVal = parseFloat(document.getElementById('invItemQty').value);
+    const minVal = parseFloat(document.getElementById('invItemMin').value);
+    const costVal = parseFloat(document.getElementById('invItemCost').value) || 0;
+    const docId = document.getElementById('invDocId').value;
+
+    if (!name || isNaN(qtyVal) || qtyVal < 0) {
+        alert("Please enter a valid Item Name and Current Stock quantity!");
+        return;
+    }
+
+    const btn = document.getElementById('btnSaveInventory');
+    if (btn) {
+        btn.innerHTML = '<i class="ph-bold ph-spinner ph-spin"></i> Saving...';
+        btn.disabled = true;
+    }
+
+    const payload = {
+        name,
+        category,
+        unit,
+        qty: qtyVal,
+        minAlert: isNaN(minVal) ? 0 : minVal,
+        unitCost: costVal,
+        restaurantId: window.currentRestaurantId,
+        updatedAt: new Date()
+    };
+
+    try {
+        if (docId) {
+            await updateDoc(doc(db, "inventory", docId), payload);
+        } else {
+            payload.createdAt = new Date();
+            await addDoc(collection(db, "inventory"), payload);
+        }
+        window.closeInventoryModal();
+    } catch (e) {
+        alert("Failed to save stock item: " + e.message);
+    } finally {
+        if (btn) {
+            btn.innerHTML = 'Save Stock ✓';
+            btn.disabled = false;
+        }
+    }
+};
+
+window.deleteInventoryItem = async (docId, itemName) => {
+    if (!confirm(`Delete "${itemName}" from inventory?`)) return;
+    try {
+        await deleteDoc(doc(db, "inventory", docId));
+    } catch (e) {
+        alert("Failed to delete stock item: " + e.message);
+    }
+};
