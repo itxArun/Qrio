@@ -1033,9 +1033,10 @@ window.initAdminData = function() {
         if(totCustomers) totCustomers.innerText = window.crmCustomersMap.size;
         
         // 🔥 MASTER ORDERS LIST UPDATE, TABLES & CRM TABLE RENDER
-        window.allOrdersMaster = allOrders;
-        window.renderPastOrdersList();
-        if (typeof window.renderTables === 'function') window.renderTables();
+     window.allOrdersMaster = allOrders;
+     if (typeof window.renderDashboardRecentOrders === 'function') window.renderDashboardRecentOrders();
+     window.renderPastOrdersList();
+     if (typeof window.renderTables === 'function') window.renderTables();
 
         const crmBody = document.getElementById('crm-body');
         if(crmBody) {
@@ -2050,6 +2051,106 @@ window.renderPastOrdersList = () => {
                 </div>
             </div>`;
     });
+};
+
+// =======================================================
+// 📊 DASHBOARD RECENT ORDERS TABLE RENDERER
+// =======================================================
+window.renderDashboardRecentOrders = () => {
+    let target = document.getElementById('dashboard-recent-orders')
+        || document.getElementById('recent-orders-body')
+        || document.getElementById('recent-orders-list')
+        || document.querySelector('[data-qrio-recent-orders="true"]');
+
+    if (!target) {
+        const dashView = document.getElementById('view-dashboard') || document;
+        const cards = dashView.querySelectorAll('.dashboard-card');
+        for (const card of cards) {
+            if ((card.textContent || '').includes('Recent Orders')) {
+                target = card.querySelector('tbody');
+                if (!target) {
+                    const loaderNode = Array.from(card.querySelectorAll('div')).find(
+                        el => el.children.length === 0 && (el.textContent || '').includes('Loading live orders')
+                    );
+                    if (loaderNode) target = loaderNode.parentElement;
+                }
+                break;
+            }
+        }
+    }
+
+    if (!target) return;
+    target.setAttribute('data-qrio-recent-orders', 'true');
+
+    const recentOrders = (window.allOrdersMaster || []).slice(0, 6);
+    const isTableBody = target.tagName === 'TBODY';
+
+    if (recentOrders.length === 0) {
+        target.innerHTML = isTableBody
+            ? `<tr><td colspan="4" style="padding: 28px 12px; text-align: center; color: var(--text-sub); font-size: 13px; font-weight: 600;">No orders received yet.</td></tr>`
+            : `<div style="padding: 28px 12px; text-align: center; color: var(--text-sub); font-size: 13px; font-weight: 600;">No orders received yet.</div>`;
+        return;
+    }
+
+    const getStatusPill = (status) => {
+        const st = (status || '').toLowerCase();
+        if (st === 'new') {
+            return `<span style="background:#ffedd5; color:#c2410c; border:1px solid #fed7aa; padding:3px 10px; border-radius:20px; font-size:11px; font-weight:800; white-space:nowrap;">🔔 New</span>`;
+        }
+        if (st === 'accepted' || st === 'preparing') {
+            return `<span style="background:#ede9fe; color:#6d28d9; border:1px solid #ddd6fe; padding:3px 10px; border-radius:20px; font-size:11px; font-weight:800; white-space:nowrap;">🍳 In Kitchen</span>`;
+        }
+        if (st === 'ready') {
+            return `<span style="background:#dcfce7; color:#15803d; border:1px solid #bbf7d0; padding:3px 10px; border-radius:20px; font-size:11px; font-weight:800; white-space:nowrap;">✅ Ready</span>`;
+        }
+        if (st === 'served' || st === 'completed') {
+            return `<span style="background:#e0f2fe; color:#0369a1; border:1px solid #bae6fd; padding:3px 10px; border-radius:20px; font-size:11px; font-weight:800; white-space:nowrap;">🍽️ Served</span>`;
+        }
+        return `<span style="background:#fee2e2; color:#b91c1c; border:1px solid #fecaca; padding:3px 10px; border-radius:20px; font-size:11px; font-weight:800; white-space:nowrap;">✕ Cancelled</span>`;
+    };
+
+    target.innerHTML = recentOrders.map(o => {
+        const shortId = (o.docId || '').slice(-4).toUpperCase();
+        const tableLabel = o.orderType === 'Takeaway' ? 'Parcel' : `T-${String(o.tableNumber || '0').padStart(2, '0')}`;
+        const custName = (o.customerName && o.customerName !== 'N/A') ? o.customerName : 'Walk-in Guest';
+        const itemsCount = Array.isArray(o.items) ? o.items.length : 0;
+        const amt = Number(o.totalAmount || 0).toLocaleString('en-IN');
+        const isPaid = o.isPaid === true;
+        const stLower = (o.status || '').toLowerCase();
+        const targetTab = (stLower === 'served' || stLower === 'completed' || stLower === 'cancelled') ? 'history' : 'live-orders';
+
+        const payDot = isPaid
+            ? `<span style="font-size:10px; font-weight:800; color:#16a34a; background:#f0fdf4; padding:1px 6px; border-radius:6px; margin-left:5px;">PAID</span>`
+            : `<span style="font-size:10px; font-weight:800; color:#dc2626; background:#fef2f2; padding:1px 6px; border-radius:6px; margin-left:5px;">UNPAID</span>`;
+
+        const rowClick = `if(typeof switchV2View==='function'){ const btn=document.querySelector('[onclick*=\\'switchV2View(\\'${targetTab}\\')\\']'); switchV2View('${targetTab}', btn||null); }`;
+
+        if (isTableBody) {
+            return `
+                <tr onclick="${rowClick}" style="border-bottom: 1px solid #f1f5f9; cursor: pointer; transition: background 0.15s;" onmouseover="this.style.background='#f8fafc'" onmouseout="this.style.background='transparent'">
+                    <td style="padding: 11px 8px; font-size: 12.5px; font-weight: 800; color: #0f172a; white-space: nowrap;">
+                        #${shortId} <span style="background:#f1f5f9; color:#475569; padding:2px 7px; border-radius:6px; font-size:11px; margin-left:4px;">${tableLabel}</span>
+                    </td>
+                    <td style="padding: 11px 8px; font-size: 12.5px; font-weight: 600; color: #334155;">
+                        ${custName} <span style="font-size:11px; color:#94a3b8;">(${itemsCount} items)</span>
+                    </td>
+                    <td style="padding: 11px 8px; font-size: 13px; font-weight: 800; color: #0f172a; white-space: nowrap;">
+                        ₹${amt}${payDot}
+                    </td>
+                    <td style="padding: 11px 8px; text-align: right;">
+                        ${getStatusPill(o.status)}
+                    </td>
+                </tr>`;
+        }
+
+        return `
+            <div onclick="${rowClick}" style="display: grid; grid-template-columns: 1.1fr 1.2fr 1fr 0.9fr; align-items: center; padding: 11px 8px; border-bottom: 1px solid #f1f5f9; cursor: pointer; gap: 8px;" onmouseover="this.style.background='#f8fafc'" onmouseout="this.style.background='transparent'">
+                <div style="font-size: 12.5px; font-weight: 800; color: #0f172a;">#${shortId} <span style="background:#f1f5f9; color:#475569; padding:2px 7px; border-radius:6px; font-size:11px;">${tableLabel}</span></div>
+                <div style="font-size: 12.5px; font-weight: 600; color: #334155; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${custName}</div>
+                <div style="font-size: 13px; font-weight: 800; color: #0f172a;">₹${amt}${payDot}</div>
+                <div>${getStatusPill(o.status)}</div>
+            </div>`;
+    }).join('');
 };
 
 window.openCustomerHistory = (phoneKey) => {
