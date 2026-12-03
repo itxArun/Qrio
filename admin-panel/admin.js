@@ -115,11 +115,15 @@ onAuthStateChanged(auth, async (user) => {
             
             if (!snap1.empty) {
                 merchantData = snap1.docs[0].data();
+                merchantData._docId = snap1.docs[0].id;
             } else {
                 // 2. Agar nahi mila, toh purane (merchants) me check karega
                 let q2 = query(collection(db, "merchants"), where("email", "==", user.email));
                 let snap2 = await getDocs(q2);
-                if (!snap2.empty) merchantData = snap2.docs[0].data();
+                if (!snap2.empty) {
+                    merchantData = snap2.docs[0].data();
+                    merchantData._docId = snap2.docs[0].id;
+                }
             }
             
           if (merchantData) {
@@ -139,8 +143,8 @@ onAuthStateChanged(auth, async (user) => {
                 }
                 return;
             }
-                // 🌉 UNIVERSAL CATCHER: Har database field ko support karega
-                window.currentRestaurantId = merchantData.clientId || merchantData.hotelId || merchantData.restaurantId || merchantData.id; 
+                // 🌉 UNIVERSAL CATCHER: Har database field + Doc ID ko support karega
+                window.currentRestaurantId = merchantData.clientId || merchantData.hotelId || merchantData.restaurantId || merchantData.id || merchantData._docId; 
                 const realName = merchantData.clientName || merchantData.hotelName || merchantData.restaurantName || merchantData.name || "Qrio Partner";
                 window.currentRestaurantName = realName;
 
