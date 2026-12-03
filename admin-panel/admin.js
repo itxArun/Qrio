@@ -722,7 +722,7 @@ window.initAdminData = function() {
                     <div style="background:rgba(255,255,255,0.92); border:1px solid rgba(0,0,0,0.06); border-radius:14px; padding:10px 12px;">
                         <div style="display:flex; justify-content:space-between; align-items:center; padding-bottom:7px; margin-bottom:6px; border-bottom:1px solid #f1f5f9;">
                             <span style="font-size:12px; font-weight:800; color:#1e293b; display:inline-flex; align-items:center; gap:5px;">
-                                <i class="ph-fill ph-shopping-bag" style="color:${theme.accent}; font-size:14px;"></i> Items (${totalItemQty})
+                                <i class="ph-fill ph-shopping-bag" style="color:${theme.accent}; font-size:14px;"></i> Items (${orderItemsArr.length})
                             </span>
                             <span style="font-size:18px; font-weight:900; color:${theme.accent};">₹${data.totalAmount}</span>
                         </div>
@@ -731,21 +731,65 @@ window.initAdminData = function() {
                     ${notesHtml}
                 </div>`;
 
-            // 💰 DEDICATED UNPAID BILLS TAB (STAYS EVEN AFTER SERVED UNTIL MARKED PAID)
+            // 💰 DEDICATED UNPAID BILLS TAB (BILLING THEME + COMPACT STAGE TAG + SMOOTH EXIT ANIMATION)
             if (!isPaid && data.status !== 'Cancelled' && unpaidList) {
                 unpaidCount++;
                 unpaidTotalAmt += (Number(data.totalAmount) || 0);
 
+                const stLower = (data.status || '').toLowerCase();
+                let stageMiniPill = `<span style="background:#fef3c7; color:#b45309; padding:3px 9px; border-radius:20px; font-size:10px; font-weight:800;">🔔 New</span>`;
+                if (stLower === 'accepted' || stLower === 'preparing') {
+                    stageMiniPill = `<span style="background:#ede9fe; color:#6d28d9; padding:3px 9px; border-radius:20px; font-size:10px; font-weight:800;">🍳 Cooking</span>`;
+                } else if (stLower === 'ready') {
+                    stageMiniPill = `<span style="background:#dcfce7; color:#15803d; padding:3px 9px; border-radius:20px; font-size:10px; font-weight:800;">✅ Ready</span>`;
+                } else if (stLower === 'served' || stLower === 'completed') {
+                    stageMiniPill = `<span style="background:#e0f2fe; color:#0369a1; padding:3px 9px; border-radius:20px; font-size:10px; font-weight:800;">🍽️ Served</span>`;
+                }
+
+                const unpaidCardTheme = `background: linear-gradient(180deg, #ffe4e6 0%, #fff1f2 26%, #ffffff 62%) !important; border: 1.5px solid #f43f5e !important; border-radius: 18px !important; padding: 14px !important; box-shadow: 0 6px 18px rgba(244, 63, 94, 0.08) !important;`;
+
                 unpaidList.innerHTML += `
-                    <div class="order-card premium-hover ${cardTypeClass}" style="${cardInlineTheme}">
-                        ${headerAndItemsBox}
-                        <div class="qrio-card-footer" style="margin-top:12px; padding-top:10px; border-top:1px dashed rgba(0,0,0,0.1);">
-                            ${progressStepperHtml}
+                    <div class="order-card premium-hover ${cardTypeClass}" data-order-doc="${data.docId}" style="${unpaidCardTheme}">
+                        <div>
+                            <!-- Top Row: Payment Due + Current Food Stage + Time -->
+                            <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:8px;">
+                                <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
+                                    <span style="background:#e11d48; color:#ffffff; padding:4px 10px; border-radius:20px; font-size:10.5px; font-weight:800; display:inline-flex; align-items:center; gap:4px; letter-spacing:0.3px;">
+                                        <i class="ph-fill ph-warning-circle"></i> PAYMENT DUE
+                                    </span>
+                                    ${stageMiniPill}
+                                </div>
+                                <span class="time-ago-tracker" data-time="${date.getTime()}" style="font-size:11px; font-weight:700; color:${waitColor}; white-space:nowrap;">⏱️ ${waitText}</span>
+                            </div>
+
+                            <!-- Big Table Number + Diet Pill -->
+                            <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:10px;">
+                                <div>
+                                    <div style="font-size:24px; font-weight:900; color:#0f172a; line-height:1.1; letter-spacing:-0.5px;">${bigTitle}</div>
+                                    <div style="font-size:11px; font-weight:600; color:#64748b; margin-top:2px;">Order #${shortOrderId}${custLabel}${phoneLink}</div>
+                                </div>
+                                ${dietPillHtml}
+                            </div>
+
+                            <!-- Inner White Items + Total Box -->
+                            <div style="background:rgba(255,255,255,0.95); border:1px solid rgba(244,63,94,0.14); border-radius:14px; padding:10px 12px;">
+                                <div style="display:flex; justify-content:space-between; align-items:center; padding-bottom:7px; margin-bottom:6px; border-bottom:1px solid #f1f5f9;">
+                                    <span style="font-size:12px; font-weight:800; color:#1e293b; display:inline-flex; align-items:center; gap:5px;">
+                                        <i class="ph-fill ph-receipt" style="color:#e11d48; font-size:14px;"></i> Items (${orderItemsArr.length})
+                                    </span>
+                                    <span style="font-size:18px; font-weight:900; color:#e11d48;">₹${data.totalAmount}</span>
+                                </div>
+                                ${itemsHTML}
+                            </div>
+                            ${notesHtml}
+                        </div>
+
+                        <div class="qrio-card-footer" style="margin-top:12px; padding-top:10px; border-top:1px dashed rgba(244,63,94,0.25);">
                             <div class="qrio-action-btn-row">
-                                <button type="button" onclick="printBill('${data.docId}')" style="background:#ffffff; color:#1e293b; border:1px solid #cbd5e1; padding:8px 11px; border-radius:10px; font-size:11.5px; font-weight:700; cursor:pointer; display:inline-flex; align-items:center; gap:4px; white-space:nowrap;">
+                                <button type="button" onclick="printBill('${data.docId}')" style="background:#ffffff; color:#1e293b; border:1px solid #cbd5e1; padding:9px 12px; border-radius:10px; font-size:12px; font-weight:700; cursor:pointer; display:inline-flex; align-items:center; gap:4px; white-space:nowrap;">
                                     <i class="ph-bold ph-printer"></i> Bill
                                 </button>
-                                <button type="button" onclick="toggleOrderPayment('${data.docId}', false, event)" style="flex:1; background:#16a34a; color:#ffffff; border:none; padding:9px 12px; border-radius:10px; font-size:12px; font-weight:800; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; gap:5px; white-space:nowrap;">
+                                <button type="button" onclick="markUnpaidCardPaid('${data.docId}', this, event)" style="flex:1; background:#16a34a; color:#ffffff; border:none; padding:9px 12px; border-radius:10px; font-size:12.5px; font-weight:800; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; gap:5px; white-space:nowrap; box-shadow:0 4px 12px rgba(22,163,74,0.25); transition:0.2s;">
                                     ✓ Mark Paid (₹${data.totalAmount})
                                 </button>
                             </div>
@@ -938,6 +982,40 @@ window.initAdminData = function() {
             }
         }
     });
+};
+
+window.markUnpaidCardPaid = (orderId, btn, event) => {
+    if (event) event.stopPropagation();
+    const card = btn ? btn.closest('.order-card') : null;
+
+    if (btn) {
+        btn.disabled = true;
+        btn.style.background = '#15803d';
+        btn.style.transform = 'scale(1.03)';
+        btn.innerHTML = '✅ PAID! Clearing...';
+    }
+
+    if (card) {
+        card.style.setProperty('border-color', '#22c55e', 'important');
+        card.style.setProperty('background', 'linear-gradient(180deg, #dcfce7 0%, #f0fdf4 100%)', 'important');
+        setTimeout(() => {
+            card.style.setProperty('transition', 'opacity 0.45s ease, transform 0.45s cubic-bezier(0.4, 0, 0.2, 1)', 'important');
+            card.style.setProperty('opacity', '0', 'important');
+            card.style.setProperty('transform', 'scale(0.86) translateY(-18px)', 'important');
+            card.style.setProperty('pointer-events', 'none', 'important');
+        }, 180);
+    }
+
+    setTimeout(async () => {
+        try {
+            await updateDoc(doc(db, "orders", orderId), {
+                isPaid: true,
+                paymentPending: false
+            });
+        } catch (e) {
+            alert("Payment update failed: " + e.message);
+        }
+    }, 620);
 };
 
 window.toggleOrderPayment = (orderId, isCurrentlyPaid, event) => {
