@@ -1124,78 +1124,244 @@ window.toggleOrderPayment = (orderId, isCurrentlyPaid, event) => {
     }, 400); // 400ms matches exact CSS animation timing!
 };
 
+window.adminDietFilter = 'All';
+
+const detectMenuDishIsNonVeg = (item) => {
+    const nonVegRegex = /\b(chicken|mutton|egg|anda|fish|prawn|keema|beef|pork|non-veg|non veg|meat|crab|lamb)\b/i;
+    if (item.foodType === 'Non-Veg' || item.isVeg === false || item.veg === false || item.category === 'Non-Veg') {
+        return true;
+    }
+    if (item.foodType === 'Veg' || item.isVeg === true) {
+        return false;
+    }
+    if ((item.emoji || '').includes('🔴')) return true;
+    return nonVegRegex.test(item.name || '');
+};
+
+window.setAdminDietFilter = (diet) => {
+    window.adminDietFilter = diet;
+    const activeStyles = {
+        All: { bg: '#1e293b', color: '#ffffff', border: 'none' },
+        Veg: { bg: '#16a34a', color: '#ffffff', border: '1px solid #16a34a' },
+        'Non-Veg': { bg: '#dc2626', color: '#ffffff', border: '1px solid #dc2626' },
+        OutOfStock: { bg: '#d97706', color: '#ffffff', border: '1px solid #d97706' }
+    };
+    const idleStyles = {
+        All: { bg: '#f1f5f9', color: '#334155', border: 'none' },
+        Veg: { bg: '#f0fdf4', color: '#15803d', border: '1px solid #bbf7d0' },
+        'Non-Veg': { bg: '#fef2f2', color: '#b91c1c', border: '1px solid #fecaca' },
+        OutOfStock: { bg: '#fffbeb', color: '#b45309', border: '1px solid #fde68a' }
+    };
+
+    ['All', 'Veg', 'Non-Veg', 'OutOfStock'].forEach(key => {
+        const btn = document.getElementById('menu-diet-' + key);
+        if (!btn) return;
+        const cfg = (key === diet) ? activeStyles[key] : idleStyles[key];
+        btn.style.background = cfg.bg;
+        btn.style.color = cfg.color;
+        btn.style.border = cfg.border;
+    });
+    window.filterAdminMenu();
+};
+
 window.filterAdminCat = (cat, element) => {
     document.querySelectorAll('.admin-cat-pill').forEach(p => p.classList.remove('active'));
-    element.classList.add('active');
+    if (element) element.classList.add('active');
     window.adminActiveCat = cat;
     window.filterAdminMenu();
 };
 
 window.filterAdminMenu = () => {
+    // Update Summary Strip Stats from full menu
+    let vegTotal = 0;
+    let nonVegTotal = 0;
+    let outTotal = 0;
+
+    allMenuData.forEach(d => {
+        if (detectMenuDishIsNonVeg(d)) nonVegTotal++;
+        else vegTotal++;
+        if (d.inStock === false) outTotal++;
+    });
+
+    const elVeg = document.getElementById('menu-stat-veg');
+    const elNonVeg = document.getElementById('menu-stat-nonveg');
+    const elOut = document.getElementById('menu-stat-out');
+    if (elVeg) elVeg.innerText = vegTotal;
+    if (elNonVeg) elNonVeg.innerText = nonVegTotal;
+    if (elOut) elOut.innerText = outTotal;
+
     const searchInput = document.getElementById('adminSearchInput');
-    const q = searchInput ? searchInput.value.toLowerCase() : '';
+    const q = searchInput ? searchInput.value.trim().toLowerCase() : '';
     let filtered = allMenuData;
-    if (window.adminActiveCat !== 'All') filtered = filtered.filter(d => d.category === window.adminActiveCat);
-    if (q) filtered = filtered.filter(d => d.name.toLowerCase().includes(q));
+
+    if (window.adminDietFilter === 'Veg') {
+        filtered = filtered.filter(d => !detectMenuDishIsNonVeg(d));
+    } else if (window.adminDietFilter === 'Non-Veg') {
+        filtered = filtered.filter(d => detectMenuDishIsNonVeg(d));
+    } else if (window.adminDietFilter === 'OutOfStock') {
+        filtered = filtered.filter(d => d.inStock === false);
+    }
+
+    if (window.adminActiveCat !== 'All') {
+        filtered = filtered.filter(d => d.category === window.adminActiveCat);
+    }
+    if (q) {
+        filtered = filtered.filter(d => (d.name || '').toLowerCase().includes(q));
+    }
     renderAdminMenu(filtered);
 };
 
 function getPremiumIcon(category) {
     let cat = (category || '').toLowerCase();
-    if (cat.includes('veg') && !cat.includes('non')) return '<i class="ph-fill ph-leaf" style="color: var(--success);"></i>';
-    if (cat.includes('non')) return '<i class="ph-fill ph-bone" style="color: var(--danger);"></i>';
-    if (cat.includes('starter')) return '<i class="ph-fill ph-bowl-food" style="color: var(--warning);"></i>';
-    if (cat.includes('main')) return '<i class="ph-fill ph-cooking-pot" style="color: var(--primary);"></i>';
-    if (cat.includes('bread')) return '<i class="ph-fill ph-bread"></i>';
-    if (cat.includes('rice')) return '<i class="ph-fill ph-bowl-steam"></i>';
-    if (cat.includes('drink')) return '<i class="ph-fill ph-martini"></i>';
-    if (cat.includes('dessert')) return '<i class="ph-fill ph-ice-cream"></i>';
-    return '<i class="ph-fill ph-fork-knife"></i>';
+    if (cat.includes('veg') && !cat.includes('non')) return '<i class="ph-fill ph-leaf" style="color: #16a34a;"></i>';
+    if (cat.includes('non')) return '<i class="ph-fill ph-bone" style="color: #dc2626;"></i>';
+    if (cat.includes('starter')) return '<i class="ph-fill ph-bowl-food" style="color: #ea580c;"></i>';
+    if (cat.includes('main')) return '<i class="ph-fill ph-cooking-pot" style="color: #7c3aed;"></i>';
+    if (cat.includes('bread')) return '<i class="ph-fill ph-bread" style="color: #b45309;"></i>';
+    if (cat.includes('rice')) return '<i class="ph-fill ph-bowl-steam" style="color: #0284c7;"></i>';
+    if (cat.includes('drink')) return '<i class="ph-fill ph-martini" style="color: #2563eb;"></i>';
+    if (cat.includes('dessert')) return '<i class="ph-fill ph-ice-cream" style="color: #db2777;"></i>';
+    return '<i class="ph-fill ph-fork-knife" style="color: #475569;"></i>';
 }
 
 window.renderAdminMenu = (data) => {
     const list = document.getElementById('menu-body');
     if(!list) return;
+
+    list.style.display = 'grid';
+    list.style.gridTemplateColumns = 'repeat(auto-fill, minmax(295px, 1fr))';
+    list.style.gap = '16px';
+    list.style.alignItems = 'stretch';
     list.innerHTML = '';
+
+    if (data.length === 0) {
+        list.innerHTML = `
+            <div style="grid-column: 1 / -1; padding: 55px 20px; text-align: center; color: var(--text-sub);">
+                <i class="ph-duotone ph-magnifying-glass" style="font-size: 46px; color: #94a3b8; display: block; margin-bottom: 10px;"></i>
+                <strong style="font-size: 15px; color: var(--text-main); display: block;">No Matching Dishes Found</strong>
+                <span style="font-size: 13px;">Try clearing your search or switching category/diet filters.</span>
+            </div>`;
+        return;
+    }
+
     data.forEach(item => {
-        let catBadgeClass = ''; let icon = '';
-        if(item.category === 'Veg' || item.category === 'Starters') { catBadgeClass = 'color:var(--success); background:rgba(36,150,63,0.1)'; icon='<i class="ph-fill ph-leaf"></i>';}
-        else if(item.category === 'Non-Veg' || item.category === 'Main Course') { catBadgeClass = 'color:var(--danger); background:rgba(229,57,53,0.1)'; icon='<i class="ph-fill ph-bone"></i>';}
-        else if(item.category === 'Breads' || item.category === 'Rice') { catBadgeClass = 'color:var(--warning); background:rgba(255,159,0,0.1)'; icon='<i class="ph-fill ph-bowl-steam"></i>';}
-        else { catBadgeClass = 'color:var(--info); background:rgba(0,122,255,0.1)'; icon='<i class="ph-fill ph-brandy"></i>';}
-        
+        const isNonVeg = detectMenuDishIsNonVeg(item);
         const inStock = item.inStock !== false;
-        const opacity = inStock ? '1' : '0.5';
-        const stockIcon = inStock ? '<i class="ph-bold ph-prohibit"></i>' : '<i class="ph-bold ph-check-circle"></i>';
-        const stockText = inStock ? 'Mark Out of Stock' : 'Mark In Stock';
-        const stockBadge = !inStock ? '<span style="color:var(--danger); font-size:10px; background:rgba(255,59,48,0.1); padding:2px 6px; border-radius:6px; margin-left:5px; border:1px solid rgba(255,59,48,0.2);">Out of Stock</span>' : '';
-        
-        let displayIcon = item.emoji && item.emoji.length < 5 && !item.emoji.includes('http') && item.emoji !== '🍲' ? item.emoji : getPremiumIcon(item.category);
+        const safeName = (item.name || '').trim() || 'Unnamed Dish';
+        const numPrice = Number(item.price);
+        const safePrice = isNaN(numPrice) ? 0 : numPrice;
+        const isIncomplete = !(item.name || '').trim() || isNaN(numPrice) || numPrice <= 0;
+
+        // Card Theme matching Live Orders & Order History
+        const cardBg = !inStock
+            ? 'linear-gradient(180deg, #f1f5f9 0%, #f8fafc 30%, #ffffff 70%)'
+            : (isNonVeg
+                ? 'linear-gradient(180deg, #fee2e2 0%, #fef2f2 28%, #ffffff 65%)'
+                : 'linear-gradient(180deg, #dcfce7 0%, #f0fdf4 28%, #ffffff 65%)');
+        const borderCol = !inStock ? '#cbd5e1' : (isNonVeg ? '#ef4444' : '#22c55e');
+        const accentCol = !inStock ? '#64748b' : (isNonVeg ? '#dc2626' : '#16a34a');
+
+        const dietPill = isNonVeg
+            ? `<span style="background:#dc2626; color:#ffffff; padding:3px 10px; border-radius:20px; font-size:10px; font-weight:800; display:inline-flex; align-items:center; gap:4px; letter-spacing:0.3px;"><i class="ph-fill ph-bone"></i> NON-VEG</span>`
+            : `<span style="background:#16a34a; color:#ffffff; padding:3px 10px; border-radius:20px; font-size:10px; font-weight:800; display:inline-flex; align-items:center; gap:4px; letter-spacing:0.3px;"><i class="ph-fill ph-leaf"></i> PURE VEG</span>`;
+
+        const arBadge = (item.modelUrl && item.modelUrl.trim() !== '')
+            ? `<span style="background:#ede9fe; color:#6d28d9; border:1px solid #ddd6fe; padding:3px 8px; border-radius:20px; font-size:10px; font-weight:800; display:inline-flex; align-items:center; gap:3px;"><i class="ph-bold ph-cube"></i> 3D AR</span>`
+            : '';
+
+        const stockTopBadge = !inStock
+            ? `<span style="background:#fef3c7; color:#b45309; border:1px solid #fcd34d; padding:3px 9px; border-radius:20px; font-size:10px; font-weight:800; display:inline-flex; align-items:center; gap:3px;">🚫 OUT OF STOCK</span>`
+            : (isIncomplete
+                ? `<span style="background:#fee2e2; color:#dc2626; padding:3px 9px; border-radius:20px; font-size:10px; font-weight:800;">⚠️ SET PRICE</span>`
+                : '');
+
+        // Fixed 56x56 Thumbnail / Icon (Prevents overflow)
+        const hasPhoto = Array.isArray(item.images) && item.images.length > 0 && item.images[0].trim() !== '';
+        const rawEmoji = (item.emoji || '').trim();
+        const validEmoji = rawEmoji && rawEmoji.length <= 4 && !rawEmoji.includes('http') && rawEmoji !== '🍲' ? rawEmoji : '';
+        const fallbackIconHtml = validEmoji
+            ? `<span style="font-size:28px; line-height:1;">${validEmoji}</span>`
+            : `<span style="font-size:26px; display:flex; align-items:center; justify-content:center;">${getPremiumIcon(item.category)}</span>`;
+
+        const mediaBoxHtml = hasPhoto
+            ? `<div style="width:56px; height:56px; border-radius:14px; overflow:hidden; background:#ffffff; border:1px solid rgba(0,0,0,0.08); flex-shrink:0; display:flex; align-items:center; justify-content:center; box-shadow:0 3px 8px rgba(0,0,0,0.06);">
+                   <img src="${item.images[0]}" alt="${safeName}" style="width:100%; height:100%; object-fit:cover;" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
+                   <div style="display:none; width:100%; height:100%; align-items:center; justify-content:center;">${fallbackIconHtml}</div>
+               </div>`
+            : `<div style="width:56px; height:56px; border-radius:14px; overflow:hidden; background:#ffffff; border:1px solid rgba(0,0,0,0.08); flex-shrink:0; display:flex; align-items:center; justify-content:center; box-shadow:0 3px 8px rgba(0,0,0,0.06);">
+                   ${fallbackIconHtml}
+               </div>`;
+
+        // Half & Piece Variant Chips
+        let variantChips = '';
+        if (item.priceHalf && Number(item.priceHalf) > 0) {
+            variantChips += `<span style="background:#f1f5f9; color:#334155; padding:2px 8px; border-radius:8px; font-size:11px; font-weight:700;">Half: ₹${item.priceHalf}</span>`;
+        }
+        if (item.pricePiece && Number(item.pricePiece) > 0) {
+            variantChips += `<span style="background:#f1f5f9; color:#334155; padding:2px 8px; border-radius:8px; font-size:11px; font-weight:700;">Pc: ₹${item.pricePiece}</span>`;
+        }
+
+        // 1-Click Stock Button
+        const stockToggleBtn = inStock
+            ? `<button type="button" onclick="toggleStock('${item.id}', true)" style="background:#dcfce7; color:#15803d; border:1px solid #86efac; padding:7px 11px; border-radius:10px; font-size:11.5px; font-weight:800; cursor:pointer; display:inline-flex; align-items:center; gap:5px; white-space:nowrap;">
+                   <span style="width:8px; height:8px; border-radius:50%; background:#16a34a;"></span> In Stock
+               </button>`
+            : `<button type="button" onclick="toggleStock('${item.id}', false)" style="background:#fee2e2; color:#dc2626; border:1px solid #fca5a5; padding:7px 11px; border-radius:10px; font-size:11.5px; font-weight:800; cursor:pointer; display:inline-flex; align-items:center; gap:5px; white-space:nowrap;">
+                   <span style="width:8px; height:8px; border-radius:50%; background:#dc2626;"></span> Out of Stock
+               </button>`;
 
         list.innerHTML += `
-            <div class="menu-item-row premium-hover" style="opacity: ${opacity}">
-                <div class="menu-item-info" onclick="editDish('${item.id}')">
-                    <div class="dish-icon" style="filter: drop-shadow(0 2px 4px rgba(0,0,0,0.1));">${displayIcon}</div>
-                    <div class="dish-details">
-                        <span class="dish-name">${item.name} ${stockBadge}</span>
-                        <span class="dish-price">₹${item.price} <span class="cat-badge" style="${catBadgeClass}">${icon} ${item.category}</span></span>
+            <div class="premium-hover" style="background:${cardBg}; border:1.5px solid ${borderCol}; border-radius:18px; padding:14px; display:flex; flex-direction:column; justify-content:space-between; box-shadow:0 6px 18px rgba(0,0,0,0.04); opacity:${inStock ? '1' : '0.82'}; transition:0.2s;">
+                <div>
+                    <!-- Top Badges Row -->
+                    <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:10px;">
+                        <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
+                            ${dietPill}
+                            ${arBadge}
+                        </div>
+                        ${stockTopBadge}
+                    </div>
+
+                    <!-- Dish Photo/Icon + Name + Category -->
+                    <div onclick="editDish('${item.id}')" style="display:flex; align-items:center; gap:12px; cursor:pointer; margin-bottom:12px;">
+                        ${mediaBoxHtml}
+                        <div style="min-width:0; flex:1;">
+                            <div style="font-size:15.5px; font-weight:800; color:#0f172a; line-height:1.25; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${safeName}">${safeName}</div>
+                            <div style="margin-top:4px;">
+                                <span style="background:rgba(255,255,255,0.85); border:1px solid rgba(0,0,0,0.08); color:#475569; padding:2px 9px; border-radius:8px; font-size:11px; font-weight:700; display:inline-flex; align-items:center; gap:4px;">
+                                    ${getPremiumIcon(item.category)} ${item.category || 'Menu Item'}
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Inner White Rate Card -->
+                    <div style="background:rgba(255,255,255,0.94); border:1px solid rgba(0,0,0,0.06); border-radius:13px; padding:9px 12px; display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+                        <div>
+                            <span style="font-size:10px; font-weight:700; color:#64748b; text-transform:uppercase; display:block;">Full Price</span>
+                            <span style="font-size:19px; font-weight:900; color:${accentCol};">₹${safePrice}</span>
+                        </div>
+                        <div style="display:flex; gap:5px; flex-wrap:wrap; justify-content:flex-end;">
+                            ${variantChips || '<span style="font-size:11px; color:#94a3b8; font-weight:600;">Single Portion</span>'}
+                        </div>
                     </div>
                 </div>
-                <div class="dropdown-container">
-                    <button class="btn-dots" onclick="event.stopPropagation(); toggleItemMenu('${item.id}')">⋮</button>
-                    <div class="dropdown-menu" id="drop-${item.id}">
-                        <div class="dropdown-item" onclick="event.stopPropagation(); toggleStock('${item.id}', ${inStock}); toggleItemMenu('${item.id}')">
-                            ${stockIcon} ${stockText}
-                        </div>
-                        <div class="dropdown-item del-opt" onclick="event.stopPropagation(); triggerDeleteModal('${item.id}'); toggleItemMenu('${item.id}')">
-                            <i class="ph-bold ph-trash"></i> Delete Dish
-                        </div>
+
+                <!-- Footer: 1-Click Stock Toggle + Edit + Delete -->
+                <div style="margin-top:12px; padding-top:10px; border-top:1px dashed rgba(0,0,0,0.1); display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                    ${stockToggleBtn}
+                    <div style="display:flex; gap:6px; align-items:center;">
+                        <button type="button" onclick="editDish('${item.id}')" style="background:#ffffff; color:#1e293b; border:1px solid #cbd5e1; padding:7px 12px; border-radius:10px; font-size:12px; font-weight:700; cursor:pointer; display:inline-flex; align-items:center; gap:4px;">
+                            <i class="ph-bold ph-pencil-simple" style="color:#2563eb;"></i> Edit
+                        </button>
+                        <button type="button" onclick="triggerDeleteModal('${item.id}')" title="Delete Dish" style="background:#fee2e2; color:#dc2626; border:1px solid #fecaca; width:34px; height:34px; border-radius:10px; font-size:15px; cursor:pointer; display:inline-flex; align-items:center; justify-content:center;">
+                            <i class="ph-bold ph-trash"></i>
+                        </button>
                     </div>
                 </div>
             </div>
         `;
     });
-    if(data.length === 0) list.innerHTML = '<div style="padding: 40px; text-align: center; color: var(--text-sub); font-size: 13px;"><i class="ph-fill ph-magnifying-glass" style="font-size:40px; opacity:0.3; margin-bottom:10px;"></i><br>No items found.</div>';
 };
 
 window.toggleItemMenu = (id) => {
