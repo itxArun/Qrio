@@ -1057,6 +1057,171 @@
                 </div>
 
                 <!-- ==================================
+                     🔥 VIEW 7: STAFF MANAGEMENT (PRO SUMMARY + DUTY/ROLE FILTERS + GRADIENT STAFF CARDS)
+                ================================== -->
+                <div id="view-staff" style="display: none; animation: modalPop 0.3s ease-out; width: 100%;">
+                    <div class="dashboard-card" style="padding: 24px;">
+                        
+                        <!-- Header: Title + Search + Add Staff -->
+                        <div class="card-header" style="flex-wrap: wrap; gap: 12px; margin-bottom: 14px; padding-bottom: 14px; border-bottom: 1px dashed #e2e8f0;">
+                            <div>
+                                <h2 style="margin: 0; font-size: 20px; font-weight: 800; color: var(--text-main); display: flex; align-items: center; gap: 8px;">
+                                    <i class="ph-bold ph-users-three" style="color: var(--primary);"></i> Staff Management
+                                </h2>
+                                <span style="font-size: 12px; color: var(--text-sub); font-weight: 600;">Manage shifts, toggle live duty status, contact staff, and track monthly payroll</span>
+                            </div>
+
+                            <div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center;">
+                                <!-- Search Box -->
+                                <div style="position: relative; display: flex; align-items: center;">
+                                    <i class="ph-bold ph-magnifying-glass" style="position: absolute; left: 11px; color: #94a3b8; font-size: 14px;"></i>
+                                    <input type="text" id="staffSearchInput" placeholder="Search staff name or phone..." oninput="filterStaff()" style="padding: 9px 12px 9px 32px; border-radius: 10px; border: 1px solid #e2e8f0; background: #f8fafc; font-family: 'Poppins', sans-serif; font-size: 12.5px; width: 230px; outline: none;">
+                                </div>
+
+                                <button type="button" onclick="openStaffModal()" style="background: linear-gradient(135deg, #FF6B00, #FF3B30); color: #ffffff; border: none; padding: 10px 16px; border-radius: 12px; font-family: 'Poppins', sans-serif; font-size: 12.5px; font-weight: 800; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; box-shadow: 0 6px 16px rgba(255, 107, 0, 0.25);">
+                                    <i class="ph-bold ph-user-plus" style="font-size: 16px;"></i> Add Staff
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- 4-Card Staff Summary Strip -->
+                        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 12px; margin-bottom: 16px;">
+                            <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 14px; padding: 12px 15px; display: flex; justify-content: space-between; align-items: center;">
+                                <div>
+                                    <span style="font-size: 11px; font-weight: 700; color: var(--text-sub); text-transform: uppercase;">Total Staff</span>
+                                    <div id="staff-stat-total" style="font-size: 20px; font-weight: 900; color: var(--text-main); margin-top: 2px;">0</div>
+                                </div>
+                                <div style="width: 38px; height: 38px; border-radius: 10px; background: #eff6ff; color: #2563eb; display: flex; align-items: center; justify-content: center; font-size: 18px;">
+                                    <i class="ph-bold ph-users-three"></i>
+                                </div>
+                            </div>
+
+                            <div style="background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 14px; padding: 12px 15px; display: flex; justify-content: space-between; align-items: center;">
+                                <div>
+                                    <span style="font-size: 11px; font-weight: 700; color: #15803d; text-transform: uppercase;">On Duty (Active)</span>
+                                    <div id="staff-stat-onduty" style="font-size: 20px; font-weight: 900; color: #16a34a; margin-top: 2px;">0</div>
+                                </div>
+                                <div style="width: 38px; height: 38px; border-radius: 10px; background: #dcfce7; color: #16a34a; display: flex; align-items: center; justify-content: center; font-size: 18px;">
+                                    <i class="ph-fill ph-check-circle"></i>
+                                </div>
+                            </div>
+
+                            <div style="background: #fff7ed; border: 1px solid #fed7aa; border-radius: 14px; padding: 12px 15px; display: flex; justify-content: space-between; align-items: center;">
+                                <div>
+                                    <span style="font-size: 11px; font-weight: 700; color: #c2410c; text-transform: uppercase;">Off Duty / Leave</span>
+                                    <div id="staff-stat-offduty" style="font-size: 20px; font-weight: 900; color: #ea580c; margin-top: 2px;">0</div>
+                                </div>
+                                <div style="width: 38px; height: 38px; border-radius: 10px; background: #ffedd5; color: #ea580c; display: flex; align-items: center; justify-content: center; font-size: 18px;">
+                                    <i class="ph-fill ph-clock-afternoon"></i>
+                                </div>
+                            </div>
+
+                            <div style="background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 14px; padding: 12px 15px; display: flex; justify-content: space-between; align-items: center;">
+                                <div>
+                                    <span style="font-size: 11px; font-weight: 700; color: #1d4ed8; text-transform: uppercase;">Monthly Payroll</span>
+                                    <div id="staff-stat-payroll" style="font-size: 20px; font-weight: 900; color: #2563eb; margin-top: 2px;">₹0</div>
+                                </div>
+                                <div style="width: 38px; height: 38px; border-radius: 10px; background: #dbeafe; color: #2563eb; display: flex; align-items: center; justify-content: center; font-size: 18px;">
+                                    <i class="ph-bold ph-wallet"></i>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Row 1: Duty Status Filter Pills -->
+                        <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px;">
+                            <span style="font-size: 11.5px; font-weight: 700; color: var(--text-sub); margin-right: 2px;">Duty Status:</span>
+                            <button type="button" id="staff-duty-All" onclick="setStaffDutyFilter('All')" style="padding: 5px 13px; border-radius: 20px; border: none; background: #1e293b; color: #ffffff; font-family: 'Poppins', sans-serif; font-size: 11.5px; font-weight: 700; cursor: pointer;">All Staff</button>
+                            <button type="button" id="staff-duty-OnDuty" onclick="setStaffDutyFilter('OnDuty')" style="padding: 5px 13px; border-radius: 20px; border: 1px solid #bbf7d0; background: #f0fdf4; color: #15803d; font-family: 'Poppins', sans-serif; font-size: 11.5px; font-weight: 700; cursor: pointer;">🟢 On Duty</button>
+                            <button type="button" id="staff-duty-OffDuty" onclick="setStaffDutyFilter('OffDuty')" style="padding: 5px 13px; border-radius: 20px; border: 1px solid #fed7aa; background: #fff7ed; color: #c2410c; font-family: 'Poppins', sans-serif; font-size: 11.5px; font-weight: 700; cursor: pointer;">🟠 Off Duty</button>
+                        </div>
+
+                        <!-- Row 2: Role Filter Pills -->
+                        <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 18px; padding-bottom: 14px; border-bottom: 1px solid #f1f5f9;">
+                            <span style="font-size: 11.5px; font-weight: 700; color: var(--text-sub); margin-right: 2px;">Role:</span>
+                            <button type="button" class="staff-role-pill" data-role="All" onclick="setStaffRoleFilter('All', this)" style="padding: 5px 13px; border-radius: 20px; border: none; background: var(--primary); color: #ffffff; font-family: 'Poppins', sans-serif; font-size: 11.5px; font-weight: 700; cursor: pointer;">All Roles</button>
+                            <button type="button" class="staff-role-pill" data-role="Chef / Kitchen" onclick="setStaffRoleFilter('Chef / Kitchen', this)" style="padding: 5px 13px; border-radius: 20px; border: 1px solid #e2e8f0; background: #f8fafc; color: #475569; font-family: 'Poppins', sans-serif; font-size: 11.5px; font-weight: 700; cursor: pointer;">👨‍🍳 Chef / Kitchen</button>
+                            <button type="button" class="staff-role-pill" data-role="Waiter / Captain" onclick="setStaffRoleFilter('Waiter / Captain', this)" style="padding: 5px 13px; border-radius: 20px; border: 1px solid #e2e8f0; background: #f8fafc; color: #475569; font-family: 'Poppins', sans-serif; font-size: 11.5px; font-weight: 700; cursor: pointer;">🛎️ Waiter / Captain</button>
+                            <button type="button" class="staff-role-pill" data-role="Cashier / Manager" onclick="setStaffRoleFilter('Cashier / Manager', this)" style="padding: 5px 13px; border-radius: 20px; border: 1px solid #e2e8f0; background: #f8fafc; color: #475569; font-family: 'Poppins', sans-serif; font-size: 11.5px; font-weight: 700; cursor: pointer;">🧾 Cashier / Manager</button>
+                            <button type="button" class="staff-role-pill" data-role="Housekeeping" onclick="setStaffRoleFilter('Housekeeping', this)" style="padding: 5px 13px; border-radius: 20px; border: 1px solid #e2e8f0; background: #f8fafc; color: #475569; font-family: 'Poppins', sans-serif; font-size: 11.5px; font-weight: 700; cursor: pointer;">🧹 Housekeeping</button>
+                        </div>
+
+                        <!-- Gradient Staff Cards Grid -->
+                        <div id="staff-grid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(295px, 1fr)); gap: 16px; align-items: stretch;">
+                            <div style="grid-column: 1 / -1; padding: 50px 20px; text-align: center; color: var(--text-sub);">Loading staff directory...</div>
+                        </div>
+                    </div>
+
+                    <!-- Add / Edit Staff Modal -->
+                    <div id="staffItemModal" style="display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.65); backdrop-filter: blur(5px); z-index: 999999; align-items: center; justify-content: center; padding: 16px;">
+                        <div style="background: #ffffff; width: 430px; max-width: 95vw; border-radius: 22px; padding: 22px; box-shadow: 0 25px 60px rgba(0,0,0,0.3); position: relative;">
+                            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; padding-bottom: 12px; border-bottom: 1px dashed #e2e8f0;">
+                                <h3 id="staffModalTitle" style="margin: 0; font-size: 17px; font-weight: 800; color: #0f172a; display: flex; align-items: center; gap: 7px;">
+                                    <i class="ph-fill ph-user-plus" style="color: var(--primary);"></i> Add Staff Member
+                                </h3>
+                                <button type="button" onclick="closeStaffModal()" style="width: 32px; height: 32px; border-radius: 50%; border: 1px solid #e2e8f0; background: #f8fafc; color: #1e293b; font-size: 16px; font-weight: 800; cursor: pointer; display: flex; align-items: center; justify-content: center;">
+                                    <i class="ph-bold ph-x"></i>
+                                </button>
+                            </div>
+
+                            <input type="hidden" id="staffDocId">
+
+                            <div style="display: flex; flex-direction: column; gap: 12px;">
+                                <div>
+                                    <label style="font-size: 11.5px; font-weight: 700; color: #475569; display: block; margin-bottom: 4px;">Staff Full Name *</label>
+                                    <input type="text" id="staffNameInput" placeholder="e.g., Rahul Sharma" style="width: 100%; box-sizing: border-box; padding: 10px 12px; border-radius: 10px; border: 1px solid #cbd5e1; font-family: 'Poppins', sans-serif; font-size: 13px; outline: none;">
+                                </div>
+
+                                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                                    <div>
+                                        <label style="font-size: 11.5px; font-weight: 700; color: #475569; display: block; margin-bottom: 4px;">Role</label>
+                                        <select id="staffRoleInput" style="width: 100%; box-sizing: border-box; padding: 10px 10px; border-radius: 10px; border: 1px solid #cbd5e1; font-family: 'Poppins', sans-serif; font-size: 12.5px; background: #ffffff; outline: none;">
+                                            <option value="Chef / Kitchen">Chef / Kitchen</option>
+                                            <option value="Waiter / Captain">Waiter / Captain</option>
+                                            <option value="Cashier / Manager">Cashier / Manager</option>
+                                            <option value="Housekeeping">Housekeeping</option>
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label style="font-size: 11.5px; font-weight: 700; color: #475569; display: block; margin-bottom: 4px;">Shift Timing</label>
+                                        <select id="staffShiftInput" style="width: 100%; box-sizing: border-box; padding: 10px 10px; border-radius: 10px; border: 1px solid #cbd5e1; font-family: 'Poppins', sans-serif; font-size: 12.5px; background: #ffffff; outline: none;">
+                                            <option value="Full Day (10 AM - 10 PM)">Full Day (10 AM - 10 PM)</option>
+                                            <option value="Morning (8 AM - 4 PM)">Morning (8 AM - 4 PM)</option>
+                                            <option value="Evening (4 PM - 12 AM)">Evening (4 PM - 12 AM)</option>
+                                        </select>
+                                    </div>
+                                </div>
+
+                                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                                    <div>
+                                        <label style="font-size: 11.5px; font-weight: 700; color: #475569; display: block; margin-bottom: 4px;">Phone Number *</label>
+                                        <input type="tel" id="staffPhoneInput" placeholder="e.g., 9876543210" style="width: 100%; box-sizing: border-box; padding: 10px 12px; border-radius: 10px; border: 1px solid #cbd5e1; font-family: 'Poppins', sans-serif; font-size: 13px; outline: none;">
+                                    </div>
+                                    <div>
+                                        <label style="font-size: 11.5px; font-weight: 700; color: #475569; display: block; margin-bottom: 4px;">Monthly Salary (₹)</label>
+                                        <input type="number" id="staffSalaryInput" min="0" placeholder="e.g., 15000" style="width: 100%; box-sizing: border-box; padding: 10px 12px; border-radius: 10px; border: 1px solid #cbd5e1; font-family: 'Poppins', sans-serif; font-size: 13px; outline: none;">
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <label style="font-size: 11.5px; font-weight: 700; color: #475569; display: block; margin-bottom: 4px;">Current Duty Status</label>
+                                    <select id="staffDutyInput" style="width: 100%; box-sizing: border-box; padding: 10px 10px; border-radius: 10px; border: 1px solid #cbd5e1; font-family: 'Poppins', sans-serif; font-size: 12.5px; background: #ffffff; outline: none;">
+                                        <option value="true">🟢 On Duty (Active)</option>
+                                        <option value="false">🟠 Off Duty / On Leave</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div style="display: flex; gap: 10px; margin-top: 18px;">
+                                <button type="button" onclick="closeStaffModal()" style="flex: 0.4; padding: 11px; border-radius: 12px; border: 1px solid #cbd5e1; background: #f8fafc; color: #334155; font-family: 'Poppins', sans-serif; font-size: 13px; font-weight: 700; cursor: pointer;">Cancel</button>
+                                <button type="button" id="btnSaveStaff" onclick="saveStaffMember()" style="flex: 0.6; padding: 11px; border-radius: 12px; border: none; background: linear-gradient(135deg, #16a34a, #15803d); color: #ffffff; font-family: 'Poppins', sans-serif; font-size: 13px; font-weight: 800; cursor: pointer; box-shadow: 0 6px 16px rgba(22,163,74,0.25);">
+                                    Save Staff ✓
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ==================================
                      🔥 VIEW: ANALYTICS (FULL STATS)
                 ================================== -->
                 <div id="view-analytics" style="display: none; animation: modalPop 0.3s ease-out; width: 100%;">
