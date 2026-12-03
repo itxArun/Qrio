@@ -1183,12 +1183,14 @@ window.filterAdminMenu = () => {
         if (d.inStock === false) outTotal++;
     });
 
-    const elVeg = document.getElementById('menu-stat-veg');
-    const elNonVeg = document.getElementById('menu-stat-nonveg');
-    const elOut = document.getElementById('menu-stat-out');
-    if (elVeg) elVeg.innerText = vegTotal;
-    if (elNonVeg) elNonVeg.innerText = nonVegTotal;
-    if (elOut) elOut.innerText = outTotal;
+    const elTotal = document.getElementById('menu-stat-total');
+ const elVeg = document.getElementById('menu-stat-veg');
+ const elNonVeg = document.getElementById('menu-stat-nonveg');
+ const elOut = document.getElementById('menu-stat-out');
+ if (elTotal) elTotal.innerText = allMenuData.length;
+ if (elVeg) elVeg.innerText = vegTotal;
+ if (elNonVeg) elNonVeg.innerText = nonVegTotal;
+ if (elOut) elOut.innerText = outTotal;
 
     const searchInput = document.getElementById('adminSearchInput');
     const q = searchInput ? searchInput.value.trim().toLowerCase() : '';
