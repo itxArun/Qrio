@@ -691,11 +691,11 @@ window.initAdminData = function() {
 
             let paidBadgeHTML = '';
             if (!isPaid && data.paymentPending === true) {
-                paidBadgeHTML = `<span style="background:rgba(255, 159, 0, 0.15); color:var(--warning); border:1px solid var(--warning); padding:5px 12px; border-radius:10px; font-size:11px; font-weight:800; display:flex; align-items:center; gap:4px; animation: pulse 1s infinite;"><i class="ph-bold ph-spinner ph-spin"></i> Verify Payment</span>`;
+                paidBadgeHTML = `<span style="background:#fef3c7; color:#b45309; border:1px solid #f59e0b; padding:4px 10px; border-radius:20px; font-size:10.5px; font-weight:800; display:inline-flex; align-items:center; gap:4px;"><i class="ph-bold ph-spinner ph-spin"></i> VERIFY UPI</span>`;
             } else if (isPaid) {
-                paidBadgeHTML = `<button onclick="toggleOrderPayment('${data.docId}', true, event)" class="paid-active">PAID</button>`;
+                paidBadgeHTML = `<button type="button" onclick="toggleOrderPayment('${data.docId}', true, event)" style="background:#16a34a; color:#ffffff; border:none; padding:4px 11px; border-radius:20px; font-size:10.5px; font-weight:800; cursor:pointer; display:inline-flex; align-items:center; gap:4px;"><i class="ph-fill ph-credit-card"></i> PAID</button>`;
             } else {
-                paidBadgeHTML = `<button onclick="toggleOrderPayment('${data.docId}', false, event)">UNPAID</button>`;
+                paidBadgeHTML = `<button type="button" onclick="toggleOrderPayment('${data.docId}', false, event)" style="background:#ef4444; color:#ffffff; border:none; padding:4px 11px; border-radius:20px; font-size:10.5px; font-weight:800; cursor:pointer; display:inline-flex; align-items:center; gap:4px;"><i class="ph-fill ph-credit-card"></i> UNPAID</button>`;
             }
 
             const headerAndItemsBox = `
@@ -715,8 +715,8 @@ window.initAdminData = function() {
                         ${dietPillHtml}
                     </div>
 
-                    <!-- Original Sliding Paid / Unpaid Toggle Switch -->
-                    <div class="card-badge-row" style="margin-bottom:10px;">${paidBadgeHTML}</div>
+                    <!-- Payment Status Pill -->
+                    <div style="margin-bottom:10px;">${paidBadgeHTML}</div>
 
                     <!-- Inner White Items + Total Box -->
                     <div style="background:rgba(255,255,255,0.92); border:1px solid rgba(0,0,0,0.06); border-radius:14px; padding:10px 12px;">
