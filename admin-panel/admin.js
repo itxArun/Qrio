@@ -142,6 +142,7 @@ onAuthStateChanged(auth, async (user) => {
                 // 🌉 UNIVERSAL CATCHER: Har database field ko support karega
                 window.currentRestaurantId = merchantData.clientId || merchantData.hotelId || merchantData.restaurantId || merchantData.id; 
                 const realName = merchantData.clientName || merchantData.hotelName || merchantData.restaurantName || merchantData.name || "Qrio Partner";
+                window.currentRestaurantName = realName;
 
                 const brandLogos = document.querySelectorAll('#admin-restaurant-name, #qr-brand-name, .brand-logo');
                 brandLogos.forEach(el => el.innerText = realName);
@@ -155,6 +156,8 @@ onAuthStateChanged(auth, async (user) => {
 
             } else {
                 localStorage.removeItem('pos_is_logged_in');
+                window.currentRestaurantId = null;
+ window.currentRestaurantName = null;
                 if (shield) shield.remove();
                 await signOut(auth);
                 window.showLoginError("No Qrio Restaurant Profile linked with this Account!");
@@ -2357,230 +2360,470 @@ window.confirmAddNewTable = async () => {
 };
 
 // =======================================================
-// 🎛️ GLOBAL STATE FOR TABLE GRID (Intelligent Auto-Fluid)
+// 🎛️ FLOOR FILTER & STRICT MULTI-TENANT BRAND NAME HELPER
 // =======================================================
-if (!window.currentTableSize) window.currentTableSize = 'medium';
+window.currentTableFilter = 'All';
 
-window.toggleTableSize = () => {
-    if (window.currentTableSize === 'medium') window.currentTableSize = 'small';
-    else if (window.currentTableSize === 'small') window.currentTableSize = 'large';
-    else window.currentTableSize = 'medium';
-    window.renderTables(); 
+window.getLoggedInRestaurantName = () => {
+    if (window.currentRestaurantName && window.currentRestaurantName.trim() !== '') {
+        return window.currentRestaurantName.trim();
+    }
+    const headerBrand = document.getElementById('admin-restaurant-name');
+    if (headerBrand && headerBrand.innerText && headerBrand.innerText.trim() !== '' && headerBrand.innerText.trim() !== 'Loading...') {
+        return headerBrand.innerText.trim();
+    }
+    const cached = localStorage.getItem('crave_hotel_name_cache');
+    return (cached && cached.trim() !== '') ? cached.trim() : 'Qrio Partner';
+};
+
+window.setTableFloorFilter = (filter) => {
+    window.currentTableFilter = filter;
+    const activeStyles = {
+        All: { bg: '#1e293b', color: '#ffffff', border: 'none' },
+        Available: { bg: '#16a34a', color: '#ffffff', border: '1px solid #16a34a' },
+        Dining: { bg: '#ea580c', color: '#ffffff', border: '1px solid #ea580c' },
+        Paid: { bg: '#2563eb', color: '#ffffff', border: '1px solid #2563eb' }
+    };
+    const idleStyles = {
+        All: { bg: '#f1f5f9', color: '#334155', border: 'none' },
+        Available: { bg: '#f0fdf4', color: '#15803d', border: '1px solid #bbf7d0' },
+        Dining: { bg: '#fff7ed', color: '#c2410c', border: '1px solid #fed7aa' },
+        Paid: { bg: '#eff6ff', color: '#1d4ed8', border: '1px solid #bfdbfe' }
+    };
+
+    ['All', 'Available', 'Dining', 'Paid'].forEach(key => {
+        const btn = document.getElementById('tbl-filter-' + key);
+        if (!btn) return;
+        const cfg = (key === filter) ? activeStyles[key] : idleStyles[key];
+        btn.style.background = cfg.bg;
+        btn.style.color = cfg.color;
+        btn.style.border = cfg.border;
+    });
+    window.renderTables();
 };
 
 // =======================================================
-// 🚦 VIP SMART TABLE RENDERER (PERFECT RESPONSIVE)
+// 🚦 PRO GRADIENT TABLE & QR RENDERER (NO SIZE BUTTON)
 // =======================================================
 window.renderTables = () => {
     const grid = document.getElementById('tables-grid');
     if (!grid) return;
-    
-    grid.style.paddingBottom = '120px';
-
-    let minWidth = '145px'; 
-    let sizeText = 'Medium (4/Row)';
-    let scaleFont = 0.9;
-
-    if (window.currentTableSize === 'small') {
-        minWidth = '105px';  
-        sizeText = 'Small 📱 (6/Row)';
-        scaleFont = 0.72; 
-    } else if (window.currentTableSize === 'large') {
-        minWidth = '220px'; 
-        sizeText = 'Large 💻 (3/Row)';
-        scaleFont = 1.1;
-    }
 
     grid.style.display = 'grid';
-    grid.style.gridTemplateColumns = `repeat(auto-fill, minmax(${minWidth}, 1fr))`; 
-    grid.style.gap = '12px';
-    grid.style.alignItems = 'start'; 
-    grid.innerHTML = ''; 
+    grid.style.gridTemplateColumns = 'repeat(auto-fill, minmax(255px, 1fr))';
+    grid.style.gap = '16px';
+    grid.style.alignItems = 'stretch';
+    grid.style.paddingBottom = '40px';
+    grid.innerHTML = '';
 
-    const controlsHtml = `
-        <div style="grid-column: 1 / -1; display: flex; justify-content: flex-end; margin-bottom: 5px;">
-            <button onclick="toggleTableSize()" style="background: #ffffff; border: 1px solid #ddd; padding: 8px 16px; border-radius: 20px; font-size: 13px; font-weight: 800; color: #333; cursor: pointer; display: flex; align-items: center; gap: 6px; box-shadow: 0 4px 10px rgba(0,0,0,0.05); transition: 0.2s;">
-                <i class="ph-bold ph-squares-four" style="color: var(--primary, #E53935);"></i> Size: ${sizeText}
-            </button>
+    let totalTables = window.restaurantTables.length;
+    let availableCount = 0;
+    let diningCount = 0;
+    let floorRunningBill = 0;
+
+    const enrichedTables = [...window.restaurantTables]
+        .sort((a, b) => a.number - b.number)
+        .map(table => {
+            const tableNum = table.number;
+            const activeOrders = window.allOrdersMaster ? window.allOrdersMaster.filter(o =>
+                o.tableNumber == tableNum &&
+                (o.status === 'New' || o.status === 'Accepted' || o.status === 'Preparing' || o.status === 'Ready' || o.status === 'Served')
+            ) : [];
+
+            let tableStatus = 'Available';
+            let totalUnpaid = 0;
+            let paidOrdersToClear = [];
+            let totalItemsCount = 0;
+            let custName = '';
+            let custPhone = '';
+            let diningStartTime = null;
+
+            if (activeOrders.length > 0) {
+                const oldestOrder = activeOrders.reduce((prev, curr) => {
+                    if (!prev.timestamp) return curr;
+                    if (!curr.timestamp) return prev;
+                    return (prev.timestamp.toDate() < curr.timestamp.toDate()) ? prev : curr;
+                });
+                if (oldestOrder.timestamp) diningStartTime = oldestOrder.timestamp.toDate().getTime();
+
+                const firstOrder = activeOrders[0];
+                if (firstOrder.customerName && firstOrder.customerName !== 'N/A') custName = firstOrder.customerName;
+                if (firstOrder.customerPhone && firstOrder.customerPhone !== 'N/A') custPhone = firstOrder.customerPhone;
+
+                activeOrders.forEach(o => {
+                    if (o.isPaid !== true) totalUnpaid += (Number(o.totalAmount) || 0);
+                    else paidOrdersToClear.push(o.docId);
+                    if (o.items) o.items.forEach(item => totalItemsCount += (Number(item.qty) || 1));
+                });
+
+                if (totalUnpaid > 0) {
+                    tableStatus = 'Dining';
+                    diningCount++;
+                    floorRunningBill += totalUnpaid;
+                } else if (paidOrdersToClear.length > 0) {
+                    tableStatus = 'Paid';
+                } else {
+                    availableCount++;
+                }
+            } else {
+                availableCount++;
+            }
+
+            return {
+                ...table,
+                tableStatus,
+                totalUnpaid,
+                paidOrdersToClear,
+                totalItemsCount,
+                custName,
+                custPhone,
+                diningStartTime
+            };
+        });
+
+    const elTotal = document.getElementById('table-stat-total');
+    const elAvail = document.getElementById('table-stat-available');
+    const elDining = document.getElementById('table-stat-dining');
+    const elBill = document.getElementById('table-stat-bill');
+    if (elTotal) elTotal.innerText = totalTables;
+    if (elAvail) elAvail.innerText = availableCount;
+    if (elDining) elDining.innerText = diningCount;
+    if (elBill) elBill.innerText = '₹' + floorRunningBill.toLocaleString('en-IN');
+
+    const visibleTables = enrichedTables.filter(t =>
+        window.currentTableFilter === 'All' || t.tableStatus === window.currentTableFilter
+    );
+
+    if (visibleTables.length === 0) {
+        grid.innerHTML = `
+            <div style="grid-column: 1 / -1; padding: 55px 20px; text-align: center; color: var(--text-sub);">
+                <i class="ph-duotone ph-squares-four" style="font-size: 46px; color: #94a3b8; display: block; margin-bottom: 10px;"></i>
+                <strong style="font-size: 15px; color: var(--text-main); display: block;">No Tables in This View</strong>
+                <span style="font-size: 13px;">Click "+ Add New Table" or switch floor filter above.</span>
+            </div>`;
+        return;
+    }
+
+    visibleTables.forEach(t => {
+        const tableNum = t.number;
+        const formattedNum = String(tableNum).padStart(2, '0');
+        const isAvailable = t.tableStatus === 'Available';
+        const isPaid = t.tableStatus === 'Paid';
+
+        const cardBg = isAvailable
+            ? 'linear-gradient(180deg, #dcfce7 0%, #f0fdf4 28%, #ffffff 65%)'
+            : (isPaid
+                ? 'linear-gradient(180deg, #dbeafe 0%, #eff6ff 28%, #ffffff 65%)'
+                : 'linear-gradient(180deg, #ffedd5 0%, #fff7ed 28%, #ffffff 65%)');
+        const borderCol = isAvailable ? '#22c55e' : (isPaid ? '#3b82f6' : '#f97316');
+
+        const statusPill = isAvailable
+            ? `<span style="background:#16a34a; color:#ffffff; padding:3px 10px; border-radius:20px; font-size:10px; font-weight:800; display:inline-flex; align-items:center; gap:4px; letter-spacing:0.3px;"><i class="ph-fill ph-check-circle"></i> AVAILABLE</span>`
+            : (isPaid
+                ? `<span style="background:#2563eb; color:#ffffff; padding:3px 10px; border-radius:20px; font-size:10px; font-weight:800; display:inline-flex; align-items:center; gap:4px; letter-spacing:0.3px;"><i class="ph-fill ph-seal-check"></i> BILL PAID</span>`
+                : `<span style="background:#ea580c; color:#ffffff; padding:3px 10px; border-radius:20px; font-size:10px; font-weight:800; display:inline-flex; align-items:center; gap:4px; letter-spacing:0.3px;"><i class="ph-fill ph-fork-knife"></i> DINING</span>`);
+
+        const timerAndItemsBadge = (!isAvailable && t.diningStartTime)
+            ? `<div style="display:flex; align-items:center; gap:4px;">
+                   <span style="background:rgba(255,255,255,0.9); border:1px solid rgba(0,0,0,0.08); color:#c2410c; padding:3px 7px; border-radius:10px; font-size:10.5px; font-weight:800; display:inline-flex; align-items:center; gap:3px;">
+                       <i class="ph-bold ph-hourglass-high"></i> <span class="live-dining-timer" data-start="${t.diningStartTime}">00:00</span>
+                   </span>
+                   ${t.totalItemsCount > 0 ? `<span style="background:rgba(255,255,255,0.9); border:1px solid rgba(0,0,0,0.08); color:#334155; padding:3px 7px; border-radius:10px; font-size:10.5px; font-weight:800;">🍽️ ${t.totalItemsCount}</span>` : ''}
+               </div>`
+            : `<button type="button" onclick="event.stopPropagation(); deleteTable('${t.id}')" title="Delete Table" style="background:rgba(255,255,255,0.85); color:#dc2626; border:1px solid #fecaca; width:28px; height:28px; border-radius:8px; font-size:13px; cursor:pointer; display:inline-flex; align-items:center; justify-content:center;">
+                   <i class="ph-bold ph-trash"></i>
+               </button>`;
+
+        let centerBodyHtml = '';
+        if (isAvailable) {
+            centerBodyHtml = `
+                <div style="text-align:center; padding:12px 0;">
+                    <div style="font-size:32px; font-weight:900; color:#0f172a; letter-spacing:-0.8px; line-height:1;">T-${formattedNum}</div>
+                    <div style="font-size:11.5px; font-weight:700; color:#15803d; margin-top:6px;">Ready for Walk-in / QR</div>
+                </div>`;
+        } else if (isPaid) {
+            centerBodyHtml = `
+                <div style="text-align:center; padding:8px 0;">
+                    <div style="font-size:30px; font-weight:900; color:#0f172a; letter-spacing:-0.8px; line-height:1;">T-${formattedNum}</div>
+                    <div style="background:rgba(255,255,255,0.92); border:1px solid #bfdbfe; border-radius:12px; padding:8px 10px; margin-top:8px;">
+                        <div style="font-size:13px; font-weight:900; color:#1d4ed8;">PAYMENT SETTLED ✓</div>
+                        ${t.custName ? `<div style="font-size:11px; font-weight:600; color:#475569; margin-top:2px;">👤 ${t.custName}</div>` : ''}
+                    </div>
+                </div>`;
+        } else {
+            centerBodyHtml = `
+                <div style="text-align:center; padding:6px 0;">
+                    <div style="font-size:30px; font-weight:900; color:#0f172a; letter-spacing:-0.8px; line-height:1;">T-${formattedNum}</div>
+                    <div style="background:rgba(255,255,255,0.94); border:1px solid #fed7aa; border-radius:12px; padding:8px 10px; margin-top:8px;">
+                        <div style="font-size:10px; font-weight:700; color:#64748b; text-transform:uppercase;">Running Bill</div>
+                        <div style="font-size:20px; font-weight:900; color:#ea580c; line-height:1.15;">₹${t.totalUnpaid.toLocaleString('en-IN')}</div>
+                        ${(t.custName || t.custPhone) ? `<div style="font-size:11px; font-weight:600; color:#475569; margin-top:4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${t.custName ? '👤 ' + t.custName : ''} ${t.custPhone ? '• ' + t.custPhone : ''}</div>` : ''}
+                    </div>
+                </div>`;
+        }
+
+        let footerButtonsHtml = '';
+        if (isAvailable) {
+            footerButtonsHtml = `
+                <button type="button" onclick="event.stopPropagation(); openTableQRModal(${tableNum})" style="width:100%; background:#ffffff; color:#0f172a; border:1px solid #cbd5e1; padding:8px 12px; border-radius:10px; font-size:12px; font-weight:800; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; gap:6px; box-shadow:0 2px 6px rgba(0,0,0,0.04);">
+                    <i class="ph-bold ph-qr-code" style="color:#16a34a; font-size:16px;"></i> Table QR
+                </button>`;
+        } else if (isPaid) {
+            footerButtonsHtml = `
+                <button type="button" onclick="event.stopPropagation(); openTableQRModal(${tableNum})" title="Table QR" style="background:#ffffff; color:#1e293b; border:1px solid #cbd5e1; padding:8px 10px; border-radius:10px; font-size:15px; cursor:pointer; display:inline-flex; align-items:center; justify-content:center;">
+                    <i class="ph-bold ph-qr-code"></i>
+                </button>
+                <button type="button" onclick="event.stopPropagation(); forceClearTable('${t.paidOrdersToClear.join(',')}')" style="flex:1; background:#2563eb; color:#ffffff; border:none; padding:8px 12px; border-radius:10px; font-size:12px; font-weight:800; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; gap:5px;">
+                    <i class="ph-bold ph-broom"></i> Clear Table
+                </button>`;
+        } else {
+            footerButtonsHtml = `
+                <button type="button" onclick="event.stopPropagation(); openTableQRModal(${tableNum})" title="Table QR" style="background:#ffffff; color:#1e293b; border:1px solid #cbd5e1; padding:8px 10px; border-radius:10px; font-size:15px; cursor:pointer; display:inline-flex; align-items:center; justify-content:center;">
+                    <i class="ph-bold ph-qr-code"></i>
+                </button>
+                <button type="button" onclick="event.stopPropagation(); viewTableDetails(${tableNum})" style="flex:1; background:#ea580c; color:#ffffff; border:none; padding:8px 12px; border-radius:10px; font-size:12px; font-weight:800; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; gap:5px;">
+                    <i class="ph-bold ph-receipt"></i> View / Settle
+                </button>`;
+        }
+
+        grid.insertAdjacentHTML('beforeend', `
+            <div class="premium-hover" onclick="if(!${isAvailable}) viewTableDetails(${tableNum})" style="background:${cardBg}; border:1.5px solid ${borderCol}; border-radius:18px; padding:14px; display:flex; flex-direction:column; justify-content:space-between; box-shadow:0 6px 18px rgba(0,0,0,0.04); cursor:${isAvailable ? 'default' : 'pointer'}; transition:0.2s;">
+                <div>
+                    <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:6px;">
+                        ${statusPill}
+                        ${timerAndItemsBadge}
+                    </div>
+                    ${centerBodyHtml}
+                </div>
+                <div style="margin-top:10px; padding-top:10px; border-top:1px dashed rgba(0,0,0,0.1); display:flex; gap:6px; align-items:center;">
+                    ${footerButtonsHtml}
+                </div>
+            </div>
+        `);
+    });
+};
+
+// =======================================================
+// 📱 BRANDED TABLE TENT QR POPUP (LOCKED TO LOGGED-IN HOTEL)
+// =======================================================
+window.closeTableQRModal = () => {
+    const existing = document.getElementById('qrioBrandedTableQRModal');
+    if (existing) existing.remove();
+};
+
+window.buildTableMenuLink = (tableNum) => {
+    const restId = window.currentRestaurantId || localStorage.getItem('crave_restaurant_id_cache');
+    if (!restId) return '';
+    const currentOrigin = window.location.origin;
+    const pathParts = window.location.pathname.split('/');
+    pathParts.pop();
+    pathParts.pop();
+    const basePath = pathParts.join('/');
+    return `${currentOrigin}${basePath}/menu/index.html?rest=${encodeURIComponent(restId)}&table=${encodeURIComponent(tableNum)}`;
+};
+
+window.openTableQRModal = (tableNum) => {
+    window.closeTableQRModal();
+
+    const hotelName = window.getLoggedInRestaurantName();
+    const qrUrl = window.buildTableMenuLink(tableNum);
+    if (!qrUrl) {
+        alert("Restaurant profile abhi load ho raha hai, कृपया 2 second baad try karein.");
+        return;
+    }
+
+    const overlay = document.createElement('div');
+    overlay.id = 'qrioBrandedTableQRModal';
+    overlay.style.cssText = 'position:fixed; inset:0; background:rgba(15,23,42,0.68); backdrop-filter:blur(5px); z-index:999999; display:flex; align-items:center; justify-content:center; padding:16px; animation:modalPop 0.2s ease-out;';
+    overlay.onclick = (e) => {
+        if (e.target === overlay) window.closeTableQRModal();
+    };
+
+    const formattedTable = String(tableNum).padStart(2, '0');
+
+    overlay.innerHTML = `
+        <div style="background:#ffffff; width:380px; max-width:95vw; border-radius:24px; padding:20px; box-shadow:0 25px 60px rgba(0,0,0,0.35); position:relative; text-align:center;">
+            <!-- Modal Header -->
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+                <span style="font-size:12px; font-weight:800; color:#475569; letter-spacing:0.4px; display:flex; align-items:center; gap:6px;">
+                    <i class="ph-bold ph-qr-code" style="color:var(--primary); font-size:16px;"></i> BRANDED TABLE QR
+                </span>
+                <button type="button" onclick="closeTableQRModal()" style="width:32px; height:32px; border-radius:50%; border:1px solid #e2e8f0; background:#f8fafc; color:#1e293b; font-size:16px; font-weight:800; cursor:pointer; display:flex; align-items:center; justify-content:center;">
+                    <i class="ph-bold ph-x"></i>
+                </button>
+            </div>
+
+            <!-- Printable Branded Tent Card Preview -->
+            <div id="branded-tent-preview" style="border:2px solid #e2e8f0; border-radius:20px; overflow:hidden; background:#ffffff; box-shadow:0 10px 25px rgba(0,0,0,0.06); margin-bottom:16px;">
+                <div style="background:linear-gradient(135deg, #0f172a 0%, #1e293b 100%); color:#ffffff; padding:18px 14px 16px 14px;">
+                    <div style="font-size:10px; font-weight:800; letter-spacing:1.8px; color:#fb923c; text-transform:uppercase; margin-bottom:4px;">DIGITAL MENU & ORDERING</div>
+                    <div style="font-size:21px; font-weight:900; letter-spacing:0.5px; line-height:1.2; word-break:break-word;">${hotelName.toUpperCase()}</div>
+                </div>
+
+                <div style="padding:20px 16px 18px 16px; background:linear-gradient(180deg, #fff7ed 0%, #ffffff 45%);">
+                    <div id="branded-qr-code-box" style="width:204px; height:204px; margin:0 auto; padding:10px; background:#ffffff; border-radius:16px; border:2px solid #fed7aa; display:flex; align-items:center; justify-content:center; box-shadow:0 6px 18px rgba(234,88,12,0.1);"></div>
+
+                    <div style="margin-top:14px; display:inline-block; background:linear-gradient(135deg, #FF6B00, #FF3B30); color:#ffffff; padding:7px 22px; border-radius:30px; font-size:17px; font-weight:900; letter-spacing:0.8px; box-shadow:0 6px 14px rgba(255,107,0,0.28);">
+                        TABLE ${formattedTable}
+                    </div>
+
+                    <div style="margin-top:10px; font-size:11.5px; font-weight:700; color:#475569;">
+                        📱 Scan QR with Phone Camera to Order Food
+                    </div>
+                </div>
+            </div>
+
+            <!-- Action Buttons -->
+            <div style="display:flex; gap:8px;">
+                <button type="button" onclick="printBrandedTableQR(${tableNum})" style="flex:0.42; background:#f1f5f9; color:#1e293b; border:1px solid #cbd5e1; padding:11px 12px; border-radius:12px; font-size:12.5px; font-weight:800; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; gap:6px;">
+                    <i class="ph-bold ph-printer" style="font-size:16px;"></i> Print
+                </button>
+                <button type="button" onclick="downloadBrandedTableQR(${tableNum})" style="flex:0.58; background:linear-gradient(135deg, #16a34a, #15803d); color:#ffffff; border:none; padding:11px 14px; border-radius:12px; font-size:12.5px; font-weight:800; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; gap:6px; box-shadow:0 6px 16px rgba(22,163,74,0.28);">
+                    <i class="ph-bold ph-download-simple" style="font-size:16px;"></i> Download PNG
+                </button>
+            </div>
         </div>
     `;
-    grid.insertAdjacentHTML('beforeend', controlsHtml);
 
-    window.restaurantTables.sort((a,b) => a.number - b.number).forEach(table => {
-        const tableNum = table.number;
-        
-        let activeOrders = window.allOrdersMaster ? window.allOrdersMaster.filter(o => 
-            o.tableNumber == tableNum && 
-            (o.status === 'New' || o.status === 'Accepted' || o.status === 'Preparing' || o.status === 'Ready' || o.status === 'Served')
-        ) : [];
-        
-        let tableStatus = 'Available';
-        let cardBg = '#F8F9FA';    
-        let cardBorder = '1px solid #E9ECEF';  
-        let shadow = '0 4px 10px rgba(0,0,0,0.04)';
-        let totalUnpaid = 0;
-        let paidOrdersToClear = []; 
-       let totalItemsCount = 0;
-        let custName = '';
-        let custPhone = '';
-        let diningStartTime = null;
-        
-        if (activeOrders.length > 0) {
-            // 🔥 NAYA LOGIC: Find the exact time they placed their first order
-            const oldestOrder = activeOrders.reduce((prev, curr) => {
-                if (!prev.timestamp) return curr;
-                if (!curr.timestamp) return prev;
-                return (prev.timestamp.toDate() < curr.timestamp.toDate()) ? prev : curr;
-            });
-            if(oldestOrder.timestamp) diningStartTime = oldestOrder.timestamp.toDate().getTime();
+    document.body.appendChild(overlay);
 
-            const firstOrder = activeOrders[0];
-            if(firstOrder.customerName && firstOrder.customerName !== 'N/A') custName = firstOrder.customerName;
-            if(firstOrder.customerPhone && firstOrder.customerPhone !== 'N/A') custPhone = firstOrder.customerPhone;
-            activeOrders.forEach(o => {
-                if (o.isPaid !== true) totalUnpaid += (o.totalAmount || 0);
-                else paidOrdersToClear.push(o.docId);
-                if(o.items) o.items.forEach(item => totalItemsCount += item.qty);
-            });
-            
-            if (totalUnpaid > 0) {
-                tableStatus = 'Dining';
-                cardBg = '#FFF5EB';    
-                cardBorder = '1px solid #FFD8A8';  
-                shadow = '0 6px 15px rgba(255, 159, 0, 0.12)';
-            } else if (paidOrdersToClear.length > 0) {
-                tableStatus = 'Paid';
-                cardBg = '#E7F5FF';    
-                cardBorder = '1px solid #A5D8FF';  
-                shadow = '0 6px 15px rgba(0, 122, 255, 0.12)';
-            }
-        }
-
-     let statusHtml = '';
-        let topLeftButton = ''; 
-        let viewDetailsBtn = '';
-        
-        // 🔥 NAYA LOGIC: Live Dining Timer Box (Top Left Corner)
-        if (tableStatus === 'Dining' && diningStartTime) {
-            topLeftButton = `
-            <div style="position: absolute; top: 8px; left: 8px; background: rgba(253, 126, 20, 0.1); border: 1px dashed rgba(253, 126, 20, 0.4); color: #FD7E14; padding: 4px 6px; border-radius: 6px; font-size: ${10 * scaleFont}px; font-weight: 800; display: flex; align-items: center; gap: 4px; z-index: 10;">
-                <i class="ph-bold ph-hourglass-high"></i>
-                <span class="live-dining-timer" data-start="${diningStartTime}">00:00</span>
-            </div>`;
-        }
-        
-        if (tableStatus === 'Available') {
-            statusHtml = `<div style="font-size: ${12 * scaleFont}px; color: #ADB5BD; font-weight: 800; margin-top: 5px; text-transform: uppercase;">Available</div>`;
-        } else if (tableStatus === 'Paid') {
-            statusHtml = `<div style="font-size: ${14 * scaleFont}px; color: #228BE6; font-weight: 900; margin-top: 2px;">PAID ✓</div>`;
-        } else {
-            statusHtml = `<div style="font-size: ${16 * scaleFont}px; color: #FD7E14; font-weight: 900; margin-top: 2px;">₹${totalUnpaid}</div>`;
-        }
-        
-        const threeDotMenu = `
-            <div style="position: absolute; top: 8px; right: 8px; z-index: 20;">
-                <button onclick="event.stopPropagation(); toggleTableMenu(${tableNum}, event)" style="background: transparent; border: none; color: #868E96; width: ${28 * scaleFont}px; height: ${28 * scaleFont}px; border-radius: 50%; display: flex; align-items: center; justify-content: center; cursor: pointer; font-size: ${20 * scaleFont}px;">
-                    <i class="ph-bold ph-dots-three-vertical"></i>
-                </button>
-                
-                <div id="table-menu-${tableNum}" class="table-dropdown" style="display: none; position: absolute; top: 30px; right: 0; background: #ffffff; border: 1px solid #eee; box-shadow: 0 10px 25px rgba(0,0,0,0.1); border-radius: 10px; padding: 6px; width: 120px; z-index: 30;">
-                    <button onclick="event.stopPropagation(); safeDownloadTableQR(${tableNum}); toggleTableMenu(${tableNum}, event)" style="width: 100%; text-align: left; background: transparent; border: none; padding: 8px; font-size: 12px; font-weight: 700; color: #343A40; cursor: pointer; border-radius: 6px; display: flex; align-items: center; gap: 8px;">
-                        <i class="ph-bold ph-qr-code"></i> Get QR
-                    </button>
-                    <button onclick="event.stopPropagation(); deleteTable('${table.id}'); toggleTableMenu(${tableNum}, event)" style="width: 100%; text-align: left; background: transparent; border: none; padding: 8px; font-size: 12px; font-weight: 700; color: #FA5252; cursor: pointer; border-radius: 6px; display: flex; align-items: center; gap: 8px; margin-top: 2px;">
-                        <i class="ph-bold ph-trash"></i> Delete
-                    </button>
-                </div>
-            </div>
-        `;
-
-        let customerInfoHtml = '';
-        if(custName || custPhone) {
-            customerInfoHtml = `
-                <div style="font-size: ${9 * scaleFont}px; font-weight: 800; color: #868E96; margin-top: 4px; background: rgba(0,0,0,0.04); padding: 4px; border-radius: 8px; width: 85%; line-height: 1.3; overflow: hidden;">
-                    ${custName ? `<div style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-transform: capitalize;"><i class="ph-fill ph-user"></i> ${custName}</div>` : ''}
-                    ${custPhone ? `<div style="white-space: nowrap; margin-top: 1px;"><i class="ph-fill ph-phone"></i> ${custPhone}</div>` : ''}
-                </div>
-            `;
-        }
-
-        const cardHtml = `
-            <div class="table-card" id="table-card-${tableNum}" onclick="if('${tableStatus}' !== 'Available') viewTableDetails(${tableNum})" style="position: relative; background: ${cardBg}; border: ${cardBorder}; box-shadow: ${shadow}; border-radius: 16px; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; width: 100%; aspect-ratio: 1 / 1; overflow: hidden; box-sizing: border-box; transition: transform 0.2s ease;">
-                ${topLeftButton}
-                ${threeDotMenu}
-                ${totalItemsCount > 0 ? `<div style="position: absolute; top: 8px; left: 50%; transform: translateX(-50%); font-size: ${8 * scaleFont}px; font-weight: 800; color: #FD7E14; background: rgba(253, 126, 20, 0.1); padding: 2px 6px; border-radius: 10px;"><i class="ph-bold ph-cooking-pot"></i> ${totalItemsCount}</div>` : ''}
-                <div class="table-number" style="font-size: ${24 * scaleFont}px; font-weight: 900; color: #212529; letter-spacing: -1px; margin-top: 5px;">T-${tableNum}</div>
-                ${customerInfoHtml}
-                ${statusHtml}
-                ${viewDetailsBtn}
-            </div>
-        `;
-        grid.insertAdjacentHTML('beforeend', cardHtml);
-    });
-};
-
-// =======================================================
-// ⚙️ TOGGLE 3-DOT MENU LOGIC
-// =======================================================
-window.toggleTableMenu = (tableNum, event) => {
-    if(event) event.stopPropagation();
-    document.querySelectorAll('.table-dropdown').forEach(menu => {
-        if (menu.id !== `table-menu-${tableNum}`) menu.style.display = 'none';
-    });
-    const menu = document.getElementById(`table-menu-${tableNum}`);
-    if(menu) menu.style.display = menu.style.display === 'none' ? 'block' : 'none';
-};
-
-document.addEventListener('click', (e) => {
-    if (!e.target.closest('.table-dropdown') && !e.target.closest('.ph-dots-three-vertical')) {
-        document.querySelectorAll('.table-dropdown').forEach(menu => menu.style.display = 'none');
-    }
-});
-
-// =======================================================
-// 📸 100% WORKING QR DOWNLOADER
-// =======================================================
-window.safeDownloadTableQR = async (tableNum) => {
-    try {
-        if(typeof window.showToast === 'function') window.showToast("Generating QR...");
-        
-        // NAYA LOGIC: Folder structure fix
-        const currentOrigin = window.location.origin;
-        let pathParts = window.location.pathname.split('/');
-        pathParts.pop(); pathParts.pop();
-        const basePath = pathParts.join('/');
-        
-        const restId = window.currentRestaurantId || 'rest_001';
-        const qrUrl = `${currentOrigin}${basePath}/menu/index.html?rest=${restId}&table=${tableNum}`;
-        const apiUrl = `https://api.qrserver.com/v1/create-qr-code/?size=512x512&data=${encodeURIComponent(qrUrl)}&margin=10`;
-
-        const response = await fetch(apiUrl);
-        if (!response.ok) throw new Error("API failed");
-        
-        const blob = await response.blob();
-        const blobUrl = URL.createObjectURL(blob);
-        
-        const link = document.createElement('a');
-        link.href = blobUrl;
-        link.download = `Table_${tableNum}_FoodVilla_QR.png`;
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-        URL.revokeObjectURL(blobUrl);
-
-   } catch(err) {
-        console.error("Direct download failed, opening in new tab:", err);
-        
-        const currentOrigin = window.location.origin;
-        let pathParts = window.location.pathname.split('/');
-        pathParts.pop(); pathParts.pop();
-        const basePath = pathParts.join('/');
-        
-        const restId = window.currentRestaurantId || 'rest_001';
-        const fallbackUrl = `https://api.qrserver.com/v1/create-qr-code/?size=512x512&data=${encodeURIComponent(currentOrigin + basePath + "/menu/index.html?rest=" + restId + "&table=" + tableNum)}`;
-        window.open(fallbackUrl, '_blank');
+    const qrBox = document.getElementById('branded-qr-code-box');
+    if (qrBox && typeof QRCode !== 'undefined') {
+        new QRCode(qrBox, {
+            text: qrUrl,
+            width: 180,
+            height: 180,
+            colorDark: '#0f172a',
+            colorLight: '#ffffff',
+            correctLevel: QRCode.CorrectLevel.H
+        });
     }
 };
+
+window.downloadBrandedTableQR = (tableNum) => {
+    const hotelName = window.getLoggedInRestaurantName().toUpperCase();
+    const formattedTable = String(tableNum).padStart(2, '0');
+    const qrCanvas = document.querySelector('#branded-qr-code-box canvas');
+    const qrImg = document.querySelector('#branded-qr-code-box img');
+    const qrSource = qrCanvas || qrImg;
+
+    if (!qrSource) {
+        alert("QR abhi generate ho raha hai, कृपया ek second baad click karein.");
+        return;
+    }
+
+    const canvas = document.createElement('canvas');
+    canvas.width = 640;
+    canvas.height = 860;
+    const ctx = canvas.getContext('2d');
+
+    // Outer white card
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    // Top dark header
+    const headerGrad = ctx.createLinearGradient(0, 0, 640, 190);
+    headerGrad.addColorStop(0, '#0f172a');
+    headerGrad.addColorStop(1, '#1e293b');
+    ctx.fillStyle = headerGrad;
+    ctx.fillRect(0, 0, 640, 190);
+
+    // Subtitle
+    ctx.fillStyle = '#fb923c';
+    ctx.font = 'bold 18px Poppins, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('DIGITAL MENU & INSTANT ORDERING', 320, 68);
+
+    // Logged-in Hotel Name (Auto-fit font size)
+    ctx.fillStyle = '#ffffff';
+    const nameFontSize = hotelName.length > 22 ? 28 : (hotelName.length > 15 ? 34 : 42);
+    ctx.font = `900 ${nameFontSize}px Poppins, sans-serif`;
+    ctx.fillText(hotelName, 320, 132);
+
+    // QR Frame border
+    ctx.fillStyle = '#fff7ed';
+    ctx.strokeStyle = '#fdba74';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.roundRect(130, 235, 380, 380, 28);
+    ctx.fill();
+    ctx.stroke();
+
+    // Draw QR code inside frame
+    ctx.drawImage(qrSource, 160, 265, 320, 320);
+
+    // Table Badge Pill
+    const pillGrad = ctx.createLinearGradient(170, 655, 470, 725);
+    pillGrad.addColorStop(0, '#FF6B00');
+    pillGrad.addColorStop(1, '#FF3B30');
+    ctx.fillStyle = pillGrad;
+    ctx.beginPath();
+    ctx.roundRect(170, 655, 300, 68, 34);
+    ctx.fill();
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '900 30px Poppins, sans-serif';
+    ctx.fillText(`TABLE ${formattedTable}`, 320, 700);
+
+    // Footer Instruction
+    ctx.fillStyle = '#475569';
+    ctx.font = 'bold 21px Poppins, sans-serif';
+    ctx.fillText('Scan QR with Phone Camera to Order Food', 320, 785);
+
+    const safeFileHotel = hotelName.replace(/[^A-Z0-9]+/gi, '_').replace(/^_|_$/g, '') || 'Restaurant';
+    const link = document.createElement('a');
+    link.download = `${safeFileHotel}_Table_${formattedTable}_QR.png`;
+    link.href = canvas.toDataURL('image/png');
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+};
+
+window.printBrandedTableQR = (tableNum) => {
+    const hotelName = window.getLoggedInRestaurantName().toUpperCase();
+    const formattedTable = String(tableNum).padStart(2, '0');
+    const qrCanvas = document.querySelector('#branded-qr-code-box canvas');
+    const qrImg = document.querySelector('#branded-qr-code-box img');
+    const qrDataUrl = qrCanvas ? qrCanvas.toDataURL('image/png') : (qrImg ? qrImg.src : '');
+
+    if (!qrDataUrl) return;
+
+    const win = window.open('', '', 'width=420,height=640');
+    win.document.write(`
+        <html><head><title>${hotelName} - Table ${formattedTable} QR</title>
+        <style>
+            body { font-family: Arial, sans-serif; display: flex; justify-content: center; align-items: center; min-height: 100vh; margin: 0; background: #fff; }
+            .tent { width: 320px; border: 2px solid #cbd5e1; border-radius: 20px; overflow: hidden; text-align: center; }
+            .hdr { background: #0f172a; color: #fff; padding: 20px 14px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+            .sub { font-size: 10px; font-weight: 800; color: #fb923c; letter-spacing: 1.5px; margin-bottom: 5px; }
+            .title { font-size: 22px; font-weight: 900; }
+            .body { padding: 24px 16px; }
+            .qr { width: 200px; height: 200px; border: 2px solid #fed7aa; border-radius: 14px; padding: 8px; }
+            .tbl { display: inline-block; margin-top: 16px; background: #FF6B00; color: #fff; padding: 8px 24px; border-radius: 30px; font-size: 18px; font-weight: 900; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+            .ftr { margin-top: 12px; font-size: 12px; font-weight: 700; color: #475569; }
+        </style></head><body>
+            <div class="tent">
+                <div class="hdr">
+                    <div class="sub">DIGITAL MENU & ORDERING</div>
+                    <div class="title">${hotelName}</div>
+                </div>
+                <div class="body">
+                    <img class="qr" src="${qrDataUrl}" />
+                    <div><span class="tbl">TABLE ${formattedTable}</span></div>
+                    <div class="ftr">Scan QR with Phone Camera to Order</div>
+                </div>
+            </div>
+        </body></html>
+    `);
+    win.document.close();
+    win.focus();
+    setTimeout(() => {
+        win.print();
+        win.close();
+    }, 350);
+};
+
+window.safeDownloadTableQR = (tableNum) => window.openTableQRModal(tableNum);
 
 // =======================================================
 // 👁️ DYNAMIC POPUP FOR TABLE ORDER DETAILS & ACTIONS
