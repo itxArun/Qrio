@@ -791,18 +791,80 @@
                 </div>
 
                 <!-- ==================================
-                     🔥 VIEW 5: TABLE & QR
+                     🔥 VIEW 5: MANAGE TABLES & QR (FLOOR SUMMARY + GRADIENT CARDS + BRANDED QR MODAL)
                 ================================== -->
                 <div id="view-tables" style="display: none; animation: modalPop 0.3s ease-out; width: 100%;">
-                    <div class="dashboard-card" style="padding: 30px; min-height: 500px;">
-                        <div class="card-header" style="margin-bottom: 25px;">
-                            <h2 style="color: var(--text-main); font-size: 22px;"><i class="ph-bold ph-grid-four" style="color: var(--primary);"></i> Manage Tables & QR</h2>
-                            <button class="btn-primary" onclick="addNewTable()" style="padding: 10px 15px; font-size: 13px; display: flex; align-items: center; gap: 5px;">
-                                <i class="ph-bold ph-plus-circle"></i> Add New Table
+                    <div class="dashboard-card" style="padding: 24px;">
+                        
+                        <!-- Header: Title + Add New Table -->
+                        <div class="card-header" style="flex-wrap: wrap; gap: 12px; margin-bottom: 14px; padding-bottom: 14px; border-bottom: 1px dashed #e2e8f0;">
+                            <div>
+                                <h2 style="margin: 0; font-size: 20px; font-weight: 800; color: var(--text-main); display: flex; align-items: center; gap: 8px;">
+                                    <i class="ph-bold ph-grid-four" style="color: var(--primary);"></i> Manage Tables & QR
+                                </h2>
+                                <span style="font-size: 12px; color: var(--text-sub); font-weight: 600;">Click Table QR for branded tent card or tap occupied tables to settle bill</span>
+                            </div>
+
+                            <button type="button" onclick="addNewTable()" style="background: linear-gradient(135deg, #FF6B00, #FF3B30); color: #ffffff; border: none; padding: 10px 16px; border-radius: 12px; font-family: 'Poppins', sans-serif; font-size: 12.5px; font-weight: 800; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; box-shadow: 0 6px 16px rgba(255, 107, 0, 0.25);">
+                                <i class="ph-bold ph-plus-circle" style="font-size: 16px;"></i> Add New Table
                             </button>
                         </div>
-                        <div id="tables-grid">
-                             <div style="text-align: center; padding: 40px; color: var(--text-sub);"><i class="ph-bold ph-spinner ph-spin" style="font-size: 24px; color: var(--primary);"></i><br>Loading tables...</div>
+
+                        <!-- 4-Card Floor Summary Strip -->
+                        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 12px; margin-bottom: 16px;">
+                            <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 14px; padding: 12px 15px; display: flex; justify-content: space-between; align-items: center;">
+                                <div>
+                                    <span style="font-size: 11px; font-weight: 700; color: var(--text-sub); text-transform: uppercase;">Total Tables</span>
+                                    <div id="table-stat-total" style="font-size: 20px; font-weight: 900; color: var(--text-main); margin-top: 2px;">0</div>
+                                </div>
+                                <div style="width: 38px; height: 38px; border-radius: 10px; background: #eff6ff; color: #2563eb; display: flex; align-items: center; justify-content: center; font-size: 18px;">
+                                    <i class="ph-bold ph-squares-four"></i>
+                                </div>
+                            </div>
+
+                            <div style="background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 14px; padding: 12px 15px; display: flex; justify-content: space-between; align-items: center;">
+                                <div>
+                                    <span style="font-size: 11px; font-weight: 700; color: #15803d; text-transform: uppercase;">Available</span>
+                                    <div id="table-stat-available" style="font-size: 20px; font-weight: 900; color: #16a34a; margin-top: 2px;">0</div>
+                                </div>
+                                <div style="width: 38px; height: 38px; border-radius: 10px; background: #dcfce7; color: #16a34a; display: flex; align-items: center; justify-content: center; font-size: 18px;">
+                                    <i class="ph-fill ph-check-circle"></i>
+                                </div>
+                            </div>
+
+                            <div style="background: #fff7ed; border: 1px solid #fed7aa; border-radius: 14px; padding: 12px 15px; display: flex; justify-content: space-between; align-items: center;">
+                                <div>
+                                    <span style="font-size: 11px; font-weight: 700; color: #c2410c; text-transform: uppercase;">Dining (Unpaid)</span>
+                                    <div id="table-stat-dining" style="font-size: 20px; font-weight: 900; color: #ea580c; margin-top: 2px;">0</div>
+                                </div>
+                                <div style="width: 38px; height: 38px; border-radius: 10px; background: #ffedd5; color: #ea580c; display: flex; align-items: center; justify-content: center; font-size: 18px;">
+                                    <i class="ph-fill ph-fork-knife"></i>
+                                </div>
+                            </div>
+
+                            <div style="background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 14px; padding: 12px 15px; display: flex; justify-content: space-between; align-items: center;">
+                                <div>
+                                    <span style="font-size: 11px; font-weight: 700; color: #1d4ed8; text-transform: uppercase;">Running Floor Bill</span>
+                                    <div id="table-stat-bill" style="font-size: 20px; font-weight: 900; color: #2563eb; margin-top: 2px;">₹0</div>
+                                </div>
+                                <div style="width: 38px; height: 38px; border-radius: 10px; background: #dbeafe; color: #2563eb; display: flex; align-items: center; justify-content: center; font-size: 18px;">
+                                    <i class="ph-bold ph-currency-inr"></i>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Floor Status Filter Pills -->
+                        <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 18px; padding-bottom: 14px; border-bottom: 1px solid #f1f5f9;">
+                            <span style="font-size: 11.5px; font-weight: 700; color: var(--text-sub); margin-right: 2px;">Floor Status:</span>
+                            <button type="button" id="tbl-filter-All" onclick="setTableFloorFilter('All')" style="padding: 5px 13px; border-radius: 20px; border: none; background: #1e293b; color: #ffffff; font-family: 'Poppins', sans-serif; font-size: 11.5px; font-weight: 700; cursor: pointer;">All Tables</button>
+                            <button type="button" id="tbl-filter-Available" onclick="setTableFloorFilter('Available')" style="padding: 5px 13px; border-radius: 20px; border: 1px solid #bbf7d0; background: #f0fdf4; color: #15803d; font-family: 'Poppins', sans-serif; font-size: 11.5px; font-weight: 700; cursor: pointer;">🟢 Available</button>
+                            <button type="button" id="tbl-filter-Dining" onclick="setTableFloorFilter('Dining')" style="padding: 5px 13px; border-radius: 20px; border: 1px solid #fed7aa; background: #fff7ed; color: #c2410c; font-family: 'Poppins', sans-serif; font-size: 11.5px; font-weight: 700; cursor: pointer;">🟠 Dining (Unpaid)</button>
+                            <button type="button" id="tbl-filter-Paid" onclick="setTableFloorFilter('Paid')" style="padding: 5px 13px; border-radius: 20px; border: 1px solid #bfdbfe; background: #eff6ff; color: #1d4ed8; font-family: 'Poppins', sans-serif; font-size: 11.5px; font-weight: 700; cursor: pointer;">🔵 Paid (To Clear)</button>
+                        </div>
+
+                        <!-- Gradient Table Cards Grid -->
+                        <div id="tables-grid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(255px, 1fr)); gap: 16px; align-items: stretch;">
+                            <div style="grid-column: 1 / -1; padding: 50px 20px; text-align: center; color: var(--text-sub);">Loading tables...</div>
                         </div>
                     </div>
                 </div>
