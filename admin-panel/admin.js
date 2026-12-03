@@ -452,6 +452,54 @@ window.initAdminData = function() {
         };
     };
 
+    // Helper: 4-Step Kitchen Progress Stepper (Option A - Visual Indicator)
+    const buildOrderProgressBar = (status) => {
+        const st = (status || '').toLowerCase();
+        if (st === 'new' || st === 'pending' || st === 'cancelled') return '';
+
+        let activeStep = 1; // Accepted
+        if (st === 'preparing') activeStep = 2; // Cooking
+        else if (st === 'ready') activeStep = 3; // Ready
+        else if (st === 'served' || st === 'completed') activeStep = 5; // All 4 steps completed
+
+        const steps = [
+            { num: 1, label: 'Accepted' },
+            { num: 2, label: 'Cooking' },
+            { num: 3, label: 'Ready' },
+            { num: 4, label: 'Served' }
+        ];
+
+        let nodesHtml = '';
+        steps.forEach((step, idx) => {
+            const isCompleted = step.num < activeStep;
+            const isCurrent = step.num === activeStep;
+
+            const circleBg = (isCompleted || isCurrent) ? '#34a853' : '#e2e8f0';
+            const circleColor = (isCompleted || isCurrent) ? '#ffffff' : '#64748b';
+            const circleInner = isCompleted ? '✓' : step.num;
+            const labelColor = isCompleted ? '#34a853' : (isCurrent ? '#1e293b' : '#94a3b8');
+            const labelWeight = isCurrent ? '800' : '700';
+
+            nodesHtml += `
+                <div style="display:flex; flex-direction:column; align-items:center; z-index:2; min-width:46px;">
+                    <div style="width:22px; height:22px; border-radius:50%; background:${circleBg}; color:${circleColor}; font-size:11px; font-weight:800; display:flex; align-items:center; justify-content:center; box-shadow:${isCurrent ? '0 0 0 3px rgba(52,168,83,0.2)' : 'none'}; transition:0.25s;">
+                        ${circleInner}
+                    </div>
+                    <span style="margin-top:4px; font-size:9.5px; font-weight:${labelWeight}; color:${labelColor}; white-space:nowrap;">${step.label}</span>
+                </div>`;
+
+            if (idx < steps.length - 1) {
+                const lineColor = (step.num < activeStep) ? '#34a853' : '#e2e8f0';
+                nodesHtml += `<div style="flex:1; height:2px; background:${lineColor}; margin:10px -8px 0 -8px; z-index:1; transition:0.25s;"></div>`;
+            }
+        });
+
+        return `
+            <div style="background:rgba(255,255,255,0.92); border:1px solid rgba(0,0,0,0.06); border-radius:14px; padding:9px 8px 7px 8px; margin:9px 0 4px 0; display:flex; align-items:flex-start; justify-content:space-between; pointer-events:none; user-select:none; box-shadow:0 2px 6px rgba(0,0,0,0.03);">
+                ${nodesHtml}
+            </div>`;
+    };
+
     // 3. 🚨 3-TAB PIPELINE ORDERS BOUNCER & SAAS ANALYTICS
     const qLive = query(collection(db, "orders"), where("restaurantId", "==", window.currentRestaurantId));
     onSnapshot(qLive, (snap) => {
@@ -565,6 +613,7 @@ window.initAdminData = function() {
             }
 
             const notesHtml = (data.chefNotes && data.chefNotes !== "None" && data.chefNotes.trim() !== "") 
+            const progressStepperHtml = buildOrderProgressBar(data.status);
                 ? `<div style="background:rgba(255, 59, 48, 0.08); color:var(--danger); padding:10px 15px; border-radius:12px; font-size:12px; font-weight:700; margin-top:10px; border:1px dashed var(--danger);"><i class="ph-bold ph-warning"></i> Note: ${data.chefNotes}</div>` 
                 : '';
 
@@ -599,7 +648,7 @@ window.initAdminData = function() {
                                 <span><i class="ph-fill ph-user" style="color:var(--primary);"></i> ${data.customerName || "Guest"}</span>
                                 <span>${phoneLink}</span>
                             </div>
-                            <div style="margin-top:12px; font-size:13px; font-weight:500;">${itemsHTML}${notesHtml}</div>
+                            <div style="margin-top:12px; font-size:13px; font-weight:500;">${progressStepperHtml}${itemsHTML}${notesHtml}</div>
                         </div>
                         <div style="display:flex; justify-content:space-between; align-items:center; margin-top:14px; padding-top:12px; border-top:1px dashed rgba(0,0,0,0.12); gap:8px;">
                             <span style="font-size:18px; font-weight:900; color:#dc2626; white-space:nowrap;">₹${data.totalAmount}</span>
@@ -682,7 +731,7 @@ window.initAdminData = function() {
                                 <span><i class="ph-fill ph-user" style="color:var(--primary);"></i> ${data.customerName || "N/A"}</span>
                                 <span>${phoneLink}</span>
                             </div>
-                            <div style="margin-top:14px; font-size:13px; font-weight:500;">${itemsHTML}${notesHtml}${paymentVerificationHtml}</div>
+                            <div style="margin-top:14px; font-size:13px; font-weight:500;">${progressStepperHtml}${itemsHTML}${notesHtml}${paymentVerificationHtml}</div>
                         </div>
                         <div style="display:flex; justify-content:space-between; align-items:center; margin-top:15px; padding-top:15px; border-top:1px dashed rgba(0,0,0,0.12); gap: 10px;">
                             <span style="font-size:18px; font-weight:900; color:var(--primary); white-space: nowrap; flex-shrink: 0;">₹${data.totalAmount}</span>
