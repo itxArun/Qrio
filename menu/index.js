@@ -1,7 +1,7 @@
 import { APIService } from './core/db-adapter.js';
 import { initSession, getSessionData } from './core/session.js';
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js";
-import { getFirestore, collection, onSnapshot, addDoc, getDocs, query, orderBy, limit, doc, updateDoc, where } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
+import { getFirestore, collection, onSnapshot, addDoc, getDocs, getDoc, query, orderBy, limit, doc, updateDoc, where } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
 
 const firebaseConfig = {
     apiKey: "AIzaSyDHfU0QaryYKy7zfhFXQdMEqh1KdIApNXY",
@@ -16,12 +16,14 @@ const app = initializeApp(firebaseConfig);
 const db = getFirestore(app);
 
 // ==========================================
-// 🚀 SMART SAAS URL READER
+// 🚀 SMART SAAS URL READER (STRICT HOTEL ISOLATION)
 // ==========================================
 const urlParams = new URLSearchParams(window.location.search);
-const scannedRestaurantId = urlParams.get('rest');
-window.currentRestaurantId = scannedRestaurantId ? scannedRestaurantId : 'rest_001';
+const rawRestParam = (urlParams.get('rest') || '').trim();
+const isValidRestParam = rawRestParam && rawRestParam !== 'undefined' && rawRestParam !== 'null';
+window.currentRestaurantId = isValidRestParam ? rawRestParam : 'rest_001';
 console.log("Customer is viewing Menu for Hotel ID: ", window.currentRestaurantId);
+
 // 🔐 RESTAURANT-SCOPED STORAGE KEYS (Har hotel ka data alag rahega)
 const REST_KEY = `qrio_${window.currentRestaurantId}`;
 const STORAGE_KEYS = {
@@ -32,11 +34,31 @@ const STORAGE_KEYS = {
     menuCache: `${REST_KEY}_menu_cache`,
     sessionStart: `${REST_KEY}_session_start`
 };
-// 🚀 INSTANT CACHE LOADER (0ms Hotel Name Display)
+
+window.applyRestaurantBranding = (name) => {
+    const cleanName = (name || '').trim();
+    if (!cleanName) return;
+
+    document.title = `${cleanName} - Smart Menu`;
+
+    const loaderBrand = document.getElementById('loader-brand-name');
+    if (loaderBrand) loaderBrand.innerText = cleanName;
+
+    const titleSpan = document.getElementById('header-brand-title');
+    if (titleSpan) {
+        titleSpan.innerText = cleanName;
+    } else {
+        const brandDiv = document.querySelector('.header .brand-name');
+        if (brandDiv && brandDiv.firstChild && brandDiv.firstChild.nodeType === Node.TEXT_NODE) {
+            brandDiv.firstChild.textContent = cleanName + ' ';
+        }
+    }
+};
+
+// 🚀 INSTANT CACHE LOADER (0ms Hotel Name Display on Preloader + Top Header)
 const cachedHotelName = localStorage.getItem(STORAGE_KEYS.hotelName);
 if (cachedHotelName) {
-    const loaderBrand = document.getElementById('loader-brand-name');
-    if (loaderBrand) loaderBrand.innerText = cachedHotelName;
+    window.applyRestaurantBranding(cachedHotelName);
 }
 
 // ==========================================
@@ -1033,37 +1055,53 @@ async function loadDynamicMenu() {
             setTimeout(() => fullScreenLoader.style.display = 'none', 200);
         }
 
-        // 🌉 THE UNIVERSAL SMART BRIDGE FOR CUSTOMER APP
+        // 🌉 THE UNIVERSAL SMART BRIDGE FOR CUSTOMER APP (CLIENTS + MERCHANTS + DOC ID)
         let restaurant = null;
+        const restId = window.currentRestaurantId;
         try {
-            let q1 = query(collection(db, "clients"), where("clientId", "==", window.currentRestaurantId));
-            let snap1 = await getDocs(q1);
-            if (snap1.empty) snap1 = await getDocs(query(collection(db, "clients"), where("hotelId", "==", window.currentRestaurantId)));
-            if (snap1.empty) snap1 = await getDocs(query(collection(db, "clients"), where("restaurantId", "==", window.currentRestaurantId)));
-
-            if (!snap1.empty) {
-                restaurant = snap1.docs[0].data();
-                restaurant.name = restaurant.clientName || restaurant.hotelName || restaurant.restaurantName || restaurant.name || "Qrio Partner";
-            } else {
-                let q2 = query(collection(db, "merchants"), where("restaurantId", "==", window.currentRestaurantId));
-                let snap2 = await getDocs(q2);
-                if (!snap2.empty) {
-                    restaurant = snap2.docs[0].data();
-                    restaurant.name = restaurant.restaurantName || restaurant.hotelName || restaurant.name || "Qrio Partner";
+            const clientFields = ["clientId", "hotelId", "restaurantId", "id"];
+            for (const field of clientFields) {
+                const snap = await getDocs(query(collection(db, "clients"), where(field, "==", restId)));
+                if (!snap.empty) {
+                    restaurant = snap.docs[0].data();
+                    break;
                 }
+            }
+            if (!restaurant) {
+                const clientDoc = await getDoc(doc(db, "clients", restId));
+                if (clientDoc.exists()) restaurant = clientDoc.data();
+            }
+
+            if (!restaurant) {
+                const merchantFields = ["restaurantId", "hotelId", "clientId", "id"];
+                for (const field of merchantFields) {
+                    const snap = await getDocs(query(collection(db, "merchants"), where(field, "==", restId)));
+                    if (!snap.empty) {
+                        restaurant = snap.docs[0].data();
+                        break;
+                    }
+                }
+            }
+            if (!restaurant) {
+                const merchantDoc = await getDoc(doc(db, "merchants", restId));
+                if (merchantDoc.exists()) restaurant = merchantDoc.data();
+            }
+
+            if (restaurant) {
+                restaurant.name = (restaurant.clientName || restaurant.hotelName || restaurant.restaurantName || restaurant.name || "Smart Menu").trim();
             }
         } catch (e) {
             console.log("Bridge Error:", e);
         }
 
         if (!restaurant) {
-            console.warn("Restaurant data missing, using default.");
-            restaurant = { name: "Qrio Smart Menu" };
+            console.warn("Restaurant data missing for ID:", restId);
+            restaurant = { name: localStorage.getItem(STORAGE_KEYS.hotelName) || "Smart Menu" };
         }
 
         // 🚫 DEACTIVATED RESTAURANT MENU BLOCKER
         if (restaurant.status && restaurant.status.toLowerCase() === 'deactivated') {
-            document.title = `${restaurant.name || 'Qrio'} - Service Unavailable`;
+            document.title = `${restaurant.name || 'Menu'} - Service Unavailable`;
             document.body.innerHTML = `
                 <div style="min-height: 100dvh; width: 100%; display: flex; align-items: center; justify-content: center; background: #F8F9FA; padding: 24px; box-sizing: border-box; font-family: 'Poppins', sans-serif;">
                     <div style="background: #FFFFFF; max-width: 380px; width: 100%; padding: 36px 26px; border-radius: 28px; text-align: center; box-shadow: 0 15px 40px rgba(0,0,0,0.08); border: 1px solid rgba(0,0,0,0.06);">
@@ -1086,12 +1124,9 @@ async function loadDynamicMenu() {
         window.restaurantGstPercent = Number(restaurant.gstPercent) || 0;
         if (typeof window.renderCartModal === 'function') window.renderCartModal();
 
-        document.title = `${restaurant.name} - Smart Menu`;
-
-        const loaderBrand = document.getElementById('loader-brand-name');
-        const loaderTagline = document.getElementById('loader-tagline');
-        if (loaderBrand && restaurant.name) {
-            loaderBrand.innerText = restaurant.name;
+        if (restaurant.name) {
+            window.applyRestaurantBranding(restaurant.name);
+            const loaderTagline = document.getElementById('loader-tagline');
             if (loaderTagline) loaderTagline.innerText = "Setting up your digital table...";
             localStorage.setItem(STORAGE_KEYS.hotelName, restaurant.name);
         }
@@ -1254,12 +1289,23 @@ window.payBillViaUPI = async (orderId, amount) => {
     let merchantName = "Restaurant_Order";
 
     try {
-        const q = query(collection(db, "merchants"), where("restaurantId", "==", window.currentRestaurantId));
-        const snap = await getDocs(q);
-        if (!snap.empty) {
-            const mData = snap.docs[0].data();
+        let mData = null;
+        for (const colName of ["clients", "merchants"]) {
+            for (const field of ["clientId", "hotelId", "restaurantId", "id"]) {
+                const snap = await getDocs(query(collection(db, colName), where(field, "==", window.currentRestaurantId)));
+                if (!snap.empty) { mData = snap.docs[0].data(); break; }
+            }
+            if (!mData) {
+                const dSnap = await getDoc(doc(db, colName, window.currentRestaurantId));
+                if (dSnap.exists()) mData = dSnap.data();
+            }
+            if (mData) break;
+        }
+
+        if (mData) {
             merchantUpi = (mData.upiId || "").trim();
-            if (mData.restaurantName) merchantName = mData.restaurantName.trim();
+            const foundName = mData.clientName || mData.hotelName || mData.restaurantName || mData.name;
+            if (foundName) merchantName = foundName.trim();
         }
     } catch (e) {
         console.error("UPI fetch error:", e);
