@@ -17,13 +17,13 @@
     <script src="https://unpkg.com/html5-qrcode" defer></script>
 
     <!-- 🎨 Qrio Brand Favicon & PWA Manifest -->
-    <link rel="icon" type="image/png" href="../assets/images/qrio-icon.png?v=7">
-    <link rel="shortcut icon" type="image/png" href="../assets/images/qrio-icon.png?v=7">
-    <link rel="apple-touch-icon" href="../assets/images/qrio-icon.png?v=7">
+    <link rel="icon" type="image/png" href="../assets/images/qrio-icon.png?v=8">
+    <link rel="shortcut icon" type="image/png" href="../assets/images/qrio-icon.png?v=8">
+    <link rel="apple-touch-icon" href="../assets/images/qrio-icon.png?v=8">
     <link rel="manifest" href="./manifest.json">
     <meta name="theme-color" content="#FF6B00">
 
-    <link rel="stylesheet" href="index.css?v=11">
+    <link rel="stylesheet" href="index.css?v=12">
 </head>
 <body>
 
@@ -32,7 +32,7 @@
         <div class="gourmet-loader-wrapper">
             <div class="pulse-ring"></div>
             <div class="loader-icon-circle">
-                <img src="../assets/images/qrio-icon.png?v=7" alt="Qrio" style="width: 38px; height: 38px; object-fit: contain;">
+                <img src="../assets/images/qrio-icon.png?v=8" alt="Qrio" style="width: 38px; height: 38px; object-fit: contain;">
             </div>
         </div>
         <p id="loader-brand-name">Welcome...</p>
@@ -253,7 +253,7 @@
     </header>
 
     <!-- =========================================================
-         🍽️ CLEAN PINTEREST-STYLE FOOD FEED (NO HERO TEXT + SINGLE FILTER ROW)
+         🍽️ CLEAN PINTEREST-STYLE FOOD FEED
          ========================================================= -->
     <main class="feed-container" id="main-feed">
 
@@ -321,7 +321,7 @@
 
         <!-- Subtle Qrio Brand Footer -->
         <footer class="qrio-powered-footer">
-            <img src="../assets/images/qrio-icon.png?v=7" alt="Qrio">
+            <img src="../assets/images/qrio-icon.png?v=8" alt="Qrio">
             <span>Powered by <strong>Qrio Smart Menu</strong></span>
         </footer>
     </main>
@@ -360,7 +360,7 @@
     </nav>
 
     <!-- =========================================================
-         🍲 FULL-BLEED DISH DETAIL SHEET (NUTRITION + INGREDIENTS + 3D AR)
+         🍲 FULL-BLEED DISH DETAIL SHEET (HALF/FULL TOP + NUTRITION + 3D AR)
          ========================================================= -->
     <div class="detail-sheet-overlay" id="dish-detail-sheet">
         <div class="detail-sheet-card">
@@ -408,6 +408,13 @@
                     <p class="price detail-price-tag" id="display-price">₹0</p>
                 </div>
 
+                <!-- ✅ VARIANT SELECTOR (HALF / FULL / PER PIECE) PLACED RIGHT AT THE TOP -->
+                <div class="variant-selector hide" id="variant-box">
+                    <button type="button" class="var-btn" id="btn-half" onclick="selectVariant('half')">Half</button>
+                    <button type="button" class="var-btn active" id="btn-full" onclick="selectVariant('full')">Full</button>
+                    <button type="button" class="var-btn" id="btn-piece" onclick="selectVariant('piece')">Per Piece</button>
+                </div>
+
                 <!-- 🔥 4 PILL CAPSULES: PREP TIME, CALORIES, PROTEIN, SERVING -->
                 <div class="nutrition-capsules-grid">
                     <div class="nutri-capsule">
@@ -437,13 +444,6 @@
                 <div class="ingredients-section">
                     <h4><i class="ph-fill ph-sparkle" style="color: var(--primary);"></i> Key Ingredients</h4>
                     <div class="ingredients-tags" id="ingredients-list"></div>
-                </div>
-
-                <!-- Variant Selector (Half / Full / Per Piece) -->
-                <div class="variant-selector hide" id="variant-box">
-                    <button type="button" class="var-btn" id="btn-half" onclick="selectVariant('half')">Half</button>
-                    <button type="button" class="var-btn active" id="btn-full" onclick="selectVariant('full')">Full</button>
-                    <button type="button" class="var-btn" id="btn-piece" onclick="selectVariant('piece')">Per Piece</button>
                 </div>
 
                 <!-- Sticky Footer Action Row -->
@@ -536,6 +536,6 @@
         };
     </script>
 
-    <script type="module" src="index.js?v=11"></script>
+    <script type="module" src="index.js?v=12"></script>
 </body>
 </html>
