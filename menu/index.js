@@ -1799,7 +1799,7 @@ async function loadDynamicMenu() {
                             Digital ordering for <strong>${restaurant.name || 'this restaurant'}</strong> is currently paused. Please contact the restaurant staff to place your order.
                         </p>
                         <div style="font-size: 11px; font-weight: 700; color: #A1A1AA; border-top: 1px dashed rgba(0,0,0,0.08); padding-top: 14px;">
-                            Powered by Qrio Smart Menu
+                            Powered by Qrio
                         </div>
                     </div>
                 </div>
