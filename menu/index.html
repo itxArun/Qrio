@@ -10,20 +10,20 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Okra:wght@400;500;600;700;800&family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
-    <!-- 🚀 DEFER Added: Background me fast load hoga -->
+    <!-- 🚀 DEFER Scripts: Background me fast load hoga -->
     <script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/3.4.0/model-viewer.min.js" defer></script>
     <script src="https://unpkg.com/@phosphor-icons/web" defer></script>
     <script src="https://unpkg.com/panzoom@9.4.3/dist/panzoom.min.js" defer></script>
     <script src="https://unpkg.com/html5-qrcode" defer></script>
 
     <!-- 🎨 Qrio Brand Favicon & PWA Manifest -->
-    <link rel="icon" type="image/png" href="../assets/images/qrio-icon.png?v=6">
-    <link rel="shortcut icon" type="image/png" href="../assets/images/qrio-icon.png?v=6">
-    <link rel="apple-touch-icon" href="../assets/images/qrio-icon.png?v=6">
+    <link rel="icon" type="image/png" href="../assets/images/qrio-icon.png?v=7">
+    <link rel="shortcut icon" type="image/png" href="../assets/images/qrio-icon.png?v=7">
+    <link rel="apple-touch-icon" href="../assets/images/qrio-icon.png?v=7">
     <link rel="manifest" href="./manifest.json">
     <meta name="theme-color" content="#FF6B00">
 
-    <link rel="stylesheet" href="index.css?v=10">
+    <link rel="stylesheet" href="index.css?v=11">
 </head>
 <body>
 
@@ -32,7 +32,7 @@
         <div class="gourmet-loader-wrapper">
             <div class="pulse-ring"></div>
             <div class="loader-icon-circle">
-                <img src="../assets/images/qrio-icon.png?v=6" alt="Qrio" style="width: 38px; height: 38px; object-fit: contain;">
+                <img src="../assets/images/qrio-icon.png?v=7" alt="Qrio" style="width: 38px; height: 38px; object-fit: contain;">
             </div>
         </div>
         <p id="loader-brand-name">Welcome...</p>
@@ -43,7 +43,7 @@
     <canvas id="confetti-canvas"></canvas>
 
     <!-- =========================================================
-         ALL MODALS & POPUPS (100% PRESERVED FROM YOUR APP)
+         ALL MODALS & POPUPS (100% PRESERVED)
          ========================================================= -->
 
     <!-- 🪙 Reward Coins Modal -->
@@ -230,7 +230,7 @@
                 <span id="header-brand-title" class="brand-name">Smart Menu</span>
                 <span id="table-header-pill" class="table-pill" style="display: none;"></span>
             </div>
-            <span class="greeting-text" id="greeting-display">Good Morning <i class="ph-fill ph-coffee"></i></span>
+            <span class="greeting-text" id="greeting-display">Love At First Bite <i class="ph-fill ph-heart"></i></span>
         </div>
 
         <div class="header-actions">
@@ -253,85 +253,75 @@
     </header>
 
     <!-- =========================================================
-         🍽️ MAIN SCROLLABLE DISCOVERY FEED (2-COLUMN FOOD GRID)
+         🍽️ CLEAN PINTEREST-STYLE FOOD FEED (NO HERO TEXT + SINGLE FILTER ROW)
          ========================================================= -->
     <main class="feed-container" id="main-feed">
 
-        <!-- Hero Headline + Search Bar -->
-        <section class="hero-search-section">
-            <h1 class="hero-headline">Craving something<br><span>fresh & delicious?</span></h1>
-
-            <div class="search-row">
-                <div class="search-input-box">
-                    <i class="ph-bold ph-magnifying-glass search-left-icon"></i>
-                    <input type="text" id="searchInput" placeholder="Search dishes, biryani, paneer..." oninput="applyFilters()" onkeyup="applyFilters()">
-                    <button type="button" id="micBtn" onclick="startVoiceSearch()" class="mic-btn" title="Voice Search">
-                        <i class="ph-fill ph-microphone"></i>
-                    </button>
-                </div>
-                <button type="button" class="filter-square-btn" onclick="cycleQuickFilter()" title="Quick Diet Filter">
-                    <i class="ph-bold ph-sliders-horizontal"></i>
+        <!-- Sleek Search Row -->
+        <div class="search-row">
+            <div class="search-input-box">
+                <i class="ph-bold ph-magnifying-glass search-left-icon"></i>
+                <input type="text" id="searchInput" placeholder="Search dishes, biryani, paneer..." oninput="applyFilters()" onkeyup="applyFilters()">
+                <button type="button" id="micBtn" onclick="startVoiceSearch()" class="mic-btn" title="Voice Search">
+                    <i class="ph-fill ph-microphone"></i>
                 </button>
             </div>
+            <button type="button" class="filter-square-btn" onclick="cycleQuickFilter()" title="Quick Filter">
+                <i class="ph-bold ph-sliders-horizontal"></i>
+            </button>
+        </div>
 
-            <!-- Diet & Popular Filter Pills -->
-            <div class="diet-pills-row">
-                <button type="button" class="diet-chip active" data-cat="All" onclick="filterCategory('All', this)">All Menu</button>
-                <button type="button" class="diet-chip" data-cat="Trending" onclick="filterCategory('Trending', this)">🔥 Trending</button>
-                <button type="button" class="diet-chip" data-cat="Veg Only" onclick="filterCategory('Veg Only', this)">🟢 Veg Only</button>
-                <button type="button" class="diet-chip" data-cat="Non-Veg Only" onclick="filterCategory('Non-Veg Only', this)">🔴 Non-Veg</button>
-            </div>
-        </section>
+        <!-- ✅ SINGLE UNIFIED CATEGORY & DIET FILTER ROW -->
+        <div class="single-filter-strip" id="category-scroll">
+            <button type="button" class="filter-pill active" data-cat="All" onclick="filterCategory('All', this)">
+                <i class="ph-fill ph-squares-four"></i> All
+            </button>
+            <button type="button" class="filter-pill" data-cat="Trending" onclick="filterCategory('Trending', this)">
+                <i class="ph-fill ph-fire" style="color: #F59E0B;"></i> Trending
+            </button>
+            <button type="button" class="filter-pill" data-cat="Veg Only" onclick="filterCategory('Veg Only', this)">
+                <i class="ph-fill ph-circle" style="color: #16A34A; font-size: 11px;"></i> Veg
+            </button>
+            <button type="button" class="filter-pill" data-cat="Non-Veg Only" onclick="filterCategory('Non-Veg Only', this)">
+                <i class="ph-fill ph-triangle" style="color: #EF4444; font-size: 11px;"></i> Non-Veg
+            </button>
+            <button type="button" class="filter-pill" data-cat="Starters" onclick="filterCategory('Starters', this)">
+                <i class="ph-fill ph-bowl-food"></i> Starters
+            </button>
+            <button type="button" class="filter-pill" data-cat="Main Course" onclick="filterCategory('Main Course', this)">
+                <i class="ph-fill ph-cooking-pot"></i> Mains
+            </button>
+            <button type="button" class="filter-pill" data-cat="Breads" onclick="filterCategory('Breads', this)">
+                <i class="ph-fill ph-bread"></i> Breads
+            </button>
+            <button type="button" class="filter-pill" data-cat="Rice" onclick="filterCategory('Rice', this)">
+                <i class="ph-fill ph-bowl-steam"></i> Rice
+            </button>
+            <button type="button" class="filter-pill" data-cat="Drinks" onclick="filterCategory('Drinks', this)">
+                <i class="ph-fill ph-brandy"></i> Drinks
+            </button>
+            <button type="button" class="filter-pill" data-cat="Desserts" onclick="filterCategory('Desserts', this)">
+                <i class="ph-fill ph-ice-cream"></i> Desserts
+            </button>
+        </div>
 
-        <!-- Round Icon Category Strip -->
-        <section class="category-icons-scroll" id="category-scroll">
-            <div class="cat-circle-item active" data-cat="All" onclick="filterCategory('All', this)">
-                <div class="cat-circle-icon"><i class="ph-fill ph-squares-four"></i></div>
-                <span>All</span>
-            </div>
-            <div class="cat-circle-item" data-cat="Starters" onclick="filterCategory('Starters', this)">
-                <div class="cat-circle-icon"><i class="ph-fill ph-bowl-food"></i></div>
-                <span>Starters</span>
-            </div>
-            <div class="cat-circle-item" data-cat="Main Course" onclick="filterCategory('Main Course', this)">
-                <div class="cat-circle-icon"><i class="ph-fill ph-cooking-pot"></i></div>
-                <span>Mains</span>
-            </div>
-            <div class="cat-circle-item" data-cat="Breads" onclick="filterCategory('Breads', this)">
-                <div class="cat-circle-icon"><i class="ph-fill ph-bread"></i></div>
-                <span>Breads</span>
-            </div>
-            <div class="cat-circle-item" data-cat="Rice" onclick="filterCategory('Rice', this)">
-                <div class="cat-circle-icon"><i class="ph-fill ph-bowl-steam"></i></div>
-                <span>Rice</span>
-            </div>
-            <div class="cat-circle-item" data-cat="Drinks" onclick="filterCategory('Drinks', this)">
-                <div class="cat-circle-icon"><i class="ph-fill ph-brandy"></i></div>
-                <span>Drinks</span>
-            </div>
-            <div class="cat-circle-item" data-cat="Desserts" onclick="filterCategory('Desserts', this)">
-                <div class="cat-circle-icon"><i class="ph-fill ph-ice-cream"></i></div>
-                <span>Desserts</span>
-            </div>
-        </section>
-
-        <!-- Section Header + Result Count -->
+        <!-- Compact Section Header -->
         <div class="grid-section-header">
-            <h2 id="grid-section-title">Popular Dishes</h2>
+            <h2 id="grid-section-title">All Dishes</h2>
             <span id="grid-result-count">Loading...</span>
         </div>
 
-        <!-- 2-Column Food Cards Grid -->
+        <!-- 📸 PINTEREST-STYLE LARGE PHOTO GRID -->
         <section class="dish-grid" id="dish-grid">
-            <div class="dish-card skeleton-card"><div class="skeleton-box" style="height:130px;"></div><div class="skeleton-box" style="height:16px; width:75%; margin-top:10px;"></div><div class="skeleton-box" style="height:14px; width:45%; margin-top:6px;"></div></div>
-            <div class="dish-card skeleton-card"><div class="skeleton-box" style="height:130px;"></div><div class="skeleton-box" style="height:16px; width:75%; margin-top:10px;"></div><div class="skeleton-box" style="height:14px; width:45%; margin-top:6px;"></div></div>
-            <div class="dish-card skeleton-card"><div class="skeleton-box" style="height:130px;"></div><div class="skeleton-box" style="height:16px; width:75%; margin-top:10px;"></div><div class="skeleton-box" style="height:14px; width:45%; margin-top:6px;"></div></div>
-            <div class="dish-card skeleton-card"><div class="skeleton-box" style="height:130px;"></div><div class="skeleton-box" style="height:16px; width:75%; margin-top:10px;"></div><div class="skeleton-box" style="height:14px; width:45%; margin-top:6px;"></div></div>
+            <div class="dish-card skeleton-card"><div class="skeleton-box" style="height:210px; border-radius:0;"></div><div style="padding:12px;"><div class="skeleton-box" style="height:16px; width:75%;"></div><div class="skeleton-box" style="height:14px; width:45%; margin-top:8px;"></div></div></div>
+            <div class="dish-card skeleton-card"><div class="skeleton-box" style="height:210px; border-radius:0;"></div><div style="padding:12px;"><div class="skeleton-box" style="height:16px; width:75%;"></div><div class="skeleton-box" style="height:14px; width:45%; margin-top:8px;"></div></div></div>
+            <div class="dish-card skeleton-card"><div class="skeleton-box" style="height:210px; border-radius:0;"></div><div style="padding:12px;"><div class="skeleton-box" style="height:16px; width:75%;"></div><div class="skeleton-box" style="height:14px; width:45%; margin-top:8px;"></div></div></div>
+            <div class="dish-card skeleton-card"><div class="skeleton-box" style="height:210px; border-radius:0;"></div><div style="padding:12px;"><div class="skeleton-box" style="height:16px; width:75%;"></div><div class="skeleton-box" style="height:14px; width:45%; margin-top:8px;"></div></div></div>
         </section>
 
         <!-- Subtle Qrio Brand Footer -->
         <footer class="qrio-powered-footer">
-            <img src="../assets/images/qrio-icon.png?v=6" alt="Qrio">
+            <img src="../assets/images/qrio-icon.png?v=7" alt="Qrio">
             <span>Powered by <strong>Qrio Smart Menu</strong></span>
         </footer>
     </main>
@@ -546,6 +536,6 @@
         };
     </script>
 
-    <script type="module" src="index.js?v=10"></script>
+    <script type="module" src="index.js?v=11"></script>
 </body>
 </html>
