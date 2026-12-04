@@ -756,16 +756,16 @@ window.confirmCancelOrder = async () => {
 };
 
 // ==========================================
-// 🍱 2-COLUMN FOOD GRID & FILTERS
+// 📸 PINTEREST-STYLE LARGE PHOTO GRID & SINGLE FILTER STRIP
 // ==========================================
 window.filterCategory = function(cat, element) {
     window.activeCategory = cat;
-    document.querySelectorAll('.diet-chip, .cat-circle-item').forEach(el => {
+    document.querySelectorAll('.filter-pill').forEach(el => {
         el.classList.toggle('active', el.getAttribute('data-cat') === cat);
     });
     const titleEl = document.getElementById('grid-section-title');
     if (titleEl) {
-        titleEl.innerText = cat === 'All' ? 'Popular Dishes' : cat;
+        titleEl.innerText = cat === 'All' ? 'All Dishes' : cat;
     }
     window.applyFilters();
 };
@@ -822,7 +822,6 @@ window.renderDishGrid = function(dishesToRender) {
     dishesToRender.forEach((data) => {
         const outOfStock = isDishOutOfStock(data);
         const imgUrl = getDishPrimaryImage(data);
-        const nutri = getDishNutrition(data);
         const isNonVeg = data.foodType === 'Non-Veg' || data.category === 'Non-Veg' || (data.emoji && data.emoji.includes('🔴'));
         const dotIcon = isNonVeg
             ? `<i class="ph-fill ph-triangle" style="color: var(--danger); font-size: 11px;"></i>`
@@ -867,16 +866,14 @@ window.renderDishGrid = function(dishesToRender) {
         card.innerHTML = `
             <div class="dish-card-img-wrap">
                 <img src="${imgUrl}" alt="${data.name}" loading="lazy">
-                <span class="card-prep-pill"><i class="ph-bold ph-clock"></i> ${nutri.prepTime}</span>
                 ${has3D ? `<span class="card-3d-pill">3D AR</span>` : ''}
                 ${ratingBadge}
                 ${outOfStock ? `<div class="sold-out-ribbon">Sold Out</div>` : ''}
             </div>
             <div class="dish-card-body">
-                <div>
-                    <div class="dish-card-meta">${dotIcon} <span>${data.category || 'Special'}</span></div>
+                <div class="dish-card-title-row">
+                    ${dotIcon}
                     <div class="dish-card-title">${data.name}</div>
-                    <div class="dish-card-macro">⚡ ${nutri.calories} • 💪 ${nutri.protein}</div>
                 </div>
                 <div class="dish-card-footer">
                     <div class="dish-card-price">₹${data.price}</div>
