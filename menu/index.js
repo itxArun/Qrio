@@ -78,6 +78,7 @@ window.updateSmartGreeting = () => {
 
 window.allDishes = [];
 window.dishRatingsMap = {};
+window.cardSelectedVariant = {};
 window.currentDish = null;
 window.currentVariant = 'full';
 window.activeCategory = 'All';
@@ -188,8 +189,28 @@ window.scrollToMenuTop = () => {
 };
 
 // ==========================================
-// 🥗 SMART NUTRITION & INGREDIENTS ENGINE
+// 🥗 VARIANT PRICE & SMART NUTRITION HELPERS
 // ==========================================
+function getDishVariantPrices(dish) {
+    const fullPrice = Number(dish.price) || 0;
+    const halfPrice = Number(dish.priceHalf || dish.halfPrice) || 0;
+    const piecePrice = Number(dish.pricePiece || dish.piecePrice) || 0;
+    return { fullPrice, halfPrice, piecePrice };
+}
+
+function getPriceForVariant(dish, variant) {
+    const { fullPrice, halfPrice, piecePrice } = getDishVariantPrices(dish);
+    if (variant === 'half' && halfPrice > 0) return halfPrice;
+    if (variant === 'piece' && piecePrice > 0) return piecePrice;
+    return fullPrice;
+}
+
+function getVariantLabel(variant) {
+    if (variant === 'half') return '(Half)';
+    if (variant === 'piece') return '(Per Piece)';
+    return '';
+}
+
 function getDishNutrition(dish) {
     const name = (dish.name || '').toLowerCase();
     const cat = (dish.category || '').toLowerCase();
@@ -335,7 +356,7 @@ window.quickAddFav = (id) => {
     if (dish) {
         const key = `${dish.id}_full`;
         if (window.cart[key]) window.cart[key].qty++;
-        else window.cart[key] = { id: dish.id, name: dish.name, price: dish.price, variant: '', qty: 1 };
+        else window.cart[key] = { id: dish.id, name: dish.name, price: Number(dish.price) || 0, variant: '', qty: 1 };
         window.saveCart();
         window.triggerHapticPop();
         window.showToast("Added to Cart!");
@@ -603,7 +624,7 @@ window.renderMultiTracker = function() {
             isToday = true;
         }
 
-        let itemsList = (data.items || []).map(i => `<span style="display:block; padding:4px 0; border-bottom:1px solid var(--border-light);"><b>${i.qty}x</b> ${i.name}</span>`).join('');
+        let itemsList = (data.items || []).map(i => `<span style="display:block; padding:4px 0; border-bottom:1px solid var(--border-light);"><b>${i.qty}x</b> ${i.name} ${i.variant || ''}</span>`).join('');
 
         let orderTime = '';
         if (data.timestamp) {
@@ -756,7 +777,7 @@ window.confirmCancelOrder = async () => {
 };
 
 // ==========================================
-// 📸 PINTEREST-STYLE LARGE PHOTO GRID & SINGLE FILTER STRIP
+// 📸 PINTEREST-STYLE LARGE PHOTO GRID & CARD VARIANT PILLS
 // ==========================================
 window.filterCategory = function(cat, element) {
     window.activeCategory = cat;
@@ -775,6 +796,12 @@ window.cycleQuickFilter = function() {
     const next = order[(order.indexOf(window.activeCategory) + 1) % order.length];
     window.filterCategory(next, null);
     window.showToast(`Filter: ${next}`);
+};
+
+window.selectCardVariant = function(dishId, variant) {
+    window.cardSelectedVariant[dishId] = variant;
+    window.triggerHapticPop();
+    window.applyFilters();
 };
 
 window.applyFilters = function() {
@@ -833,8 +860,27 @@ window.renderDishGrid = function(dishesToRender) {
             : (window.trendingIds.includes(data.id) ? `<span class="card-rating-pill">🔥 Top</span>` : '');
 
         const has3D = data.modelUrl && data.modelUrl.trim() !== '';
-        const keyFull = `${data.id}_full`;
-        const cartQty = window.cart[keyFull] ? window.cart[keyFull].qty : 0;
+        const { halfPrice, piecePrice } = getDishVariantPrices(data);
+        const hasVariants = halfPrice > 0 || piecePrice > 0;
+
+        let selectedVar = window.cardSelectedVariant[data.id] || 'full';
+        if (selectedVar === 'half' && halfPrice <= 0) selectedVar = 'full';
+        if (selectedVar === 'piece' && piecePrice <= 0) selectedVar = 'full';
+        window.cardSelectedVariant[data.id] = selectedVar;
+
+        const displayPrice = getPriceForVariant(data, selectedVar);
+        const cartKey = `${data.id}_${selectedVar}`;
+        const cartQty = window.cart[cartKey] ? window.cart[cartKey].qty : 0;
+
+        let variantPillsHtml = '';
+        if (hasVariants && !outOfStock) {
+            variantPillsHtml = `
+                <div class="card-variant-pills" onclick="event.stopPropagation();">
+                    <button type="button" class="card-vpill ${selectedVar === 'full' ? 'active' : ''}" onclick="selectCardVariant('${data.id}', 'full')">Full</button>
+                    ${halfPrice > 0 ? `<button type="button" class="card-vpill ${selectedVar === 'half' ? 'active' : ''}" onclick="selectCardVariant('${data.id}', 'half')">Half</button>` : ''}
+                    ${piecePrice > 0 ? `<button type="button" class="card-vpill ${selectedVar === 'piece' ? 'active' : ''}" onclick="selectCardVariant('${data.id}', 'piece')">Pc</button>` : ''}
+                </div>`;
+        }
 
         let actionHtml = '';
         if (outOfStock) {
@@ -842,9 +888,9 @@ window.renderDishGrid = function(dishesToRender) {
         } else if (cartQty > 0) {
             actionHtml = `
                 <div class="mini-card-stepper" onclick="event.stopPropagation();">
-                    <button type="button" onclick="changeCartQty('${keyFull}', -1)">−</button>
+                    <button type="button" onclick="changeCartQty('${cartKey}', -1)">−</button>
                     <span>${cartQty}</span>
-                    <button type="button" onclick="changeCartQty('${keyFull}', 1)">+</button>
+                    <button type="button" onclick="changeCartQty('${cartKey}', 1)">+</button>
                 </div>`;
         } else {
             actionHtml = `
@@ -860,7 +906,7 @@ window.renderDishGrid = function(dishesToRender) {
                 window.showToast("This item is currently Out of Stock");
                 return;
             }
-            window.openDishDetail(data);
+            window.openDishDetail(data, selectedVar);
         };
 
         card.innerHTML = `
@@ -875,8 +921,9 @@ window.renderDishGrid = function(dishesToRender) {
                     ${dotIcon}
                     <div class="dish-card-title">${data.name}</div>
                 </div>
+                ${variantPillsHtml}
                 <div class="dish-card-footer">
-                    <div class="dish-card-price">₹${data.price}</div>
+                    <div class="dish-card-price">₹${displayPrice}</div>
                     ${actionHtml}
                 </div>
             </div>
@@ -888,25 +935,34 @@ window.renderDishGrid = function(dishesToRender) {
 window.quickAddFromCard = (dishId, e) => {
     const dish = window.allDishes.find(d => d.id === dishId);
     if (!dish) return;
-    const key = `${dish.id}_full`;
+    const selectedVar = window.cardSelectedVariant[dishId] || 'full';
+    const price = getPriceForVariant(dish, selectedVar);
+    const variantText = getVariantLabel(selectedVar);
+    const key = `${dish.id}_${selectedVar}`;
+
     if (window.cart[key]) window.cart[key].qty++;
-    else window.cart[key] = { id: dish.id, name: dish.name, price: dish.price, variant: '', qty: 1 };
+    else window.cart[key] = { id: dish.id, name: dish.name, price: price, variant: variantText, qty: 1 };
 
     window.saveCart();
     window.triggerHapticPop();
     window.createFlyingDot(e);
-    window.showToast(`${dish.name} added!`);
+    window.showToast(`${dish.name} ${variantText} added!`);
     window.updateGlobalCartUI();
     window.applyFilters();
 };
 
 // ==========================================
-// 🍲 FULL-BLEED DISH DETAIL SHEET (NUTRITION + INGREDIENTS + 3D AR)
+// 🍲 FULL-BLEED DISH DETAIL SHEET (HALF/FULL TOP + NUTRITION + 3D AR)
 // ==========================================
-window.loadDish = window.openDishDetail = function(data) {
+window.loadDish = window.openDishDetail = function(data, initialVariant) {
     if (!data) return;
     window.currentDish = data;
-    window.currentVariant = 'full';
+
+    const { fullPrice, halfPrice, piecePrice } = getDishVariantPrices(data);
+    let chosenVar = initialVariant || window.cardSelectedVariant[data.id] || 'full';
+    if (chosenVar === 'half' && halfPrice <= 0) chosenVar = 'full';
+    if (chosenVar === 'piece' && piecePrice <= 0) chosenVar = 'full';
+    window.currentVariant = chosenVar;
 
     let iconClass = 'ph-circle';
     let iconColor = 'var(--green)';
@@ -926,7 +982,7 @@ window.loadDish = window.openDishDetail = function(data) {
     if (catBadge) catBadge.innerText = data.category || 'Chef Special';
 
     document.getElementById('display-name').innerText = data.name;
-    document.getElementById('display-price').innerHTML = `₹${data.price}`;
+    document.getElementById('display-price').innerHTML = `₹${getPriceForVariant(data, chosenVar)}`;
 
     // Live Rating Badge
     const ratingInfo = window.dishRatingsMap[(data.name || '').trim().toLowerCase()];
@@ -934,6 +990,27 @@ window.loadDish = window.openDishDetail = function(data) {
     const ratingSubEl = document.getElementById('display-rating-sub');
     if (ratingTextEl) ratingTextEl.innerText = ratingInfo ? `${ratingInfo.avg}` : 'Rate';
     if (ratingSubEl) ratingSubEl.innerText = ratingInfo ? `(${ratingInfo.count})` : '(Review)';
+
+    // Variant Selector right at the top (Half / Full / Per Piece)
+    const variantBox = document.getElementById('variant-box');
+    const btnHalf = document.getElementById('btn-half');
+    const btnFull = document.getElementById('btn-full');
+    const btnPiece = document.getElementById('btn-piece');
+
+    btnHalf.style.display = halfPrice > 0 ? 'block' : 'none';
+    btnPiece.style.display = piecePrice > 0 ? 'block' : 'none';
+    if (halfPrice > 0) btnHalf.innerText = `Half • ₹${halfPrice}`;
+    if (fullPrice > 0) btnFull.innerText = `Full • ₹${fullPrice}`;
+    if (piecePrice > 0) btnPiece.innerText = `Piece • ₹${piecePrice}`;
+
+    if (halfPrice > 0 || piecePrice > 0) {
+        variantBox.classList.remove('hide');
+        btnFull.classList.toggle('active', chosenVar === 'full');
+        btnHalf.classList.toggle('active', chosenVar === 'half');
+        btnPiece.classList.toggle('active', chosenVar === 'piece');
+    } else {
+        variantBox.classList.add('hide');
+    }
 
     // Populate 4 Nutrition Capsules + Ingredients
     const nutri = getDishNutrition(data);
@@ -955,22 +1032,6 @@ window.loadDish = window.openDishDetail = function(data) {
     const ingList = document.getElementById('ingredients-list');
     if (ingList) {
         ingList.innerHTML = nutri.ingredients.map(item => `<span class="ing-chip">${item}</span>`).join('');
-    }
-
-    // Variant Selector
-    const variantBox = document.getElementById('variant-box');
-    const btnHalf = document.getElementById('btn-half');
-    const btnFull = document.getElementById('btn-full');
-    const btnPiece = document.getElementById('btn-piece');
-    btnHalf.style.display = data.priceHalf ? 'block' : 'none';
-    btnPiece.style.display = data.pricePiece ? 'block' : 'none';
-    if (data.priceHalf || data.pricePiece) {
-        variantBox.classList.remove('hide');
-        btnFull.classList.add('active');
-        btnHalf.classList.remove('active');
-        btnPiece.classList.remove('active');
-    } else {
-        variantBox.classList.add('hide');
     }
 
     // Photo Slider + 3D AR Toggle
@@ -1030,13 +1091,15 @@ window.closeDishDetail = () => {
 
 window.selectVariant = (type) => {
     window.currentVariant = type;
+    if (window.currentDish) {
+        window.cardSelectedVariant[window.currentDish.id] = type;
+    }
     document.querySelectorAll('.var-btn').forEach(b => b.classList.remove('active'));
     document.getElementById('btn-' + type).classList.add('active');
-    let selPrice = window.currentDish.price;
-    if (type === 'half') selPrice = window.currentDish.priceHalf;
-    else if (type === 'piece') selPrice = window.currentDish.pricePiece;
+    const selPrice = getPriceForVariant(window.currentDish, type);
     document.getElementById('display-price').innerHTML = `₹${selPrice}`;
     window.checkCartForCurrentDish();
+    window.applyFilters();
 };
 
 window.getCartKey = function() { return `${window.currentDish.id}_${window.currentVariant}`; };
@@ -1055,10 +1118,8 @@ window.checkCartForCurrentDish = () => {
 
 window.addCurrentToCart = (e) => {
     const key = window.getCartKey();
-    let price = window.currentDish.price;
-    let variantText = '';
-    if (window.currentVariant === 'half') { price = window.currentDish.priceHalf; variantText = '(Half)'; }
-    if (window.currentVariant === 'piece') { price = window.currentDish.pricePiece; variantText = '(Per Piece)'; }
+    const price = getPriceForVariant(window.currentDish, window.currentVariant);
+    const variantText = getVariantLabel(window.currentVariant);
     window.cart[key] = { id: window.currentDish.id, name: window.currentDish.name, price: price, variant: variantText, qty: 1 };
     window.saveCart();
     window.triggerHapticPop();
@@ -1122,7 +1183,7 @@ window.renderCartModal = () => {
             <div class="swipe-content">
                 <div class="cart-item-info">
                     <b style="color:var(--text-main); font-size:14px; font-weight:700; letter-spacing:-0.3px;">${item.name}</b>
-                    <span style="font-size:12px; color:var(--text-sub);">${item.variant}</span>
+                    <span style="font-size:12px; color:var(--primary); font-weight:700;">${item.variant}</span>
                     <div style="font-weight:600; color:var(--text-sub); margin-top:5px;">₹${item.price} x ${item.qty} = <strong style="color:var(--text-main);">₹${item.price * item.qty}</strong></div>
                 </div>
                 <div class="cart-item-qty">
