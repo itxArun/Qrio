@@ -1071,7 +1071,7 @@ window.initAdminData = function() {
 
                 if (data.status === 'New') {
                     newCount++;
-                    newList.innerHTML = cardHtml + newList.innerHTML;
+                    newList.innerHTML += cardHtml;
                     const soundToggle = document.getElementById('soundToggle');
                     if(soundToggle && soundToggle.checked && !isInitialLoad && soundActivated) {
                         if((new Date() - date) < 120000) document.getElementById('orderSound').play().catch(e=>{});
