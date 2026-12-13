@@ -470,7 +470,15 @@ window.initAdminData = function() {
         if(totalDishes) totalDishes.innerText = snap.size;
         
         allMenuData = [];
-        snap.forEach(doc => { let d = doc.data(); d.id = doc.id; allMenuData.push(d); });
+        snap.forEach(doc => {allMenuData = [];
+        snap.forEach(doc => {
+            let d = doc.data();
+            d.id = doc.id;
+            d.photo1 = (Array.isArray(d.images) && d.images[0]) ? d.images[0] : (d.photo1 || '');
+            allMenuData.push(d);
+        });
+        window.allMenuItems = allMenuData;
+        window.filterAdminMenu(); let d = doc.data(); d.id = doc.id; allMenuData.push(d); });
         window.filterAdminMenu(); 
     });
 
@@ -794,7 +802,8 @@ window.initAdminData = function() {
         
         let newCount = 0; let kitchenCount = 0; let pastCount = 0;
         let unpaidCount = 0; let unpaidTotalAmt = 0;
-        let totalRev = 0; window.crmCustomersMap.clear(); 
+        let totalRev = 0; let allTimeRev = 0; let validOrdersCount = 0;
+        window.crmCustomersMap.clear(); 
         window.allCompletedOrdersForChart = []; 
 
         let saasPending = 0; let saasPreparing = 0; let saasServed = 0; let saasCancelled = 0;
@@ -817,7 +826,12 @@ window.initAdminData = function() {
             const date = data.timestamp ? data.timestamp.toDate() : new Date();
             const todayDate = new Date();
             const isToday = date.getDate() === todayDate.getDate() && date.getMonth() === todayDate.getMonth() && date.getFullYear() === todayDate.getFullYear();
-            const orderDateStr = date.toISOString().split('T')[0];
+            const orderDateStr = toLocalDateStr(date);
+            const stLower = (data.status || '').toLowerCase();
+
+            if (stLower !== 'cancelled') {
+                validOrdersCount++;
+            }
 
             if(data.customerPhone && data.customerPhone !== "N/A") {
                 let phoneStr = String(data.customerPhone).replace(/\D/g, '');
@@ -837,8 +851,8 @@ window.initAdminData = function() {
                     const cust = window.crmCustomersMap.get(phoneStr);
                     if (data.customerName && data.customerName !== "Customer") cust.name = data.customerName;
                     
-                    if (data.status === 'Completed' || data.status === 'Served') {
-                        cust.totalSpend += (data.totalAmount || 0);
+                    if (stLower !== 'cancelled' && (data.status === 'Completed' || data.status === 'Served' || data.isPaid === true)) {
+                        cust.totalSpend += (Number(data.totalAmount) || 0);
                         cust.orderCount += 1;
                         cust.ordersList.unshift(data);
                         (data.items || []).forEach(item => {
@@ -850,23 +864,25 @@ window.initAdminData = function() {
 
             if (isToday) {
                 if (data.status === 'New') saasPending++;
-                if (data.status === 'Preparing') saasPreparing++;
+                if (data.status === 'Accepted' || data.status === 'Preparing') saasPreparing++;
                 if (data.status === 'Completed' || data.status === 'Served') saasServed++;
                 if (data.status === 'Cancelled') saasCancelled++;
             }
 
-            if(data.status === 'Completed' || data.status === 'Served') {
+            if (stLower !== 'cancelled' && (data.status === 'Completed' || data.status === 'Served' || data.isPaid === true)) {
+                const amt = Number(data.totalAmount) || 0;
+                allTimeRev += amt;
                 window.allCompletedOrdersForChart.unshift(data); 
-                if(orderDateStr === selectedDate) totalRev += data.totalAmount;
+                if(orderDateStr === selectedDate) totalRev += amt;
                 
                 const diffTime = Math.abs(todayDate - date);
                 const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24)); 
-                if (diffDays <= 7) revWeek += data.totalAmount;
+                if (diffDays <= 7) revWeek += amt;
                 if (date.getMonth() === todayDate.getMonth() && date.getFullYear() === todayDate.getFullYear()) {
-                    revMonth += data.totalAmount;
+                    revMonth += amt;
                 }
                 if(data.items) {
-                    data.items.forEach(item => { dishCount[item.name] = (dishCount[item.name] || 0) + item.qty; });
+                    data.items.forEach(item => { dishCount[item.name] = (dishCount[item.name] || 0) + (Number(item.qty) || 1); });
                 }
             }
 
@@ -1128,8 +1144,8 @@ window.initAdminData = function() {
 
         const totOrders = document.getElementById('total-orders');
         const totRev = document.getElementById('total-revenue');
-        if(totOrders) totOrders.innerText = newCount + kitchenCount;
-        if(totRev) totRev.innerText = '₹' + totalRev;
+        if(totOrders) totOrders.innerText = validOrdersCount;
+        if(totRev) totRev.innerText = '₹' + allTimeRev;
 
         const setStat = (id, val, prefix = "") => {
             const el = document.getElementById(id);
