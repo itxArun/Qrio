@@ -1177,13 +1177,11 @@ body {
     margin-top: auto !important; 
 }
 
-/* 2. 🖱️ Dashboard Cards Resize (Width & Height BOTH) */
+/* 2. Clean Locked Dashboard Cards (No Accidental Resize) */
 .dashboard-card {
-    resize: both !important; 
-    overflow: auto !important; /* 🔥 'auto' allows proper drag resizing in both directions */
-    min-height: 150px !important; 
-    min-width: 250px !important;
-    /* Yahan se height: ... !important hata diya gaya hai taaki tum free resize kar sako */
+    resize: none !important;
+    overflow: visible !important;
+    min-width: 0 !important;
 }
 
 /* 3. Waiter Box & Kitchen Box initial setup (Resizing ke liye unlock kiya) */
@@ -1220,11 +1218,10 @@ body {
    🔥 STEP 10: TRUE RESIZE & PERFECT CARDS (FIXED)
 ================================== */
 
-/* 1. 🖱️ ALL Boxes Resize Unlock (Koi restriction nahi) */
+/* 1. Clean Fixed Dashboard Cards */
 .dashboard-card {
-    resize: both !important; /* Ab lamba-chauda dono hoga */
-    overflow: auto !important; 
-    /* Yahan se width aur height ki saari pabandiyan hata di hain */
+    resize: none !important;
+    overflow: visible !important;
 }
 
 /* 2. 📐 Kitchen Box Cards Alignment (Gaps hatane ke liye) */
