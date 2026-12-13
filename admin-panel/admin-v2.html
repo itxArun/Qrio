@@ -21,6 +21,98 @@
 
     <!-- Linking V2 CSS -->
     <link rel="stylesheet" href="admin-v2.css?v=3">
+    <!-- 🎯 COLLAPSIBLE ICON-ONLY SIDEBAR STYLES -->
+    <style>
+        #v2Sidebar {
+            transition: width 0.25s cubic-bezier(0.25, 0.8, 0.25, 1), padding 0.25s ease;
+        }
+        .main-content {
+            min-width: 0;
+            transition: all 0.25s cubic-bezier(0.25, 0.8, 0.25, 1);
+        }
+
+        @media (min-width: 769px) {
+            body.sidebar-collapsed #v2Sidebar {
+                width: 76px !important;
+                min-width: 76px !important;
+                max-width: 76px !important;
+                padding: 25px 10px !important;
+                overflow-y: auto;
+                overflow-x: hidden;
+            }
+            body.sidebar-collapsed #v2Sidebar .sidebar-logo h2 {
+                justify-content: center !important;
+                gap: 0 !important;
+            }
+            body.sidebar-collapsed #v2Sidebar #admin-restaurant-name,
+            body.sidebar-collapsed #v2Sidebar .nav-heading,
+            body.sidebar-collapsed #v2Sidebar .nav-label {
+                display: none !important;
+            }
+            body.sidebar-collapsed #v2Sidebar .sidebar-nav {
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                gap: 4px;
+            }
+            body.sidebar-collapsed #v2Sidebar .nav-item {
+                width: 48px !important;
+                height: 46px !important;
+                padding: 0 !important;
+                margin: 0 auto 4px auto !important;
+                border-radius: 14px !important;
+                justify-content: center !important;
+                align-items: center !important;
+            }
+            body.sidebar-collapsed #v2Sidebar .nav-item i {
+                margin: 0 !important;
+                font-size: 21px !important;
+            }
+            body.sidebar-collapsed #v2Sidebar .nav-item.active {
+                background-color: var(--primary) !important;
+                color: #ffffff !important;
+                box-shadow: 0 8px 16px rgba(255, 107, 0, 0.25) !important;
+            }
+            body.sidebar-collapsed #v2Sidebar .sidebar-logout-wrap {
+                display: flex;
+                justify-content: center;
+            }
+        }
+
+        /* Floating Tooltip when Sidebar is Collapsed */
+        #qrio-sidebar-tooltip {
+            position: fixed;
+            background: #18181B;
+            color: #FFFFFF;
+            font-family: 'Poppins', sans-serif;
+            font-size: 12px;
+            font-weight: 700;
+            padding: 6px 12px;
+            border-radius: 8px;
+            white-space: nowrap;
+            pointer-events: none;
+            z-index: 9999999;
+            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.22);
+            opacity: 0;
+            transform: translateY(-50%) translateX(-4px);
+            transition: opacity 0.15s ease, transform 0.15s ease;
+        }
+        #qrio-sidebar-tooltip.show {
+            opacity: 1;
+            transform: translateY(-50%) translateX(0);
+        }
+        #qrio-sidebar-tooltip::before {
+            content: '';
+            position: absolute;
+            left: -5px;
+            top: 50%;
+            transform: translateY(-50%);
+            border-width: 5px 5px 5px 0;
+            border-style: solid;
+            border-color: transparent #18181B transparent transparent;
+        }
+    </style>
+
 
     <!-- 🚀 0ms DASHBOARD NAME & ZERO-FLASH AUTH SHIELD -->
     <script>
@@ -128,39 +220,39 @@
         
         <!-- PART A: The Clean Sidebar -->
         <aside class="sidebar" id="v2Sidebar">
-            <div class="sidebar-logo">
+            <div class="sidebar-logo" id="sidebarBrandTooltip" data-tooltip="Qrio Dashboard">
                 <h2><i class="ph-fill ph-pizza"></i> <span id="admin-restaurant-name">Qrio.</span></h2>
             </div>
 
             <nav class="sidebar-nav">
                 <!-- CATEGORY 1: CORE -->
                 <div class="nav-heading">Main Menu</div>
-                <a href="#" id="nav-dashboard" class="nav-item active" onclick="event.preventDefault(); switchView('dashboard')"><i class="ph-bold ph-squares-four"></i> Dashboard</a>
-                <a href="#" id="nav-live-orders" class="nav-item" onclick="event.preventDefault(); switchView('live-orders')"><i class="ph-bold ph-receipt"></i> Live Orders</a>
-                <a href="#" id="nav-history" class="nav-item" onclick="event.preventDefault(); switchView('history')"><i class="ph-bold ph-clock-counter-clockwise"></i> Order History</a>
-                <a href="#" id="nav-menus" class="nav-item" onclick="event.preventDefault(); switchView('menus')"><i class="ph-bold ph-fork-knife"></i> Menus</a>
+                <a href="#" id="nav-dashboard" class="nav-item active" data-tooltip="Dashboard" onclick="event.preventDefault(); switchView('dashboard')"><i class="ph-bold ph-squares-four"></i> <span class="nav-label">Dashboard</span></a>
+                <a href="#" id="nav-live-orders" class="nav-item" data-tooltip="Live Orders" onclick="event.preventDefault(); switchView('live-orders')"><i class="ph-bold ph-receipt"></i> <span class="nav-label">Live Orders</span></a>
+                <a href="#" id="nav-history" class="nav-item" data-tooltip="Order History" onclick="event.preventDefault(); switchView('history')"><i class="ph-bold ph-clock-counter-clockwise"></i> <span class="nav-label">Order History</span></a>
+                <a href="#" id="nav-menus" class="nav-item" data-tooltip="Menus" onclick="event.preventDefault(); switchView('menus')"><i class="ph-bold ph-fork-knife"></i> <span class="nav-label">Menus</span></a>
 
                 <!-- CATEGORY 2: MANAGEMENT -->
                 <div class="nav-heading">Management</div>
-                <a href="#" id="nav-tables" class="nav-item" onclick="event.preventDefault(); switchView('tables')"><i class="ph-bold ph-grid-four"></i> Table & QR</a>
-                <a href="#" id="nav-inventory" class="nav-item" onclick="event.preventDefault(); switchView('inventory')"><i class="ph-bold ph-box-arrow-down"></i> Inventory</a>
-                <a href="#" id="nav-staff" class="nav-item" onclick="event.preventDefault(); switchView('staff')"><i class="ph-bold ph-users-three"></i> Staff</a>
+                <a href="#" id="nav-tables" class="nav-item" data-tooltip="Table & QR" onclick="event.preventDefault(); switchView('tables')"><i class="ph-bold ph-grid-four"></i> <span class="nav-label">Table & QR</span></a>
+                <a href="#" id="nav-inventory" class="nav-item" data-tooltip="Inventory" onclick="event.preventDefault(); switchView('inventory')"><i class="ph-bold ph-box-arrow-down"></i> <span class="nav-label">Inventory</span></a>
+                <a href="#" id="nav-staff" class="nav-item" data-tooltip="Staff" onclick="event.preventDefault(); switchView('staff')"><i class="ph-bold ph-users-three"></i> <span class="nav-label">Staff</span></a>
 
                 <!-- CATEGORY 3: GROWTH -->
                 <div class="nav-heading">Growth & Sales</div>
-                <a href="#" id="nav-customers" class="nav-item" onclick="event.preventDefault(); switchView('customers')"><i class="ph-bold ph-users"></i> Customers</a>
-                <a href="#" id="nav-offers" class="nav-item" onclick="event.preventDefault(); switchView('offers')"><i class="ph-bold ph-ticket"></i> Offers</a>
-                <a href="#" id="nav-reviews" class="nav-item" onclick="event.preventDefault(); switchView('reviews')"><i class="ph-bold ph-star"></i> Reviews</a>
+                <a href="#" id="nav-customers" class="nav-item" data-tooltip="Customers" onclick="event.preventDefault(); switchView('customers')"><i class="ph-bold ph-users"></i> <span class="nav-label">Customers</span></a>
+                <a href="#" id="nav-offers" class="nav-item" data-tooltip="Offers" onclick="event.preventDefault(); switchView('offers')"><i class="ph-bold ph-ticket"></i> <span class="nav-label">Offers</span></a>
+                <a href="#" id="nav-reviews" class="nav-item" data-tooltip="Reviews" onclick="event.preventDefault(); switchView('reviews')"><i class="ph-bold ph-star"></i> <span class="nav-label">Reviews</span></a>
 
                 <!-- CATEGORY 4: SYSTEM -->
                 <div class="nav-heading">System</div>
-                <a href="#" id="nav-analytics" class="nav-item" onclick="event.preventDefault(); switchView('analytics')"><i class="ph-bold ph-chart-line-up"></i> Analytics</a>
-                <a href="#" id="nav-settings" class="nav-item" onclick="event.preventDefault(); switchView('settings')"><i class="ph-bold ph-gear"></i> Settings</a>
+                <a href="#" id="nav-analytics" class="nav-item" data-tooltip="Analytics" onclick="event.preventDefault(); switchView('analytics')"><i class="ph-bold ph-chart-line-up"></i> <span class="nav-label">Analytics</span></a>
+                <a href="#" id="nav-settings" class="nav-item" data-tooltip="Settings" onclick="event.preventDefault(); switchView('settings')"><i class="ph-bold ph-gear"></i> <span class="nav-label">Settings</span></a>
             </nav>
 
-            <div style="margin-top: auto; padding-top: 20px; border-top: 1px solid #f1f5f9;">
-                <a href="#" class="nav-item" onclick="event.preventDefault(); triggerLogout();" style="color: #ef4444;">
-                    <i class="ph-bold ph-sign-out"></i> Logout
+            <div class="sidebar-logout-wrap" style="margin-top: auto; padding-top: 20px; border-top: 1px solid #f1f5f9;">
+                <a href="#" class="nav-item" data-tooltip="Logout" onclick="event.preventDefault(); triggerLogout();" style="color: #ef4444;">
+                    <i class="ph-bold ph-sign-out"></i> <span class="nav-label">Logout</span>
                 </a>
             </div>
         </aside>
@@ -1614,11 +1706,56 @@
     <!-- 🔥 V2 VIEW SWITCHER, CHARTS, RECENT ORDERS & SMART ENGINE V6 -->
     <script>
         window.toggleSidebarV2 = () => {
-            const sb = document.getElementById('v2Sidebar');
-            const bd = document.getElementById('sidebarBackdrop');
-            if (sb) sb.classList.toggle('open');
-            if (bd) bd.classList.toggle('show');
+            const tip = document.getElementById('qrio-sidebar-tooltip');
+            if (tip) tip.classList.remove('show');
+
+            if (window.innerWidth > 768) {
+                document.body.classList.toggle('sidebar-collapsed');
+                localStorage.setItem(
+                    'qrio_v2_sidebar_collapsed',
+                    document.body.classList.contains('sidebar-collapsed') ? 'true' : 'false'
+                );
+            } else {
+                const sb = document.getElementById('v2Sidebar');
+                const bd = document.getElementById('sidebarBackdrop');
+                if (sb) sb.classList.toggle('open');
+                if (bd) bd.classList.toggle('show');
+            }
         };
+
+        (function initCollapsibleSidebar() {
+            if (window.innerWidth > 768 && localStorage.getItem('qrio_v2_sidebar_collapsed') === 'true') {
+                document.body.classList.add('sidebar-collapsed');
+            }
+
+            let tip = document.getElementById('qrio-sidebar-tooltip');
+            if (!tip) {
+                tip = document.createElement('div');
+                tip.id = 'qrio-sidebar-tooltip';
+                document.body.appendChild(tip);
+            }
+
+            document.querySelectorAll('#v2Sidebar [data-tooltip]').forEach(el => {
+                el.addEventListener('mouseenter', () => {
+                    if (window.innerWidth <= 768 || !document.body.classList.contains('sidebar-collapsed')) return;
+                    if (el.id === 'sidebarBrandTooltip') {
+                        const hotelEl = document.getElementById('admin-restaurant-name');
+                        const hText = hotelEl ? hotelEl.innerText.trim() : '';
+                        if (hText) el.setAttribute('data-tooltip', hText);
+                    }
+                    const text = el.getAttribute('data-tooltip');
+                    if (!text) return;
+                    const rect = el.getBoundingClientRect();
+                    tip.innerText = text;
+                    tip.style.left = (rect.right + 12) + 'px';
+                    tip.style.top = (rect.top + rect.height / 2) + 'px';
+                    tip.classList.add('show');
+                });
+                el.addEventListener('mouseleave', () => {
+                    tip.classList.remove('show');
+                });
+            });
+        })();
 
         window.switchView = (viewName) => {
             const allViews = ['dashboard', 'live-orders', 'history', 'menus', 'tables', 'inventory', 'staff', 'customers', 'offers', 'reviews', 'analytics', 'settings'];
