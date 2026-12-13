@@ -460,6 +460,7 @@ window.adminActiveCat = 'All';
 window.initAdminData = function() {
     if (typeof window.initInventorySync === 'function') window.initInventorySync();
     if (typeof window.initStaffSync === 'function') window.initStaffSync();
+    if (typeof window.initOffersSync === 'function') window.initOffersSync();
     const reportDateEl = document.getElementById('reportDate');
     const selectedDate = reportDateEl ? reportDateEl.value : new Date().toISOString().split('T')[0];
 
@@ -513,41 +514,48 @@ window.initAdminData = function() {
     onSnapshot(qReviews, (revSnap) => {
         const reviewsContainer = document.getElementById('reviews-feed-list');
         const avgBadge = document.getElementById('avg-rating-badge');
-        if (!reviewsContainer) return;
 
         let totalStars = 0;
         let count = 0;
-        reviewsContainer.innerHTML = '';
+        window.allReviewsData = [];
+        if (reviewsContainer) reviewsContainer.innerHTML = '';
 
-        revSnap.forEach(doc => {
-            const r = doc.data();
+        revSnap.forEach(docSnap => {
+            const r = docSnap.data();
+            r.docId = docSnap.id;
+            window.allReviewsData.push(r);
+
             count++;
-            totalStars += (r.rating || 5);
-            
-            const starsHTML = "★".repeat(r.rating || 5) + "☆".repeat(5 - (r.rating || 5));
-            const dateStr = r.timestamp ? r.timestamp.toDate().toLocaleDateString('en-US', {day: 'numeric', month: 'short'}) : 'Recent';
+            totalStars += (Number(r.rating) || 5);
 
-            reviewsContainer.innerHTML += `
-                <div style="padding: 14px 20px; border-bottom: 1px solid var(--border); background: var(--bg-card); display: flex; flex-direction: column; gap: 6px;">
-                    <div style="display: flex; justify-content: space-between; align-items: center;">
-                        <span style="font-weight: 700; font-size: 13px; color: var(--text-main);"><i class="ph-fill ph-user" style="color: var(--primary);"></i> ${r.customerName || "Happy Customer"}</span>
-                        <span style="font-size: 11px; color: var(--text-sub); font-weight: 600;">${dateStr}</span>
+            if (reviewsContainer) {
+                const starsHTML = "★".repeat(r.rating || 5) + "☆".repeat(5 - (r.rating || 5));
+                const dateStr = r.timestamp ? r.timestamp.toDate().toLocaleDateString('en-US', {day: 'numeric', month: 'short'}) : 'Recent';
+
+                reviewsContainer.innerHTML += `
+                    <div style="padding: 14px 20px; border-bottom: 1px solid var(--border); background: var(--bg-card); display: flex; flex-direction: column; gap: 6px;">
+                        <div style="display: flex; justify-content: space-between; align-items: center;">
+                            <span style="font-weight: 700; font-size: 13px; color: var(--text-main);"><i class="ph-fill ph-user" style="color: var(--primary);"></i> ${r.customerName || "Happy Customer"}</span>
+                            <span style="font-size: 11px; color: var(--text-sub); font-weight: 600;">${dateStr}</span>
+                        </div>
+                        <div style="display: flex; justify-content: space-between; align-items: center;">
+                            <span style="color: #FF9F00; font-weight: 800; font-size: 14px; letter-spacing: 2px;">${starsHTML}</span>
+                            <span style="font-size: 12px; color: var(--text-sub); font-style: italic;">"${r.comment || 'Great food & service!'}"</span>
+                        </div>
                     </div>
-                    <div style="display: flex; justify-content: space-between; align-items: center;">
-                        <span style="color: #FF9F00; font-weight: 800; font-size: 14px; letter-spacing: 2px;">${starsHTML}</span>
-                        <span style="font-size: 12px; color: var(--text-sub); font-style: italic;">"${r.comment || 'Great food & service!'}"</span>
-                    </div>
-                </div>
-            `;
+                `;
+            }
         });
 
         if (count === 0) {
-            reviewsContainer.innerHTML = '<div style="padding: 30px; text-align: center; color: var(--text-sub); font-size: 13px;"><i class="ph-fill ph-star" style="font-size: 32px; opacity: 0.3; margin-bottom: 6px;"></i><br>No customer reviews received yet.</div>';
+            if (reviewsContainer) reviewsContainer.innerHTML = '<div style="padding: 30px; text-align: center; color: var(--text-sub); font-size: 13px;"><i class="ph-fill ph-star" style="font-size: 32px; opacity: 0.3; margin-bottom: 6px;"></i><br>No customer reviews received yet.</div>';
             if (avgBadge) avgBadge.innerText = "No Ratings";
         } else {
             const avg = (totalStars / count).toFixed(1);
             if (avgBadge) avgBadge.innerText = `${avg} ★ (${count})`;
         }
+
+        if (typeof window.renderFullReviewsPage === 'function') window.renderFullReviewsPage();
     });
     
     // Helper: Detect Pure Veg / Non-Veg / Mixed Pill (Matching Pro Card UI)
@@ -4244,5 +4252,335 @@ window.deleteStaffMember = async (docId, staffName) => {
         await deleteDoc(doc(db, "staff", docId));
     } catch (e) {
         window.showQrioPopup("Failed to remove staff: " + e.message, 'Remove Failed', 'error');
+    }
+};
+
+// =======================================================
+// 🎟️ MULTI-TENANT OFFERS & PROMO MANAGER
+// =======================================================
+window.allOffersData = [];
+let activeOffersUnsub = null;
+
+window.initOffersSync = () => {
+    if (!window.currentRestaurantId) return;
+    if (typeof activeOffersUnsub === 'function') {
+        activeOffersUnsub();
+        activeOffersUnsub = null;
+    }
+
+    const qOffers = query(collection(db, "offers"), where("restaurantId", "==", window.currentRestaurantId));
+    activeOffersUnsub = onSnapshot(qOffers, (snap) => {
+        window.allOffersData = [];
+        snap.forEach(d => {
+            const item = d.data();
+            item.docId = d.id;
+            window.allOffersData.push(item);
+        });
+        window.filterOffersGrid();
+    });
+};
+
+window.filterOffersGrid = () => {
+    let activeCount = 0;
+    let pausedCount = 0;
+    window.allOffersData.forEach(o => {
+        if (o.active !== false) activeCount++;
+        else pausedCount++;
+    });
+
+    const elTotal = document.getElementById('offer-stat-total');
+    const elAct = document.getElementById('offer-stat-active');
+    const elPause = document.getElementById('offer-stat-paused');
+    if (elTotal) elTotal.innerText = window.allOffersData.length;
+    if (elAct) elAct.innerText = activeCount;
+    if (elPause) elPause.innerText = pausedCount;
+
+    const q = (document.getElementById('offerSearchInput')?.value || '').trim().toLowerCase();
+    const filtered = q
+        ? window.allOffersData.filter(o => (o.code || '').toLowerCase().includes(q) || (o.title || '').toLowerCase().includes(q))
+        : window.allOffersData;
+
+    const grid = document.getElementById('offers-grid');
+    if (!grid) return;
+    grid.innerHTML = '';
+
+    if (filtered.length === 0) {
+        grid.innerHTML = `
+            <div style="grid-column: 1 / -1; padding: 55px 20px; text-align: center; color: var(--text-sub);">
+                <i class="ph-duotone ph-ticket" style="font-size: 46px; color: #94a3b8; display: block; margin-bottom: 10px;"></i>
+                <strong style="font-size: 15px; color: var(--text-main); display: block;">No Offers Created Yet</strong>
+                <span style="font-size: 13px;">Click "+ Create Offer" to launch a promo code for your customers.</span>
+            </div>`;
+        return;
+    }
+
+    filtered.forEach(o => {
+        const isActive = o.active !== false;
+        const cardBg = isActive
+            ? 'linear-gradient(180deg, #dcfce7 0%, #f0fdf4 28%, #ffffff 65%)'
+            : 'linear-gradient(180deg, #ffedd5 0%, #fff7ed 28%, #ffffff 65%)';
+        const borderCol = isActive ? '#22c55e' : '#f97316';
+        const accentCol = isActive ? '#16a34a' : '#ea580c';
+        const discText = o.discountType === 'flat' ? `₹${o.discountValue} OFF` : `${o.discountValue}% OFF`;
+        const minText = Number(o.minOrder) > 0 ? `Min Order: ₹${o.minOrder}` : 'No Minimum Order';
+
+        grid.insertAdjacentHTML('beforeend', `
+            <div class="premium-hover" style="background:${cardBg}; border:1.5px solid ${borderCol}; border-radius:18px; padding:14px; display:flex; flex-direction:column; justify-content:space-between; box-shadow:0 6px 18px rgba(0,0,0,0.04);">
+                <div>
+                    <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:10px;">
+                        <span style="background:${isActive ? '#16a34a' : '#ea580c'}; color:#ffffff; padding:3px 10px; border-radius:20px; font-size:10px; font-weight:800;">
+                            ${isActive ? '● ACTIVE' : '❚❚ PAUSED'}
+                        </span>
+                        <span style="background:#ffffff; border:1px dashed ${borderCol}; color:${accentCol}; padding:3px 10px; border-radius:8px; font-size:12px; font-weight:900; letter-spacing:0.6px;">
+                            ${o.code}
+                        </span>
+                    </div>
+
+                    <div style="font-size:15px; font-weight:800; color:#0f172a; margin-bottom:8px;">${o.title}</div>
+
+                    <div style="background:rgba(255,255,255,0.95); border:1px solid rgba(0,0,0,0.06); border-radius:13px; padding:10px 12px; display:flex; justify-content:space-between; align-items:center;">
+                        <div>
+                            <span style="font-size:10px; font-weight:700; color:#64748b; text-transform:uppercase; display:block;">Discount</span>
+                            <span style="font-size:19px; font-weight:900; color:${accentCol};">${discText}</span>
+                        </div>
+                        <span style="font-size:11px; font-weight:700; color:#475569; background:#f1f5f9; padding:4px 9px; border-radius:8px;">${minText}</span>
+                    </div>
+                </div>
+
+                <div style="margin-top:12px; padding-top:10px; border-top:1px dashed rgba(0,0,0,0.1); display:flex; justify-content:space-between; align-items:center; gap:6px;">
+                    <button type="button" onclick="toggleOfferStatus('${o.docId}', ${isActive})" style="background:${isActive ? '#dcfce7' : '#ffedd5'}; color:${isActive ? '#15803d' : '#c2410c'}; border:1px solid ${isActive ? '#86efac' : '#fdba74'}; padding:7px 11px; border-radius:10px; font-size:11.5px; font-weight:800; cursor:pointer;">
+                        ${isActive ? 'Active' : 'Paused'}
+                    </button>
+                    <div style="display:flex; gap:6px;">
+                        <button type="button" onclick="openOfferModal('${o.docId}')" style="background:#ffffff; color:#1e293b; border:1px solid #cbd5e1; padding:7px 11px; border-radius:10px; font-size:12px; font-weight:700; cursor:pointer;">Edit</button>
+                        <button type="button" onclick="deleteOfferItem('${o.docId}', '${(o.code || '').replace(/'/g, "\\'")}')" style="background:#fee2e2; color:#dc2626; border:1px solid #fecaca; width:34px; height:34px; border-radius:10px; font-size:15px; cursor:pointer; display:inline-flex; align-items:center; justify-content:center;">
+                            <i class="ph-bold ph-trash"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        `);
+    });
+};
+
+window.openOfferModal = (docId = null) => {
+    const modal = document.getElementById('offerItemModal');
+    if (!modal) return;
+    if (docId) {
+        const o = window.allOffersData.find(item => item.docId === docId);
+        if (!o) return;
+        document.getElementById('offerModalTitle').innerHTML = '<i class="ph-fill ph-pencil-simple" style="color: #2563eb;"></i> Edit Offer';
+        document.getElementById('offerDocId').value = o.docId;
+        document.getElementById('offerCodeInput').value = o.code || '';
+        document.getElementById('offerTitleInput').value = o.title || '';
+        document.getElementById('offerDiscountType').value = o.discountType || 'percent';
+        document.getElementById('offerDiscountVal').value = o.discountValue || '';
+        document.getElementById('offerMinOrder').value = o.minOrder || '';
+        document.getElementById('offerStatusInput').value = o.active === false ? 'false' : 'true';
+    } else {
+        document.getElementById('offerModalTitle').innerHTML = '<i class="ph-fill ph-ticket" style="color: var(--primary);"></i> Create New Offer';
+        document.getElementById('offerDocId').value = '';
+        document.getElementById('offerCodeInput').value = '';
+        document.getElementById('offerTitleInput').value = '';
+        document.getElementById('offerDiscountType').value = 'percent';
+        document.getElementById('offerDiscountVal').value = '';
+        document.getElementById('offerMinOrder').value = '';
+        document.getElementById('offerStatusInput').value = 'true';
+    }
+    modal.style.display = 'flex';
+};
+
+window.closeOfferModal = () => {
+    const modal = document.getElementById('offerItemModal');
+    if (modal) modal.style.display = 'none';
+};
+
+window.saveOfferItem = async () => {
+    const code = document.getElementById('offerCodeInput').value.trim().toUpperCase();
+    const title = document.getElementById('offerTitleInput').value.trim();
+    const discountType = document.getElementById('offerDiscountType').value;
+    const discountValue = parseFloat(document.getElementById('offerDiscountVal').value);
+    const minOrder = parseFloat(document.getElementById('offerMinOrder').value) || 0;
+    const active = document.getElementById('offerStatusInput').value === 'true';
+    const docId = document.getElementById('offerDocId').value;
+
+    if (!code || !title || isNaN(discountValue) || discountValue <= 0) {
+        alert("Please enter Coupon Code, Description, and Discount Value!");
+        return;
+    }
+
+    const btn = document.getElementById('btnSaveOffer');
+    if (btn) { btn.disabled = true; btn.innerText = 'Saving...'; }
+
+    const payload = {
+        code,
+        title,
+        discountType,
+        discountValue,
+        minOrder,
+        active,
+        restaurantId: window.currentRestaurantId,
+        updatedAt: new Date()
+    };
+
+    try {
+        if (docId) await updateDoc(doc(db, "offers", docId), payload);
+        else {
+            payload.createdAt = new Date();
+            await addDoc(collection(db, "offers"), payload);
+        }
+        window.closeOfferModal();
+    } catch (e) {
+        alert("Failed to save offer: " + e.message);
+    } finally {
+        if (btn) { btn.disabled = false; btn.innerText = 'Save Offer ✓'; }
+    }
+};
+
+window.toggleOfferStatus = async (docId, currentActive) => {
+    try {
+        await updateDoc(doc(db, "offers", docId), { active: !currentActive });
+    } catch (e) {
+        alert("Failed to update offer status: " + e.message);
+    }
+};
+
+window.deleteOfferItem = async (docId, code) => {
+    const ok = await window.qrioConfirm({
+        title: 'Delete Offer?',
+        message: `Are you sure you want to delete promo code <b>"${code}"</b>?`,
+        confirmText: 'Yes, Delete'
+    });
+    if (!ok) return;
+    try {
+        await deleteDoc(doc(db, "offers", docId));
+    } catch (e) {
+        alert("Failed to delete offer: " + e.message);
+    }
+};
+
+// =======================================================
+// ⭐ FULL CUSTOMER REVIEWS PAGE RENDERER
+// =======================================================
+window.allReviewsData = window.allReviewsData || [];
+window.reviewStarFilter = 'all';
+
+window.setReviewStarFilter = (star) => {
+    window.reviewStarFilter = star;
+    const activeMap = {
+        all: { bg: '#1e293b', color: '#ffffff', border: 'none' },
+        '5': { bg: '#16a34a', color: '#ffffff', border: '1px solid #16a34a' },
+        '4': { bg: '#d97706', color: '#ffffff', border: '1px solid #d97706' },
+        low: { bg: '#dc2626', color: '#ffffff', border: '1px solid #dc2626' }
+    };
+    const idleMap = {
+        all: { bg: '#f1f5f9', color: '#334155', border: 'none' },
+        '5': { bg: '#f0fdf4', color: '#15803d', border: '1px solid #bbf7d0' },
+        '4': { bg: '#fffbeb', color: '#b45309', border: '1px solid #fde68a' },
+        low: { bg: '#fef2f2', color: '#b91c1c', border: '1px solid #fecaca' }
+    };
+
+    ['all', '5', '4', 'low'].forEach(k => {
+        const btn = document.getElementById('rev-star-' + k);
+        if (!btn) return;
+        const cfg = k === star ? activeMap[k] : idleMap[k];
+        btn.style.background = cfg.bg;
+        btn.style.color = cfg.color;
+        btn.style.border = cfg.border;
+    });
+    window.renderFullReviewsPage();
+};
+
+window.renderFullReviewsPage = () => {
+    const list = window.allReviewsData || [];
+    let sum = 0;
+    let fiveCount = 0;
+    list.forEach(r => {
+        const rt = Number(r.rating) || 5;
+        sum += rt;
+        if (rt === 5) fiveCount++;
+    });
+
+    const avgStr = list.length > 0 ? (sum / list.length).toFixed(1) : '0.0';
+    const elAvg = document.getElementById('rev-stat-avg');
+    const elTot = document.getElementById('rev-stat-total');
+    const elFive = document.getElementById('rev-stat-five');
+    if (elAvg) elAvg.innerText = `${avgStr} ★`;
+    if (elTot) elTot.innerText = list.length;
+    if (elFive) elFive.innerText = fiveCount;
+
+    const q = (document.getElementById('reviewSearchInput')?.value || '').trim().toLowerCase();
+    let filtered = list;
+
+    if (window.reviewStarFilter === '5') filtered = filtered.filter(r => Number(r.rating) === 5);
+    else if (window.reviewStarFilter === '4') filtered = filtered.filter(r => Number(r.rating) === 4);
+    else if (window.reviewStarFilter === 'low') filtered = filtered.filter(r => Number(r.rating) <= 3);
+
+    if (q) {
+        filtered = filtered.filter(r =>
+            (r.dishName || '').toLowerCase().includes(q) ||
+            (r.customerName || '').toLowerCase().includes(q) ||
+            (r.comment || '').toLowerCase().includes(q)
+        );
+    }
+
+    const grid = document.getElementById('reviews-full-grid');
+    if (!grid) return;
+    grid.innerHTML = '';
+
+    if (filtered.length === 0) {
+        grid.innerHTML = `
+            <div style="grid-column: 1 / -1; padding: 55px 20px; text-align: center; color: var(--text-sub);">
+                <i class="ph-duotone ph-star" style="font-size: 46px; color: #94a3b8; display: block; margin-bottom: 10px;"></i>
+                <strong style="font-size: 15px; color: var(--text-main); display: block;">No Reviews Found</strong>
+                <span style="font-size: 13px;">Customer dish ratings and feedback will appear here automatically.</span>
+            </div>`;
+        return;
+    }
+
+    filtered.forEach(r => {
+        const rating = Number(r.rating) || 5;
+        const stars = "★".repeat(rating) + "☆".repeat(5 - rating);
+        const dateStr = r.timestamp ? r.timestamp.toDate().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Recent';
+        const isGood = rating >= 4;
+        const cardBg = isGood
+            ? 'linear-gradient(180deg, #fefce8 0%, #fffbeb 28%, #ffffff 65%)'
+            : 'linear-gradient(180deg, #fee2e2 0%, #fef2f2 28%, #ffffff 65%)';
+        const borderCol = isGood ? '#facc15' : '#f87171';
+
+        grid.insertAdjacentHTML('beforeend', `
+            <div class="premium-hover" style="background:${cardBg}; border:1.5px solid ${borderCol}; border-radius:18px; padding:14px; display:flex; flex-direction:column; justify-content:space-between; box-shadow:0 6px 18px rgba(0,0,0,0.04);">
+                <div>
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                        <span style="color:#f59e0b; font-size:16px; font-weight:900; letter-spacing:1.5px;">${stars}</span>
+                        <span style="font-size:11px; font-weight:700; color:#64748b;">${dateStr}</span>
+                    </div>
+                    <div style="font-size:14.5px; font-weight:800; color:#0f172a; margin-bottom:6px;">
+                        ${r.dishName || r.customerName || 'Guest Diner'}
+                    </div>
+                    <div style="background:rgba(255,255,255,0.92); border:1px solid rgba(0,0,0,0.06); border-radius:12px; padding:10px 12px; font-size:12.5px; color:#334155; font-style:italic; line-height:1.45;">
+                        "${r.comment || 'Great food & service!'}"
+                    </div>
+                </div>
+                <div style="margin-top:12px; padding-top:8px; border-top:1px dashed rgba(0,0,0,0.1); display:flex; justify-content:space-between; align-items:center;">
+                    <span style="font-size:11px; font-weight:700; color:#64748b;">${r.customerName || 'Verified Diner'}</span>
+                    <button type="button" onclick="deleteCustomerReview('${r.docId}')" style="background:#fee2e2; color:#dc2626; border:1px solid #fecaca; padding:5px 10px; border-radius:8px; font-size:11px; font-weight:700; cursor:pointer;">Delete</button>
+                </div>
+            </div>
+        `);
+    });
+};
+
+window.deleteCustomerReview = async (docId) => {
+    const ok = await window.qrioConfirm({
+        title: 'Delete Review?',
+        message: 'Are you sure you want to remove this customer review?',
+        confirmText: 'Yes, Delete'
+    });
+    if (!ok) return;
+    try {
+        await deleteDoc(doc(db, "reviews", docId));
+    } catch (e) {
+        alert("Failed to delete review: " + e.message);
     }
 };
