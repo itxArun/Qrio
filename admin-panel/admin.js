@@ -896,8 +896,13 @@ window.initAdminData = function() {
             let itemsHTML = '';
             orderItemsArr.forEach((item, idx) => {
                 const isExtra = idx >= 3;
+                const cleanVar = (item.variant || '').replace(/^\(|\)$/g, '').trim();
+                const matchedDish = allMenuData.find(m => (m.name || '').trim().toLowerCase() === (item.name || '').trim().toLowerCase());
+                const hasPortions = matchedDish && (Number(matchedDish.priceHalf) > 0 || Number(matchedDish.pricePiece) > 0);
+                const portionTag = cleanVar ? `(${cleanVar})` : (hasPortions ? '(Full)' : '');
+
                 itemsHTML += `<div class="${isExtra ? 'qrio-extra-item' : ''}" style="display:${isExtra ? 'none' : 'flex'}; justify-content:space-between; align-items:center; padding:5px 0; font-size:12.5px; color:#1e293b;">
-                    <span><b>${item.qty} ×</b> ${item.name} <span style="color:#64748b; font-size:11px;">${item.variant || ""}</span></span>
+                    <span><b>${item.qty} ×</b> ${item.name} <span style="color:#64748b; font-size:11px; font-weight:700;">${portionTag}</span></span>
                     <span style="font-weight:700;">₹${item.price * item.qty}</span>
                 </div>`;
             });
@@ -3327,7 +3332,11 @@ window.printKOT = (orderId) => {
     `);
 
     targetOrder.items.forEach(item => {
-        let variant = item.variant ? `<span style="font-size:12px;">(${item.variant})</span>` : '';
+        const cleanVar = (item.variant || '').replace(/^\(|\)$/g, '').trim();
+        const matchedDish = allMenuData.find(m => (m.name || '').trim().toLowerCase() === (item.name || '').trim().toLowerCase());
+        const hasPortions = matchedDish && (Number(matchedDish.priceHalf) > 0 || Number(matchedDish.pricePiece) > 0);
+        const finalPortion = cleanVar || (hasPortions ? 'Full' : '');
+        let variant = finalPortion ? `<span style="font-size:13px; font-weight:900;">(${finalPortion})</span>` : '';
         printWindow.document.write(`<div class="item-row"><span>${item.qty} x ${item.name} ${variant}</span></div>`);
     });
 
