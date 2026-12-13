@@ -3334,14 +3334,43 @@ window.printKOT = (orderId) => {
 };
 
 // =======================================================
-// 💸 HOTEL UPI SETTINGS LOGIC
+// 💸 HOTEL UPI & TAX SETTINGS LOGIC (CLIENTS + MERCHANTS SUPPORT)
 // =======================================================
+async function findLoggedInRestaurantDoc() {
+    const restId = window.currentRestaurantId;
+    const collections = ["clients", "merchants"];
+    const idFields = ["clientId", "hotelId", "restaurantId", "id"];
+
+    if (restId) {
+        for (const colName of collections) {
+            for (const field of idFields) {
+                const snap = await getDocs(query(collection(db, colName), where(field, "==", restId)));
+                if (!snap.empty) {
+                    return { colName, docId: snap.docs[0].id, data: snap.docs[0].data() };
+                }
+            }
+        }
+    }
+
+    const userEmail = auth.currentUser ? auth.currentUser.email : null;
+    if (userEmail) {
+        for (const colName of collections) {
+            const snap = await getDocs(query(collection(db, colName), where("email", "==", userEmail)));
+            if (!snap.empty) {
+                return { colName, docId: snap.docs[0].id, data: snap.docs[0].data() };
+            }
+        }
+    }
+
+    return null;
+}
+
 window.saveHotelUPI = async () => {
     const upiInput = document.getElementById('adminUpiInput').value.trim();
     const btn = document.getElementById('btnSaveUpi');
-    
-    if (!upiInput) {
-        alert("Please enter a valid UPI ID!");
+
+    if (!upiInput || !upiInput.includes('@')) {
+        alert("Please enter a valid UPI ID (e.g., yourname@upi)!");
         return;
     }
 
@@ -3350,26 +3379,26 @@ window.saveHotelUPI = async () => {
     btn.disabled = true;
 
     try {
-        const q = query(collection(db, "merchants"), where("restaurantId", "==", window.currentRestaurantId));
-        const snap = await getDocs(q);
-        
-        if (!snap.empty) {
-            const docId = snap.docs[0].id; 
-            await updateDoc(doc(db, "merchants", docId), {
-                upiId: upiInput
-            });
-            
-            btn.innerHTML = '<i class="ph-bold ph-check"></i> Saved!';
-            btn.style.background = 'var(--success)';
-            btn.style.boxShadow = '0 4px 15px rgba(36, 150, 63, 0.2)';
-            setTimeout(() => {
-                btn.innerHTML = originalText;
-                btn.style.background = '#007AFF';
-                btn.style.boxShadow = '0 4px 15px rgba(0, 122, 255, 0.2)';
-                btn.disabled = false;
-            }, 3000);
+        const profile = await findLoggedInRestaurantDoc();
+        if (!profile) {
+            alert("Restaurant profile not found! Please refresh and try again.");
+            btn.innerHTML = originalText;
+            btn.disabled = false;
+            return;
         }
-    } catch(e) {
+
+        await updateDoc(doc(db, profile.colName, profile.docId), {
+            upiId: upiInput
+        });
+
+        btn.innerHTML = '<i class="ph-bold ph-check"></i> Saved!';
+        btn.style.background = 'var(--success)';
+        setTimeout(() => {
+            btn.innerHTML = originalText;
+            btn.style.background = 'var(--primary)';
+            btn.disabled = false;
+        }, 2500);
+    } catch (e) {
         alert("Failed to save UPI: " + e.message);
         btn.innerHTML = originalText;
         btn.disabled = false;
@@ -3395,25 +3424,30 @@ window.saveHotelTax = async () => {
     }
 
     try {
-        const q = query(collection(db, "merchants"), where("restaurantId", "==", window.currentRestaurantId));
-        const snap = await getDocs(q);
-
-        if (!snap.empty) {
-            await updateDoc(doc(db, "merchants", snap.docs[0].id), {
-                gstPercent: gstVal,
-                gstin: gstinVal
-            });
-            window.merchantTaxSettings = { gstPercent: gstVal, gstin: gstinVal };
-
+        const profile = await findLoggedInRestaurantDoc();
+        if (!profile) {
+            alert("Restaurant profile not found! Please refresh and try again.");
             if (btn) {
-                btn.innerHTML = '<i class="ph-bold ph-check"></i> Tax Saved!';
-                btn.style.background = 'var(--success)';
-                setTimeout(() => {
-                    btn.innerHTML = originalText;
-                    btn.style.background = '#2b3674';
-                    btn.disabled = false;
-                }, 2500);
+                btn.innerHTML = originalText;
+                btn.disabled = false;
             }
+            return;
+        }
+
+        await updateDoc(doc(db, profile.colName, profile.docId), {
+            gstPercent: gstVal,
+            gstin: gstinVal
+        });
+        window.merchantTaxSettings = { gstPercent: gstVal, gstin: gstinVal };
+
+        if (btn) {
+            btn.innerHTML = '<i class="ph-bold ph-check"></i> Tax Saved!';
+            btn.style.background = 'var(--success)';
+            setTimeout(() => {
+                btn.innerHTML = originalText;
+                btn.style.background = '#2b3674';
+                btn.disabled = false;
+            }, 2500);
         }
     } catch (e) {
         alert("Failed to save tax settings: " + e.message);
@@ -3430,10 +3464,9 @@ window.switchTab = async (tabId, element = null) => {
 
     if (tabId === 'settings') {
         try {
-            const q = query(collection(db, "merchants"), where("restaurantId", "==", window.currentRestaurantId));
-            const snap = await getDocs(q);
-            if (!snap.empty) {
-                const mData = snap.docs[0].data();
+            const profile = await findLoggedInRestaurantDoc();
+            if (profile && profile.data) {
+                const mData = profile.data;
                 const upiBox = document.getElementById('adminUpiInput');
                 const gstBox = document.getElementById('adminGstInput');
                 const gstinBox = document.getElementById('adminGstinInput');
