@@ -461,6 +461,7 @@ window.initAdminData = function() {
     if (typeof window.initInventorySync === 'function') window.initInventorySync();
     if (typeof window.initStaffSync === 'function') window.initStaffSync();
     if (typeof window.initOffersSync === 'function') window.initOffersSync();
+    if (typeof window.initTablesSync === 'function') window.initTablesSync();
     const reportDateEl = document.getElementById('reportDate');
     const selectedDate = reportDateEl ? reportDateEl.value : new Date().toISOString().split('T')[0];
 
@@ -470,7 +471,6 @@ window.initAdminData = function() {
         if(totalDishes) totalDishes.innerText = snap.size;
         
         allMenuData = [];
-        snap.forEach(doc => {allMenuData = [];
         snap.forEach(doc => {
             let d = doc.data();
             d.id = doc.id;
@@ -478,8 +478,7 @@ window.initAdminData = function() {
             allMenuData.push(d);
         });
         window.allMenuItems = allMenuData;
-        window.filterAdminMenu(); let d = doc.data(); d.id = doc.id; allMenuData.push(d); });
-        window.filterAdminMenu(); 
+        window.filterAdminMenu();
     });
 
     const qWaiter = query(collection(db, "waiter_calls"), where("restaurantId", "==", window.currentRestaurantId));
@@ -1846,13 +1845,7 @@ window.switchTab = (tabId, element = null) => {
            if (qrBox) {
                 qrBox.innerHTML = ""; 
                 
-                // NAYA LOGIC: Automatically "menu" folder ka raasta dhundhega
-                const currentOrigin = window.location.origin;
-                let pathParts = window.location.pathname.split('/');
-                pathParts.pop(); // admin.html hatayega
-                pathParts.pop(); // admin-panel folder hatayega
-                const basePath = pathParts.join('/');
-                const dynamicLink = `${currentOrigin}${basePath}/menu/index.html?rest=${window.currentRestaurantId}`;
+                const dynamicLink = `${window.getMenuBaseUrl()}?rest=${encodeURIComponent(window.currentRestaurantId)}`;
                 
                 const linkInput = document.getElementById("menu-link");
                 if (linkInput) linkInput.value = dynamicLink;
@@ -2570,26 +2563,30 @@ window.updateAdminPassword = async () => {
 };
 
 // =======================================================
-// 🪑 LIVE TABLE MANAGER (FIREBASE CLOUD SYNC)
+// 🪑 LIVE TABLE MANAGER (STRICT MULTI-TENANT CLOUD SYNC)
 // =======================================================
 window.restaurantTables = [];
-let isTableListenerActive = false;
+let activeTablesUnsub = null;
 
-const tableChecker = setInterval(() => {
-    if (window.currentRestaurantId && !isTableListenerActive) {
-        isTableListenerActive = true;
-        clearInterval(tableChecker);
-
-        const qTables = query(collection(db, "tables"), where("restaurantId", "==", window.currentRestaurantId));
-        onSnapshot(qTables, (snap) => {
-            window.restaurantTables = [];
-            snap.forEach(doc => {
-                window.restaurantTables.push({ id: doc.id, number: doc.data().tableNumber });
-            });
-            if(typeof window.renderTables === 'function') window.renderTables(); 
-        });
+window.initTablesSync = () => {
+    if (!window.currentRestaurantId) return;
+    if (typeof activeTablesUnsub === 'function') {
+        activeTablesUnsub();
+        activeTablesUnsub = null;
     }
-}, 1000);
+
+    window.restaurantTables = [];
+    if (typeof window.renderTables === 'function') window.renderTables();
+
+    const qTables = query(collection(db, "tables"), where("restaurantId", "==", window.currentRestaurantId));
+    activeTablesUnsub = onSnapshot(qTables, (snap) => {
+        window.restaurantTables = [];
+        snap.forEach(docSnap => {
+            window.restaurantTables.push({ id: docSnap.id, number: Number(docSnap.data().tableNumber) });
+        });
+        if (typeof window.renderTables === 'function') window.renderTables();
+    });
+};
 
 window.addNewTable = () => {
     document.getElementById('newTableInput').value = ''; 
@@ -2601,8 +2598,14 @@ window.confirmAddNewTable = async () => {
     const tableNumInput = document.getElementById('newTableInput').value;
     const errorText = document.getElementById('addTableError');
     
-    if (!tableNumInput || isNaN(tableNumInput)) {
-        errorText.innerText = "Please enter a valid number!";
+    if (!window.currentRestaurantId) {
+        errorText.innerText = "Restaurant profile loading, please wait 2 seconds!";
+        errorText.style.display = "block";
+        return;
+    }
+
+    if (!tableNumInput || isNaN(tableNumInput) || Number(tableNumInput) <= 0) {
+        errorText.innerText = "Please enter a valid table number!";
         errorText.style.display = "block";
         return;
     }
@@ -2880,15 +2883,18 @@ window.closeTableQRModal = () => {
     if (existing) existing.remove();
 };
 
+window.getMenuBaseUrl = () => {
+    const origin = window.location.origin;
+    const pathname = window.location.pathname || '';
+    const adminIdx = pathname.toLowerCase().indexOf('/admin-panel');
+    const basePath = adminIdx !== -1 ? pathname.substring(0, adminIdx) : '';
+    return `${origin}${basePath}/menu/index.html`;
+};
+
 window.buildTableMenuLink = (tableNum) => {
     const restId = window.currentRestaurantId || localStorage.getItem('crave_restaurant_id_cache');
     if (!restId) return '';
-    const currentOrigin = window.location.origin;
-    const pathParts = window.location.pathname.split('/');
-    pathParts.pop();
-    pathParts.pop();
-    const basePath = pathParts.join('/');
-    return `${currentOrigin}${basePath}/menu/index.html?rest=${encodeURIComponent(restId)}&table=${encodeURIComponent(tableNum)}`;
+    return `${window.getMenuBaseUrl()}?rest=${encodeURIComponent(restId)}&table=${encodeURIComponent(tableNum)}`;
 };
 
 window.openTableQRModal = (tableNum) => {
