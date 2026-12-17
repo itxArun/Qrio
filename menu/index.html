@@ -227,7 +227,7 @@
     <header class="header">
         <div class="brand-wrap">
             <div class="brand-title-row">
-                <span id="header-brand-title" class="brand-name">Smart Menu</span>
+                <span id="header-brand-title" class="brand-name"></span>
                 <span id="table-header-pill" class="table-pill" style="display: none;"></span>
             </div>
             <span class="greeting-text" id="greeting-display">Love At First Bite <i class="ph-fill ph-heart"></i></span>
@@ -533,7 +533,7 @@
                 loader.style.opacity = "0";
                 setTimeout(() => loader.style.display = "none", 300);
             }
-        }, 800);
+        }, 2500);
 
         window.openSettingsModal = () => {
             document.getElementById('settingsModal').classList.add('show');
