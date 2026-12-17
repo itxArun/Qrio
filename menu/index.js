@@ -18,19 +18,34 @@ const db = getFirestore(app);
 // ==========================================
 // 🚀 SMART SAAS URL READER (STRICT HOTEL ISOLATION)
 // ==========================================
-const urlParams = new URLSearchParams(window.location.search);
-const rawRestParam = (
-    urlParams.get('rest') ||
-    urlParams.get('restaurantId') ||
-    urlParams.get('clientId') ||
-    urlParams.get('hotelId') ||
-    ''
-).trim();
-const isValidRestParam = rawRestParam && rawRestParam !== 'undefined' && rawRestParam !== 'null';
-window.currentRestaurantId = isValidRestParam ? rawRestParam : 'rest_001';
+function extractUrlParam(keyList) {
+    const searchParams = new URLSearchParams(window.location.search);
+    for (const k of keyList) {
+        const v = (searchParams.get(k) || '').trim();
+        if (v && v !== 'undefined' && v !== 'null') return v;
+    }
+    if (window.location.hash && window.location.hash.includes('=')) {
+        const hashQuery = window.location.hash.replace(/^#[^?]*\??/, '');
+        const hashParams = new URLSearchParams(hashQuery);
+        for (const k of keyList) {
+            const v = (hashParams.get(k) || '').trim();
+            if (v && v !== 'undefined' && v !== 'null') return v;
+        }
+    }
+    return '';
+}
+
+const rawRestParam = extractUrlParam(['rest', 'restaurantId', 'clientId', 'hotelId']);
+if (rawRestParam) {
+    try { sessionStorage.setItem('qrio_active_rest_id', rawRestParam); } catch (e) {}
+}
+const sessionRestParam = (() => {
+    try { return (sessionStorage.getItem('qrio_active_rest_id') || '').trim(); } catch (e) { return ''; }
+})();
+window.currentRestaurantId = rawRestParam || sessionRestParam || null;
 
 // 🔐 RESTAURANT-SCOPED STORAGE KEYS
-const REST_KEY = `qrio_${window.currentRestaurantId}`;
+const REST_KEY = `qrio_${window.currentRestaurantId || 'unassigned'}`;
 const STORAGE_KEYS = {
     hotelName: `${REST_KEY}_hotel_name`,
     lockedTable: `${REST_KEY}_locked_table`,
@@ -150,13 +165,30 @@ window.isValidRestaurantTable = (rawVal) => {
     return window.validRestaurantTables.has(key);
 };
 
+window.validRestaurantTables = new Set();
+window.restaurantTablesLoaded = false;
+
+function normalizeTableKey(val) {
+    const cleaned = String(val || '').trim().replace(/^table\s*#?-?/i, '').trim();
+    if (!cleaned) return '';
+    if (/^\d+$/.test(cleaned)) return String(parseInt(cleaned, 10));
+    return cleaned.toLowerCase();
+}
+
+window.isValidRestaurantTable = (rawVal) => {
+    const key = normalizeTableKey(rawVal);
+    if (!key) return false;
+    if (!window.restaurantTablesLoaded) return true;
+    return window.validRestaurantTables.has(key);
+};
+
 window.confirmCallWaiter = async () => {
     const rawTable = document.getElementById('waiterTableInput').value;
     const tableNo = normalizeTableKey(rawTable) || String(rawTable || '').trim();
     const remark = document.getElementById('waiterRemarkInput').value || "No remark";
     if (!tableNo) { window.showToast("Please enter a table number!"); return; }
     if (!window.isValidRestaurantTable(tableNo)) {
-        window.showToast(`Table #${tableNo} does not exist! Please enter a valid table number.`);
+        window.showToast(`Table #${tableNo} does not exist in this restaurant!`);
         return;
     }
     try {
@@ -1377,9 +1409,10 @@ function lockTableNumberUI(tableId) {
     const cleanTable = normalizeTableKey(tableId) || String(tableId || '').trim();
     if (!cleanTable) return;
     try { sessionStorage.setItem(STORAGE_KEYS.lockedTable, cleanTable); } catch (e) {}
+
     const headerPill = document.getElementById('table-header-pill');
     if (headerPill) {
-        headerPill.innerHTML = `<i class="ph-fill ph-check-circle"></i> Table #${tableId}`;
+        headerPill.innerHTML = `<i class="ph-fill ph-check-circle"></i> Table #${cleanTable}`;
         headerPill.style.display = 'inline-flex';
         headerPill.style.alignItems = 'center';
         headerPill.style.gap = '4px';
@@ -1387,24 +1420,41 @@ function lockTableNumberUI(tableId) {
 
     const tableInput = document.getElementById('tableNumber');
     if (tableInput) {
-        tableInput.value = tableId;
+        tableInput.value = cleanTable;
         tableInput.setAttribute('readonly', 'true');
         tableInput.style.background = 'rgba(22, 163, 74, 0.1)';
         tableInput.style.border = '1px solid rgba(22, 163, 74, 0.35)';
         tableInput.style.color = 'var(--green)';
         tableInput.style.fontWeight = '800';
         tableInput.style.cursor = 'not-allowed';
-        tableInput.placeholder = `Table #${tableId} Verified`;
+        tableInput.placeholder = `Table #${cleanTable} Verified`;
     }
 
     const waiterTableInput = document.getElementById('waiterTableInput');
     if (waiterTableInput) {
-        waiterTableInput.value = tableId;
+        waiterTableInput.value = cleanTable;
         waiterTableInput.setAttribute('readonly', 'true');
         waiterTableInput.style.background = 'rgba(22, 163, 74, 0.1)';
         waiterTableInput.style.color = 'var(--green)';
         waiterTableInput.style.fontWeight = '800';
     }
+}
+
+function unlockTableNumberUI() {
+    try { sessionStorage.removeItem(STORAGE_KEYS.lockedTable); } catch (e) {}
+    const headerPill = document.getElementById('table-header-pill');
+    if (headerPill) headerPill.style.display = 'none';
+
+    [document.getElementById('tableNumber'), document.getElementById('waiterTableInput')].forEach(inp => {
+        if (!inp) return;
+        inp.value = '';
+        inp.removeAttribute('readonly');
+        inp.style.background = '';
+        inp.style.border = '';
+        inp.style.color = '';
+        inp.style.fontWeight = '';
+        inp.style.cursor = '';
+    });
 }
 
 window.openInAppScanner = () => {
@@ -1812,9 +1862,36 @@ window.saveChefNote = () => {
 };
 
 async function loadDynamicMenu() {
+    const hideFullLoader = () => {
+        const fullScreenLoader = document.getElementById('premium-loader');
+        if (fullScreenLoader) {
+            fullScreenLoader.style.opacity = '0';
+            setTimeout(() => fullScreenLoader.style.display = 'none', 250);
+        }
+    };
+
     try {
         if (typeof window.updateSmartGreeting === 'function') window.updateSmartGreeting();
 
+        // 🚫 NO SILENT FALLBACK TO FOODVILLA: Ask to Scan Valid Table QR if ?rest= is missing
+        if (!window.currentRestaurantId) {
+            hideFullLoader();
+            const grid = document.getElementById('dish-grid');
+            if (grid) {
+                grid.innerHTML = `
+                    <div style="grid-column: 1 / -1; text-align: center; padding: 50px 20px;">
+                        <div style="width: 68px; height: 68px; border-radius: 50%; background: rgba(255,107,0,0.12); color: var(--primary); display: flex; align-items: center; justify-content: center; font-size: 34px; margin: 0 auto 14px auto;">
+                            <i class="ph-fill ph-qr-code"></i>
+                        </div>
+                        <h3 style="margin: 0 0 8px 0; font-size: 18px; font-weight: 800; color: var(--text-main);">Scan Your Table QR</h3>
+                        <p style="margin: 0 0 18px 0; font-size: 13px; color: var(--text-sub);">Please scan the QR code placed on your restaurant table to open the live menu.</p>
+                        <button type="button" onclick="openInAppScanner()" style="background: var(--primary-gradient); color: white; border: none; padding: 14px 24px; border-radius: 50px; font-weight: 800; font-size: 14px; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; box-shadow: 0 8px 20px rgba(255,107,0,0.3);">
+                            <i class="ph-bold ph-camera" style="font-size: 18px;"></i> Scan Table QR
+                        </button>
+                    </div>`;
+            }
+            return;
+        }
 
         // 🌉 UNIVERSAL SMART BRIDGE FOR CUSTOMER APP (CLIENTS + MERCHANTS + DOC ID)
         let restaurant = null;
@@ -1849,18 +1926,19 @@ async function loadDynamicMenu() {
             }
 
             if (restaurant) {
-                restaurant.name = (restaurant.clientName || restaurant.hotelName || restaurant.restaurantName || restaurant.name || "Smart Menu").trim();
+                restaurant.name = (restaurant.clientName || restaurant.hotelName || restaurant.restaurantName || restaurant.name || "").trim();
             }
         } catch (e) {
             console.log("Bridge Error:", e);
         }
 
         if (!restaurant) {
-            restaurant = { name: localStorage.getItem(STORAGE_KEYS.hotelName) || "Smart Menu" };
+            restaurant = { name: localStorage.getItem(STORAGE_KEYS.hotelName) || "Restaurant Menu" };
         }
 
         // 🚫 DEACTIVATED RESTAURANT MENU BLOCKER
         if (restaurant.status && restaurant.status.toLowerCase() === 'deactivated') {
+            hideFullLoader();
             document.title = `${restaurant.name || 'Menu'} - Service Unavailable`;
             document.body.innerHTML = `
                 <div style="min-height: 100dvh; width: 100%; display: flex; align-items: center; justify-content: center; background: #F8F9FA; padding: 24px; box-sizing: border-box; font-family: 'Poppins', sans-serif;">
@@ -1889,13 +1967,10 @@ async function loadDynamicMenu() {
             localStorage.setItem(STORAGE_KEYS.hotelName, restaurant.name);
         }
 
-        const fullScreenLoader = document.getElementById('premium-loader');
-        if (fullScreenLoader) {
-            fullScreenLoader.style.opacity = '0';
-            setTimeout(() => fullScreenLoader.style.display = 'none', 250);
-        }
+        // Hide splash loader ONLY AFTER real hotel name is applied
+        hideFullLoader();
 
-        // 🪑 REAL-TIME VALID TABLES LISTENER (BLOCKS INVALID TABLE NUMBERS)
+        // 🪑 REAL-TIME VALID TABLES LISTENER (BLOCKS NON-EXISTENT TABLE NUMBERS)
         const qValidTables = query(collection(db, "tables"), where("restaurantId", "==", window.currentRestaurantId));
         onSnapshot(qValidTables, (tSnap) => {
             const tableSet = new Set();
@@ -1907,6 +1982,12 @@ async function loadDynamicMenu() {
             });
             window.validRestaurantTables = tableSet;
             window.restaurantTablesLoaded = true;
+
+            const lockedVal = document.getElementById('tableNumber')?.value;
+            if (lockedVal && !tableSet.has(normalizeTableKey(lockedVal))) {
+                unlockTableNumberUI();
+                window.showToast(`Table #${lockedVal} is no longer active. Please enter a valid table.`);
+            }
         });
         
         // ⭐ REAL-TIME REVIEWS LISTENER (SYNC DISH STAR RATINGS)
