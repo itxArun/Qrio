@@ -228,7 +228,7 @@
         <div class="brand-wrap">
             <div class="brand-title-row">
                 <span id="header-brand-title" class="brand-name"></span>
-                <span id="table-header-pill" class="table-pill" style="display: none;"></span>
+                
             </div>
             <span class="greeting-text" id="greeting-display">Love At First Bite <i class="ph-fill ph-heart"></i></span>
         </div>
@@ -372,6 +372,9 @@
                 </button>
 
                 <div class="detail-right-controls">
+                    <button type="button" class="media-toggle hide" id="btn-3d-fullsize" onclick="toggle3DFullSize()" style="background: rgba(15, 23, 42, 0.82); color: #ffffff; border: 1px solid rgba(255,255,255,0.2);">
+                        <i class="ph-bold ph-corners-out"></i> Full Size
+                    </button>
                     <button type="button" class="media-toggle hide" id="media-toggle" onclick="toggleMedia()">
                         <i class="ph-fill ph-cube"></i> View 3D
                     </button>
@@ -399,8 +402,61 @@
                 </model-viewer>
             </div>
 
+            <style>
+                .detail-sheet-card.is-3d-fullsize {
+                    height: 100dvh !important;
+                    max-height: 100dvh !important;
+                    border-radius: 0 !important;
+                }
+                .detail-sheet-card.is-3d-fullsize .detail-media-box {
+                    flex: 1 1 100% !important;
+                    height: 100dvh !important;
+                    min-height: 100dvh !important;
+                    max-height: 100dvh !important;
+                    border-radius: 0 !important;
+                }
+                .detail-sheet-card.is-3d-fullsize #custom-ar-btn {
+                    bottom: 72px !important;
+                }
+                .detail-sheet-card.is-3d-fullsize .detail-body-scroll {
+                    position: fixed !important;
+                    left: 0 !important;
+                    right: 0 !important;
+                    bottom: 0 !important;
+                    height: 54px !important;
+                    min-height: 54px !important;
+                    max-height: 54px !important;
+                    overflow: hidden !important;
+                    padding: 10px 18px !important;
+                    border-radius: 22px 22px 0 0 !important;
+                    z-index: 30 !important;
+                    cursor: pointer !important;
+                    box-shadow: 0 -8px 25px rgba(0, 0, 0, 0.35) !important;
+                }
+                .detail-sheet-card.is-3d-fullsize .detail-body-scroll > *:not(#pull-up-details-bar) {
+                    display: none !important;
+                }
+                #pull-up-details-bar {
+                    display: none;
+                    align-items: center;
+                    justify-content: center;
+                    gap: 8px;
+                    font-size: 13px;
+                    font-weight: 800;
+                    color: var(--text-main);
+                    height: 34px;
+                }
+                .detail-sheet-card.is-3d-fullsize #pull-up-details-bar {
+                    display: flex !important;
+                }
+            </style>
+
             <!-- Bottom White Rounded Sheet Body -->
-            <div class="detail-body-scroll">
+            <div class="detail-body-scroll" id="detail-body-scroll">
+                <div id="pull-up-details-bar" onclick="set3DFullSize(false)">
+                    <i class="ph-bold ph-caret-up" style="color: var(--primary); font-size: 16px;"></i>
+                    <span>Slide up or tap for Dish Details</span>
+                </div>
                 <div class="detail-handle-bar"></div>
 
                 <div class="detail-meta-top">
