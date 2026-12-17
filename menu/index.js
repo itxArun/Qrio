@@ -576,6 +576,7 @@ fsViewer.addEventListener('touchend', e => {
 window.toggleMedia = () => {
     const slider = document.getElementById('photo-slider');
     const toggleBtn = document.getElementById('media-toggle');
+    const fullBtn = document.getElementById('btn-3d-fullsize');
     const viewer = document.querySelector('#ar-viewer');
     const progressWrap = document.getElementById('ar-progress-wrap');
     const updateBar = document.getElementById('update-bar');
@@ -584,9 +585,12 @@ window.toggleMedia = () => {
     if (slider.classList.contains('hide')) {
         slider.classList.remove('hide');
         if (viewer) viewer.style.display = 'none';
+        if (fullBtn) fullBtn.classList.add('hide');
+        if (typeof window.set3DFullSize === 'function') window.set3DFullSize(false);
         toggleBtn.innerHTML = '<i class="ph-fill ph-cube"></i> View 3D';
     } else {
         slider.classList.add('hide');
+        if (fullBtn) fullBtn.classList.remove('hide');
         if (viewer) {
             if (updateBar) updateBar.style.width = '0%';
             if (progressText) progressText.innerText = 'Loading 3D Model... 0%';
@@ -1170,7 +1174,64 @@ window.loadDish = window.openDishDetail = function(data, initialVariant) {
     }
 };
 
+window.set3DFullSize = (enable) => {
+    const card = document.querySelector('#dish-detail-sheet .detail-sheet-card');
+    const fullBtn = document.getElementById('btn-3d-fullsize');
+    if (!card) return;
+    card.classList.toggle('is-3d-fullsize', Boolean(enable));
+    if (fullBtn) {
+        fullBtn.innerHTML = enable
+            ? '<i class="ph-bold ph-corners-in"></i> Exit Full'
+            : '<i class="ph-bold ph-corners-out"></i> Full Size';
+    }
+};
+
+window.toggle3DFullSize = () => {
+    const card = document.querySelector('#dish-detail-sheet .detail-sheet-card');
+    if (!card) return;
+    window.set3DFullSize(!card.classList.contains('is-3d-fullsize'));
+    window.triggerHapticPop();
+};
+
+(function init3DSheetSlideGesture() {
+    const bodyScroll = document.getElementById('detail-body-scroll');
+    if (!bodyScroll || bodyScroll.dataset.slideBound) return;
+    bodyScroll.dataset.slideBound = 'true';
+
+    let startY = 0;
+    let startScrollTop = 0;
+
+    bodyScroll.addEventListener('touchstart', (e) => {
+        if (!e.touches || !e.touches[0]) return;
+        startY = e.touches[0].clientY;
+        startScrollTop = bodyScroll.scrollTop;
+    }, { passive: true });
+
+    bodyScroll.addEventListener('touchend', (e) => {
+        if (!e.changedTouches || !e.changedTouches[0]) return;
+        const deltaY = e.changedTouches[0].clientY - startY;
+        const slider = document.getElementById('photo-slider');
+        const is3DActive = slider && slider.classList.contains('hide');
+        const card = document.querySelector('#dish-detail-sheet .detail-sheet-card');
+        if (!is3DActive || !card) return;
+
+        // Slide down -> Full-size 3D view
+        if (!card.classList.contains('is-3d-fullsize') && startScrollTop <= 5 && deltaY > 45) {
+            window.set3DFullSize(true);
+            window.triggerHapticPop();
+        }
+        // Slide up -> Restore dish details
+        else if (card.classList.contains('is-3d-fullsize') && deltaY < -35) {
+            window.set3DFullSize(false);
+            window.triggerHapticPop();
+        }
+    }, { passive: true });
+})();
+
 window.closeDishDetail = () => {
+    if (typeof window.set3DFullSize === 'function') window.set3DFullSize(false);
+    const fullBtn = document.getElementById('btn-3d-fullsize');
+    if (fullBtn) fullBtn.classList.add('hide');
     const sheet = document.getElementById('dish-detail-sheet');
     if (sheet) sheet.classList.remove('show');
 };
@@ -1394,14 +1455,6 @@ function lockTableNumberUI(tableId) {
     const cleanTable = normalizeTableKey(tableId) || String(tableId || '').trim();
     if (!cleanTable) return;
     try { sessionStorage.setItem(STORAGE_KEYS.lockedTable, cleanTable); } catch (e) {}
-
-    const headerPill = document.getElementById('table-header-pill');
-    if (headerPill) {
-        headerPill.innerHTML = `<i class="ph-fill ph-check-circle"></i> Table #${cleanTable}`;
-        headerPill.style.display = 'inline-flex';
-        headerPill.style.alignItems = 'center';
-        headerPill.style.gap = '4px';
-    }
 
     const tableInput = document.getElementById('tableNumber');
     if (tableInput) {
