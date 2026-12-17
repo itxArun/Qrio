@@ -165,22 +165,7 @@ window.isValidRestaurantTable = (rawVal) => {
     return window.validRestaurantTables.has(key);
 };
 
-window.validRestaurantTables = new Set();
-window.restaurantTablesLoaded = false;
 
-function normalizeTableKey(val) {
-    const cleaned = String(val || '').trim().replace(/^table\s*#?-?/i, '').trim();
-    if (!cleaned) return '';
-    if (/^\d+$/.test(cleaned)) return String(parseInt(cleaned, 10));
-    return cleaned.toLowerCase();
-}
-
-window.isValidRestaurantTable = (rawVal) => {
-    const key = normalizeTableKey(rawVal);
-    if (!key) return false;
-    if (!window.restaurantTablesLoaded) return true;
-    return window.validRestaurantTables.has(key);
-};
 
 window.confirmCallWaiter = async () => {
     const rawTable = document.getElementById('waiterTableInput').value;
@@ -2044,20 +2029,27 @@ async function loadDynamicMenu() {
         });
     } catch (e) {
         console.error("❌ Data load error:", e);
+        hideFullLoader();
     }
 }
 
-const initialScannedTable = extractUrlParam(['table', 'tableNo', 't']) || sessionStorage.getItem(STORAGE_KEYS.lockedTable);
-if (initialScannedTable) lockTableNumberUI(initialScannedTable);
-
-window.addEventListener('DOMContentLoaded', () => {
+function bootCustomerMenuApp() {
     if (typeof initSession === 'function') initSession();
 
     const tableFromUrl = extractUrlParam(['table', 'tableNo', 't']) || sessionStorage.getItem(STORAGE_KEYS.lockedTable);
     if (tableFromUrl) lockTableNumberUI(tableFromUrl);
 
     loadDynamicMenu();
-});
+}
+
+const initialScannedTable = extractUrlParam(['table', 'tableNo', 't']) || sessionStorage.getItem(STORAGE_KEYS.lockedTable);
+if (initialScannedTable) lockTableNumberUI(initialScannedTable);
+
+if (document.readyState === 'loading') {
+    window.addEventListener('DOMContentLoaded', bootCustomerMenuApp);
+} else {
+    bootCustomerMenuApp();
+}
 
 // =======================================================
 // 💸 VIP DIGITAL BILL & UNIVERSAL UPI TRIGGER
