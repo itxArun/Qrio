@@ -1544,11 +1544,6 @@ window.placeOrder = async () => {
             document.getElementById('coinModal').classList.add('show');
             window.triggerHapticPop();
         }, 900);
-        setTimeout(() => {
-            window.closeCoinModal();
-            window.switchOrderTab('live');
-            window.toggleTracker();
-        }, 3200);
     } catch (e) {
         console.error("FIREBASE ERROR: ", e);
         if (modalContent) modalContent.style.opacity = "1";
