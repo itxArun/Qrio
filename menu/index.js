@@ -2047,11 +2047,13 @@ async function loadDynamicMenu() {
     }
 }
 
+const initialScannedTable = extractUrlParam(['table', 'tableNo', 't']) || sessionStorage.getItem(STORAGE_KEYS.lockedTable);
+if (initialScannedTable) lockTableNumberUI(initialScannedTable);
+
 window.addEventListener('DOMContentLoaded', () => {
     if (typeof initSession === 'function') initSession();
 
-    const _p = new URLSearchParams(window.location.search);
-    const tableFromUrl = _p.get('table') || _p.get('tableNo') || _p.get('t') || sessionStorage.getItem(STORAGE_KEYS.lockedTable);
+    const tableFromUrl = extractUrlParam(['table', 'tableNo', 't']) || sessionStorage.getItem(STORAGE_KEYS.lockedTable);
     if (tableFromUrl) lockTableNumberUI(tableFromUrl);
 
     loadDynamicMenu();
