@@ -2188,7 +2188,7 @@
             const topMediaEl = document.getElementById('top-dish-media');
             const extraTrendEl = document.getElementById('v2-extra-trending');
             const menuList = window.allMenuItems || [];
-            const ordersSource = window.qrioLiveOrders || [];
+            const ordersSource = window.allOrdersMaster || [];
 
             if (topNameEl && topMediaEl && !topNameEl.classList.contains('skeleton')) {
                 const cleanTopTitle = topNameEl.innerText.split('(')[0].trim().toLowerCase();
@@ -2302,108 +2302,7 @@
         }, 1000);
     </script>
 
-    <!-- 🔥 MODULAR FIRESTORE COMPANION FOR UNPAID BILLS & LIVE NEW BADGES -->
-    <script type="module">
-        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-        import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
-        import { getFirestore, collection, query, where, onSnapshot, doc, updateDoc, getDocs, limit } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
-
-        const companionConfig = {
-            apiKey: "AIzaSyDHfU0QaryYKy7zfhFXQdMEqh1KdIApNXY",
-            authDomain: "itx-arun-bdf24.firebaseapp.com",
-            projectId: "itx-arun-bdf24",
-            storageBucket: "itx-arun-bdf24.firebasestorage.app",
-            messagingSenderId: "442083262265",
-            appId: "1:442083262265:web:3e023b1211f752cb3132e8"
-        };
-
-        const cApp = initializeApp(companionConfig, "qrioV2LiveCompanion");
-        const cAuth = getAuth(cApp);
-        const cDb = getFirestore(cApp);
-
-        const knownNewIds = new Set();
-        const knownKitchenIds = new Set();
-        let booted = false;
-
-        window.markQrioOrderPaid = async (docId) => {
-            if (!docId) return;
-            try {
-                await updateDoc(doc(cDb, "orders", docId), {
-                    isPaid: true,
-                    paymentStatus: "Paid"
-                });
-            } catch (err) {
-                console.error("Failed to mark order paid:", err);
-            }
-        };
-
-        onAuthStateChanged(cAuth, async (user) => {
-            if (!user || !user.email) return;
-
-            const mSnap = await getDocs(query(collection(cDb, "merchants"), where("email", "==", user.email), limit(1)));
-            if (mSnap.empty) return;
-
-            const restId = mSnap.docs[0].data().restaurantId;
-            if (!restId) return;
-
-            onSnapshot(query(collection(cDb, "orders"), where("restaurantId", "==", restId)), (snap) => {
-                const list = [];
-                snap.forEach(d => {
-                    const data = d.data();
-                    const paidFlag = data.isPaid === true || String(data.paymentStatus || '').toLowerCase() === 'paid';
-                    list.push({
-                        docId: d.id,
-                        ...data,
-                        isPaid: paidFlag,
-                        tableNumber: data.tableNumber || data.tableNo || data.table || '0',
-                        totalAmount: Number(data.totalAmount || data.total || 0),
-                        customerName: data.customerName || data.name || 'Guest'
-                    });
-                });
-
-                list.sort((a, b) => {
-                    const ta = a.timestamp && typeof a.timestamp.toMillis === 'function' ? a.timestamp.toMillis() : 0;
-                    const tb = b.timestamp && typeof b.timestamp.toMillis === 'function' ? b.timestamp.toMillis() : 0;
-                    return tb - ta;
-                });
-
-                window.qrioLiveOrders = list;
-
-                const liveViewEl = document.getElementById('view-live-orders');
-                const isLiveViewOpen = liveViewEl && liveViewEl.style.display !== 'none';
-
-                if (!booted) {
-                    list.forEach(o => {
-                        const st = (o.status || '').toLowerCase();
-                        if (st === 'new' || st === 'pending') knownNewIds.add(o.docId);
-                        if (st === 'accepted' || st === 'preparing' || st === 'ready') knownKitchenIds.add(o.docId);
-                    });
-                    booted = true;
-                } else {
-                    list.forEach(o => {
-                        const st = (o.status || '').toLowerCase();
-                        if ((st === 'new' || st === 'pending') && !knownNewIds.has(o.docId)) {
-                            knownNewIds.add(o.docId);
-                            const dotN = document.getElementById('dot-tab-new');
-                            if (dotN && (!isLiveViewOpen || window.activeLiveOrderTab !== 'new')) {
-                                dotN.style.display = 'inline-flex';
-                            }
-                        }
-                        if ((st === 'accepted' || st === 'preparing') && !knownKitchenIds.has(o.docId)) {
-                            knownKitchenIds.add(o.docId);
-                            const dotK = document.getElementById('dot-tab-kitchen');
-                            if (dotK && (!isLiveViewOpen || window.activeLiveOrderTab !== 'kitchen')) {
-                                dotK.style.display = 'inline-flex';
-                            }
-                        }
-                    });
-                }
-
-                if (typeof window.renderUnpaidBillsTab === 'function') window.renderUnpaidBillsTab();
-                if (typeof window.enhanceLiveOrderCards === 'function') window.enhanceLiveOrderCards();
-            });
-        });
-    </script>
+    
 
     <!-- 📸 IMAGE COMPRESSOR & PREVIEW ENGINE -->
     <script>
