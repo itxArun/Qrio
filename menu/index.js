@@ -1620,12 +1620,12 @@ window.addEventListener('load', () => {
     }
 });
 
-// 🚀 SPLIT BILL LOGIC
+// 🚀 SPLIT BILL LOGIC (WITH GST BREAKDOWN)
 window.calculateSplitBill = window.openSplitPrompt = function(e) {
     if (e) e.preventDefault();
-    let total = 0;
-    for (let key in window.cart) { total += (window.cart[key].price * window.cart[key].qty); }
-    if (total === 0) { window.showToast("Your cart is empty!"); return; }
+    let subTotal = 0;
+    for (let key in window.cart) { subTotal += (window.cart[key].price * window.cart[key].qty); }
+    if (subTotal === 0) { window.showToast("Your cart is empty!"); return; }
     let splitModal = document.getElementById('splitPromptModal');
     if (splitModal) {
         document.getElementById('splitPeopleInput').value = '2';
@@ -1640,11 +1640,15 @@ window.closeSplitPrompt = function() {
 };
 
 window.confirmSplitBill = function() {
-    let total = 0;
-    for (let key in window.cart) { total += (window.cart[key].price * window.cart[key].qty); }
+    let subTotal = 0;
+    for (let key in window.cart) { subTotal += (window.cart[key].price * window.cart[key].qty); }
+    const gstPercent = Number(window.restaurantGstPercent) || 0;
+    const gstAmount = gstPercent > 0 ? Math.round((subTotal * gstPercent) / 100) : 0;
+    const grandTotal = subTotal + gstAmount;
+
     let people = document.getElementById('splitPeopleInput').value;
     if (people && !isNaN(people) && parseInt(people) > 1) {
-        let perPerson = (total / parseInt(people)).toFixed(2);
+        let perPerson = (grandTotal / parseInt(people)).toFixed(2);
         window.closeSplitPrompt();
         document.getElementById('alertIcon').innerHTML = '<i class="ph-fill ph-users" style="color: var(--green); font-size: 50px;"></i>';
         document.getElementById('alertMessage').innerText = 'Bill Split Done!';
@@ -1658,13 +1662,16 @@ window.confirmSplitBill = function() {
             existingP.style.fontSize = '14px';
             document.getElementById('alertMessage').after(existingP);
         }
-        existingP.innerHTML = `Total Bill: ₹${total} <br><br> Har dost ko dene honge:<br> <strong style="font-size: 28px; color: var(--green);">₹${perPerson}</strong>`;
+        const taxNote = gstAmount > 0
+            ? `<span style="font-size: 12px; display: block; margin-top: 4px;">(Subtotal ₹${subTotal} + ${gstPercent}% GST ₹${gstAmount})</span>`
+            : '';
+        existingP.innerHTML = `Total Bill: <b>₹${grandTotal}</b>${taxNote}<br><br> Har dost ko dene honge:<br> <strong style="font-size: 28px; color: var(--green);">₹${perPerson}</strong>`;
         setTimeout(() => {
             document.getElementById('customAlert').classList.add('show');
             if (navigator.vibrate) navigator.vibrate(50);
         }, 250);
     } else {
-        window.showToast("Kam se kam 2 log chahiye bro!");
+        window.showToast("At least 2 persons are required");
     }
 };
 
