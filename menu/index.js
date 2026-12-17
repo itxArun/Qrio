@@ -531,6 +531,10 @@ window.toggleMedia = () => {
     const slider = document.getElementById('photo-slider');
     const toggleBtn = document.getElementById('media-toggle');
     const viewer = document.querySelector('#ar-viewer');
+    const progressWrap = document.getElementById('ar-progress-wrap');
+    const updateBar = document.getElementById('update-bar');
+    const progressText = document.getElementById('ar-progress-text');
+
     if (slider.classList.contains('hide')) {
         slider.classList.remove('hide');
         if (viewer) viewer.style.display = 'none';
@@ -538,6 +542,42 @@ window.toggleMedia = () => {
     } else {
         slider.classList.add('hide');
         if (viewer) {
+            if (updateBar) updateBar.style.width = '0%';
+            if (progressText) progressText.innerText = 'Loading 3D Model... 0%';
+            if (progressWrap) {
+                progressWrap.style.display = 'flex';
+                progressWrap.style.opacity = '1';
+            }
+
+            if (!viewer.dataset.progressBound) {
+                viewer.dataset.progressBound = 'true';
+                viewer.addEventListener('progress', (e) => {
+                    const pct = Math.min(100, Math.round((e.detail.totalProgress || 0) * 100));
+                    const bar = document.getElementById('update-bar');
+                    const txt = document.getElementById('ar-progress-text');
+                    const wrap = document.getElementById('ar-progress-wrap');
+                    if (bar) bar.style.width = pct + '%';
+                    if (txt) txt.innerText = `Loading 3D Model... ${pct}%`;
+                    if (pct >= 100 && wrap) {
+                        wrap.style.opacity = '0';
+                        setTimeout(() => { wrap.style.display = 'none'; }, 250);
+                    }
+                });
+                viewer.addEventListener('load', () => {
+                    const bar = document.getElementById('update-bar');
+                    const wrap = document.getElementById('ar-progress-wrap');
+                    if (bar) bar.style.width = '100%';
+                    if (wrap) {
+                        wrap.style.opacity = '0';
+                        setTimeout(() => { wrap.style.display = 'none'; }, 250);
+                    }
+                });
+                viewer.addEventListener('error', () => {
+                    const txt = document.getElementById('ar-progress-text');
+                    if (txt) txt.innerText = 'Unable to load 3D model';
+                });
+            }
+
             viewer.style.display = 'block';
             viewer.src = viewer.getAttribute('data-src');
         }
@@ -1034,15 +1074,15 @@ window.loadDish = window.openDishDetail = function(data, initialVariant) {
         ingList.innerHTML = nutri.ingredients.map(item => `<span class="ing-chip">${item}</span>`).join('');
     }
 
-    // Photo Slider + 3D AR Toggle
+   // Photo Slider + 3D AR Toggle
     const slider = document.getElementById('photo-slider');
     const toggleBtn = document.getElementById('media-toggle');
     const viewer = document.querySelector('#ar-viewer');
-    const progressBar = document.querySelector('.progress-bar');
+    const progressWrap = document.getElementById('ar-progress-wrap');
     slider.innerHTML = '';
     slider.classList.remove('hide');
     if (viewer) { viewer.style.display = 'none'; viewer.removeAttribute('src'); }
-    if (progressBar) progressBar.classList.add('hide');
+    if (progressWrap) { progressWrap.style.display = 'flex'; progressWrap.style.opacity = '1'; }
 
     let validImages = [];
     if (data.images && Array.isArray(data.images) && data.images.length > 0) {
