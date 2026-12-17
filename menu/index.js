@@ -19,7 +19,13 @@ const db = getFirestore(app);
 // 🚀 SMART SAAS URL READER (STRICT HOTEL ISOLATION)
 // ==========================================
 const urlParams = new URLSearchParams(window.location.search);
-const rawRestParam = (urlParams.get('rest') || '').trim();
+const rawRestParam = (
+    urlParams.get('rest') ||
+    urlParams.get('restaurantId') ||
+    urlParams.get('clientId') ||
+    urlParams.get('hotelId') ||
+    ''
+).trim();
 const isValidRestParam = rawRestParam && rawRestParam !== 'undefined' && rawRestParam !== 'null';
 window.currentRestaurantId = isValidRestParam ? rawRestParam : 'rest_001';
 
@@ -27,6 +33,7 @@ window.currentRestaurantId = isValidRestParam ? rawRestParam : 'rest_001';
 const REST_KEY = `qrio_${window.currentRestaurantId}`;
 const STORAGE_KEYS = {
     hotelName: `${REST_KEY}_hotel_name`,
+    lockedTable: `${REST_KEY}_locked_table`,
     favs: `${REST_KEY}_favs`,
     cart: `${REST_KEY}_cart`,
     orders: `${REST_KEY}_active_orders`,
@@ -126,10 +133,32 @@ window.openWaiterPrompt = () => {
 };
 window.closeWaiterPrompt = () => document.getElementById('waiterPromptModal').classList.remove('show');
 
+window.validRestaurantTables = new Set();
+window.restaurantTablesLoaded = false;
+
+function normalizeTableKey(val) {
+    const cleaned = String(val || '').trim().replace(/^table\s*#?-?/i, '').trim();
+    if (!cleaned) return '';
+    if (/^\d+$/.test(cleaned)) return String(parseInt(cleaned, 10));
+    return cleaned.toLowerCase();
+}
+
+window.isValidRestaurantTable = (rawVal) => {
+    const key = normalizeTableKey(rawVal);
+    if (!key) return false;
+    if (!window.restaurantTablesLoaded) return true;
+    return window.validRestaurantTables.has(key);
+};
+
 window.confirmCallWaiter = async () => {
-    const tableNo = document.getElementById('waiterTableInput').value;
+    const rawTable = document.getElementById('waiterTableInput').value;
+    const tableNo = normalizeTableKey(rawTable) || String(rawTable || '').trim();
     const remark = document.getElementById('waiterRemarkInput').value || "No remark";
     if (!tableNo) { window.showToast("Please enter a table number!"); return; }
+    if (!window.isValidRestaurantTable(tableNo)) {
+        window.showToast(`Table #${tableNo} does not exist! Please enter a valid table number.`);
+        return;
+    }
     try {
         await addDoc(collection(db, "waiter_calls"), {
             tableNumber: String(tableNo),
@@ -1345,7 +1374,9 @@ window.initDiningSession = () => {
 };
 
 function lockTableNumberUI(tableId) {
-    if (!tableId) return;
+    const cleanTable = normalizeTableKey(tableId) || String(tableId || '').trim();
+    if (!cleanTable) return;
+    try { sessionStorage.setItem(STORAGE_KEYS.lockedTable, cleanTable); } catch (e) {}
     const headerPill = document.getElementById('table-header-pill');
     if (headerPill) {
         headerPill.innerHTML = `<i class="ph-fill ph-check-circle"></i> Table #${tableId}`;
@@ -1477,7 +1508,13 @@ window.placeOrder = async () => {
     const custName = document.getElementById('customerName').value;
     const custPhone = document.getElementById('customerPhone').value;
     const notes = document.getElementById('cookingNotes').value;
-    if (window.currentOrderType === 'Dine-in' && !tableNo) { window.showToast("Please enter your Table Number!"); return; }
+    if (window.currentOrderType === 'Dine-in') {
+        if (!tableNo) { window.showToast("Please enter your Table Number!"); return; }
+        if (!window.isValidRestaurantTable(tableNo)) {
+            window.showToast(`Table #${tableNo} does not exist! Please check your table number.`);
+            return;
+        }
+    }
     if (window.currentOrderType === 'Takeaway' && !custName) { window.showToast("Please enter your name for takeaway!"); return; }
 
     const btn = document.getElementById('checkoutBtn');
@@ -1778,11 +1815,6 @@ async function loadDynamicMenu() {
     try {
         if (typeof window.updateSmartGreeting === 'function') window.updateSmartGreeting();
 
-        const fullScreenLoader = document.getElementById('premium-loader');
-        if (fullScreenLoader) {
-            fullScreenLoader.style.opacity = '0';
-            setTimeout(() => fullScreenLoader.style.display = 'none', 250);
-        }
 
         // 🌉 UNIVERSAL SMART BRIDGE FOR CUSTOMER APP (CLIENTS + MERCHANTS + DOC ID)
         let restaurant = null;
@@ -1857,6 +1889,26 @@ async function loadDynamicMenu() {
             localStorage.setItem(STORAGE_KEYS.hotelName, restaurant.name);
         }
 
+        const fullScreenLoader = document.getElementById('premium-loader');
+        if (fullScreenLoader) {
+            fullScreenLoader.style.opacity = '0';
+            setTimeout(() => fullScreenLoader.style.display = 'none', 250);
+        }
+
+        // 🪑 REAL-TIME VALID TABLES LISTENER (BLOCKS INVALID TABLE NUMBERS)
+        const qValidTables = query(collection(db, "tables"), where("restaurantId", "==", window.currentRestaurantId));
+        onSnapshot(qValidTables, (tSnap) => {
+            const tableSet = new Set();
+            tSnap.forEach(tDoc => {
+                const td = tDoc.data();
+                const rawNum = td.tableNumber ?? td.tableNo ?? td.number ?? td.name;
+                const norm = normalizeTableKey(rawNum);
+                if (norm) tableSet.add(norm);
+            });
+            window.validRestaurantTables = tableSet;
+            window.restaurantTablesLoaded = true;
+        });
+        
         // ⭐ REAL-TIME REVIEWS LISTENER (SYNC DISH STAR RATINGS)
         const qReviews = query(collection(db, "reviews"), where("restaurantId", "==", window.currentRestaurantId));
         onSnapshot(qReviews, (revSnap) => {
@@ -1917,7 +1969,8 @@ async function loadDynamicMenu() {
 window.addEventListener('DOMContentLoaded', () => {
     if (typeof initSession === 'function') initSession();
 
-    const tableFromUrl = new URLSearchParams(window.location.search).get('table');
+    const _p = new URLSearchParams(window.location.search);
+    const tableFromUrl = _p.get('table') || _p.get('tableNo') || _p.get('t') || sessionStorage.getItem(STORAGE_KEYS.lockedTable);
     if (tableFromUrl) lockTableNumberUI(tableFromUrl);
 
     loadDynamicMenu();
