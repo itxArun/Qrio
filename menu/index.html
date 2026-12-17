@@ -382,8 +382,20 @@
 
                 <div id="photo-slider" class="photo-slider"></div>
 
-                <model-viewer id="ar-viewer" src="" ar ar-modes="webxr scene-viewer quick-look" camera-controls auto-rotate shadow-intensity="1" environment-image="neutral" style="display: none;">
-                    <div slot="progress-bar" class="progress-bar"><div class="update-bar" id="update-bar"></div></div>
+                <model-viewer id="ar-viewer" src="" alt="3D Dish Model" ar ar-modes="webxr scene-viewer quick-look" ar-scale="auto" camera-controls touch-action="pan-y" auto-rotate shadow-intensity="1" environment-image="neutral" style="display: none; width: 100%; height: 100%; background: radial-gradient(circle at center, #27272a 0%, #09090b 100%);">
+                    <div slot="progress-bar" id="ar-progress-wrap" style="position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: rgba(9, 9, 11, 0.84); z-index: 15; pointer-events: none; transition: opacity 0.25s ease;">
+                        <div style="color: #ffffff; font-size: 13px; font-weight: 700; margin-bottom: 10px; display: flex; align-items: center; gap: 6px;">
+                            <i class="ph-bold ph-cube ph-spin" style="color: #FF6B00; font-size: 18px;"></i>
+                            <span id="ar-progress-text">Loading 3D Model... 0%</span>
+                        </div>
+                        <div style="width: 68%; max-width: 240px; height: 7px; background: rgba(255, 255, 255, 0.18); border-radius: 99px; overflow: hidden;">
+                            <div class="update-bar" id="update-bar" style="width: 0%; height: 100%; background: linear-gradient(90deg, #FF6B00, #FF9F00); border-radius: 99px; transition: width 0.15s ease;"></div>
+                        </div>
+                    </div>
+
+                    <button type="button" slot="ar-button" id="custom-ar-btn" style="position: absolute; bottom: 18px; left: 50%; transform: translateX(-50%); background: linear-gradient(135deg, #FF6B00, #FF3B30); color: #ffffff; border: none; padding: 12px 22px; border-radius: 50px; font-family: 'Poppins', sans-serif; font-size: 13.5px; font-weight: 800; letter-spacing: 0.3px; box-shadow: 0 10px 25px rgba(255, 107, 0, 0.45); display: inline-flex; align-items: center; gap: 8px; cursor: pointer; z-index: 20; white-space: nowrap;">
+                        <i class="ph-bold ph-cube-focus" style="font-size: 18px;"></i> View on Table (AR)
+                    </button>
                 </model-viewer>
             </div>
 
