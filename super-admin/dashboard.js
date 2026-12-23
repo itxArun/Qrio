@@ -127,6 +127,10 @@ window.logoutDashboard = () => {
             clientsUnsubscribe();
             clientsUnsubscribe = null;
         }
+        if (ordersUnsubscribe) {
+            ordersUnsubscribe();
+            ordersUnsubscribe = null;
+        }
         auth.signOut().then(() => {
             showToast("Logged out successfully! 🔒", "success");
             const passEl = document.getElementById('saPass');
@@ -140,6 +144,16 @@ window.logoutDashboard = () => {
 // 🛡️ THE ULTIMATE SECURITY GUARD (Runs reliably without window.onload miss)
 const initSuperAdminGuard = () => {
     updateGreetingAndDate();
+
+    ['saEmail', 'saPass'].forEach(inpId => {
+        const el = document.getElementById(inpId);
+        if (el && !el.dataset.enterBound) {
+            el.dataset.enterBound = 'true';
+            el.addEventListener('keypress', (e) => {
+                if (e.key === 'Enter') window.superAdminLogin(e);
+            });
+        }
+    });
 
     auth.onAuthStateChanged((user) => {
         const loginSec = document.getElementById('loginSection');
@@ -158,6 +172,10 @@ const initSuperAdminGuard = () => {
             if (clientsUnsubscribe) {
                 clientsUnsubscribe();
                 clientsUnsubscribe = null;
+            }
+            if (ordersUnsubscribe) {
+                ordersUnsubscribe();
+                ordersUnsubscribe = null;
             }
             clientsData = [];
             if (dashSec) dashSec.style.setProperty('display', 'none', 'important');
@@ -449,14 +467,19 @@ window.closeEditModal = () => {
 
 window.saveEditedClient = () => {
     const dbId = document.getElementById('editClientId').value;
-    const newName = document.getElementById('editName').value;
-    const newCity = document.getElementById('editCity').value;
+    const newName = document.getElementById('editName').value.trim();
+    const newCity = document.getElementById('editCity').value.trim() || 'N/A';
     const newPlan = document.getElementById('editPlan').value;
     const newStatus = document.getElementById('editStatus').value;
-    
+
+    if (!newName) {
+        showToast("Restaurant Name khali nahi chhod sakte!", "error");
+        return;
+    }
+
     let newStatusClass = 'active-badge';
-    if(newStatus === 'Trial Phase') newStatusClass = 'trial-badge';
-    if(newStatus === 'Deactivated') newStatusClass = ''; 
+    if (newStatus === 'Trial Phase') newStatusClass = 'trial-badge';
+    if (newStatus === 'Deactivated') newStatusClass = '';
 
     showToast("Updating Cloud Server... ⏳", "success");
 
@@ -571,20 +594,48 @@ const startClientsListener = () => {
     });
 };
 
+window.getRestaurantLinks = (restId) => {
+    const origin = window.location.origin;
+    const path = window.location.pathname || '';
+    const idx = path.toLowerCase().search(/\/(super-admin|master|admin-panel)/);
+    const rootPath = idx !== -1 ? path.substring(0, idx) : '';
+    return {
+        adminUrl: `${origin}${rootPath}/admin-panel/admin-v2.html`,
+        menuUrl: `${origin}${rootPath}/menu/index.html?rest=${encodeURIComponent(restId)}`
+    };
+};
+
+window.copyClientInvite = (dbId) => {
+    const client = clientsData.find(c => c.dbId === dbId);
+    if (!client) return;
+    const { adminUrl, menuUrl } = window.getRestaurantLinks(client.id);
+    const shareText = `🍽️ ${client.name} - Qrio Digital Setup\n\n🔑 Admin Dashboard: ${adminUrl}\n🆔 Hotel ID: ${client.id}\n📱 Live Menu Link: ${menuUrl}`;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(shareText)
+            .then(() => showToast(`Copied ${client.name} Links! 📋`, "success"))
+            .catch(() => showToast(`Menu Link: ${menuUrl}`, "success"));
+    } else {
+        showToast(`Hotel ID: ${client.id}`, "success");
+    }
+};
+
 const renderTable = () => {
     const tbody = document.getElementById("clientTableBody");
-    if(!tbody) return;
-    tbody.innerHTML = ''; 
-    
+    if (!tbody) return;
+    tbody.innerHTML = '';
+
     clientsData.forEach(client => {
         const tr = document.createElement('tr');
         tr.innerHTML = `
-            <td style="color:#8b94a7;">${client.id}</td>
+            <td style="color:#8b94a7; font-weight:600;">${client.id}</td>
             <td>${client.name}</td>
             <td>${client.city}</td>
             <td>${client.plan}</td>
             <td><span class="status-badge ${client.statusClass}">${client.status}</span></td>
-            <td><button class="action-btn" onclick="openEditModal('${client.dbId}')"><i class="ph ph-pencil-simple"></i></button></td>
+            <td style="display:flex; gap:6px; align-items:center;">
+                <button class="action-btn" title="Copy Admin & Menu Link" onclick="copyClientInvite('${client.dbId}')"><i class="ph ph-link"></i></button>
+                <button class="action-btn" title="Edit Restaurant" onclick="openEditModal('${client.dbId}')"><i class="ph ph-pencil-simple"></i></button>
+            </td>
         `;
         tbody.appendChild(tr);
     });
@@ -594,17 +645,27 @@ window.filterTable = (query) => {
     let filter = query.toLowerCase();
     let tbody = document.getElementById("clientTableBody");
     let trs = tbody.getElementsByTagName("tr");
-    
+
     for (let i = 0; i < trs.length; i++) {
         let text = trs[i].innerText.toLowerCase();
         trs[i].style.display = text.includes(filter) ? "" : "none";
     }
 };
 
+function generateUniqueRestaurantId() {
+    let candidate = '';
+    do {
+        const timePart = Date.now().toString(36).toUpperCase().slice(-4);
+        const randPart = Math.floor(1000 + Math.random() * 9000);
+        candidate = `QRIO-${timePart}${randPart}`;
+    } while (clientsData.some(c => c.id === candidate));
+    return candidate;
+}
+
 // ==========================================
-// 🏪 ONBOARD NEW CLIENT (SAVE OWNER & PHONE)
+// 🏪 ONBOARD NEW CLIENT (CASE-SAFE & COLLISION-PROOF)
 // ==========================================
-window.saveNewClient = () => {
+window.saveNewClient = async () => {
     const name = document.getElementById('clientNameInput');
     const owner = document.getElementById('clientOwnerInput');
     const email = document.getElementById('clientEmailInput');
@@ -612,6 +673,7 @@ window.saveNewClient = () => {
     const phone = document.getElementById('clientPhoneInput');
     const city = document.getElementById('clientCityInput');
     const plan = document.getElementById('clientPlanInput');
+    const submitBtn = document.querySelector('#addClientSection .form-submit');
 
     if (!name || !email || !pass) {
         showToast("System Error: Form ke inputs HTML me nahi mil rahe!", "error");
@@ -620,7 +682,7 @@ window.saveNewClient = () => {
 
     const nameVal = name.value.trim();
     const ownerVal = owner ? owner.value.trim() : '';
-    const emailVal = email.value.trim();
+    const emailVal = email.value.trim().toLowerCase();
     const passVal = pass.value.trim();
     const phoneVal = phone ? phone.value.trim() : '';
     const cityVal = city && city.value.trim() ? city.value.trim() : 'N/A';
@@ -631,53 +693,85 @@ window.saveNewClient = () => {
         return;
     }
 
+    if (passVal.length < 6) {
+        showToast("Password kam se kam 6 characters ka hona chahiye!", "error");
+        return;
+    }
+
+    if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.innerText = "Creating...";
+    }
+
     const isTrial = planVal.toLowerCase().includes('trial');
     const initialStatus = isTrial ? 'Trial Phase' : 'Active';
     const initialBadge = isTrial ? 'trial-badge' : 'active-badge';
-    const randomId = 'QRIO-' + Math.floor(Math.random() * 9000 + 1000);
+    const uniqueId = generateUniqueRestaurantId();
 
     showToast("Creating Secure Login & Database... ⏳", "success");
 
-    const apiKey = "AIzaSyDHfU0QaryYKy7zfhFXQdMEqh1KdIApNXY";
-    const url = `https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=${apiKey}`;
+    try {
+        // 1. Check duplicate email in both merchants & clients collections
+        const [dupMerchants, dupClients] = await Promise.all([
+            db.collection("merchants").where("email", "==", emailVal).get(),
+            db.collection("clients").where("email", "==", emailVal).get()
+        ]);
+        if (!dupMerchants.empty || !dupClients.empty) {
+            throw new Error("Ye Email pehle se kisi restaurant me registered hai!");
+        }
 
-    fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-            email: emailVal,
-            password: passVal,
-            returnSecureToken: false
-        })
-    })
-    .then(response => response.json())
-    .then(data => {
-        if (data.error) throw new Error(data.error.message);
+        // 2. Create Firebase Auth Login without logging out Super Admin
+        const apiKey = "AIzaSyDHfU0QaryYKy7zfhFXQdMEqh1KdIApNXY";
+        const url = `https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=${apiKey}`;
+        const response = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                email: emailVal,
+                password: passVal,
+                returnSecureToken: false
+            })
+        });
+        const data = await response.json();
+        if (data.error) {
+            if (data.error.message === 'EMAIL_EXISTS') {
+                throw new Error("Ye Email Firebase Auth me pehle se exist karta hai!");
+            }
+            if (data.error.message === 'INVALID_EMAIL') {
+                throw new Error("Valid email address daalo!");
+            }
+            throw new Error(data.error.message);
+        }
 
-        return db.collection("merchants").add({
-            restaurantId: randomId,
+        // 3. Save Restaurant Profile in Firestore
+        await db.collection("merchants").add({
+            restaurantId: uniqueId,
             restaurantName: nameVal,
             ownerName: ownerVal || 'N/A',
             phone: phoneVal || 'N/A',
             email: emailVal,
             upiId: "",
+            gstPercent: 0,
             city: cityVal,
             plan: planVal,
             status: initialStatus,
             statusClass: initialBadge,
             createdAt: firebase.firestore.FieldValue.serverTimestamp()
         });
-    })
-    .then(() => {
-        showToast(`Hotel Created! ID: ${randomId} 🚀`, "success");
+
+        showToast(`Hotel Created! ID: ${uniqueId} 🚀`, "success");
         const inputs = document.querySelectorAll('#addClientSection input');
         inputs.forEach(input => input.value = '');
-        setTimeout(() => { switchTab('list'); }, 1500);
-    })
-    .catch((error) => {
+        setTimeout(() => { switchTab('list'); }, 1200);
+    } catch (error) {
         showToast("Error: " + error.message, "error");
         console.error(error);
-    });
+    } finally {
+        if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.innerText = "Save & Generate QR";
+        }
+    }
 };
 
 window.exportToCSV = () => {
