@@ -2466,7 +2466,7 @@ window.executePasswordReset = async () => {
 };
 
 // =======================================================
-// 🖨️ THERMAL PRINTER LOGIC
+// 🖨️ THERMAL PRINTER LOGIC (WITH PORTION, DISCOUNT & GST)
 // =======================================================
 window.printBill = (orderId) => {
     const targetOrder = window.allOrdersMaster.find(o => o.docId === orderId);
@@ -2477,7 +2477,23 @@ window.printBill = (orderId) => {
     }
 
     const cachedName = localStorage.getItem('crave_hotel_name_cache') || 'Restaurant Bill';
-    document.getElementById('print-hotel-name').innerText = cachedName;
+    const hotelNameEl = document.getElementById('print-hotel-name');
+    if (hotelNameEl) hotelNameEl.innerText = cachedName;
+
+    const taxInfo = window.merchantTaxSettings || { gstPercent: 0, gstin: '' };
+    let gstinEl = document.getElementById('print-gstin-line');
+    if (taxInfo.gstin) {
+        if (!gstinEl && hotelNameEl && hotelNameEl.parentElement) {
+            gstinEl = document.createElement('p');
+            gstinEl.id = 'print-gstin-line';
+            gstinEl.style.cssText = 'margin: 2px 0; font-size: 11px; font-weight: bold;';
+            hotelNameEl.after(gstinEl);
+        }
+        if (gstinEl) gstinEl.innerText = `GSTIN: ${taxInfo.gstin}`;
+    } else if (gstinEl) {
+        gstinEl.remove();
+    }
+
     document.getElementById('print-order-id').innerText = orderId.substring(0, 6).toUpperCase();
     
     let typeText = targetOrder.orderType === 'Takeaway' ? 'Takeaway' : `Dine-in (Table ${targetOrder.tableNumber})`;
@@ -2487,15 +2503,57 @@ window.printBill = (orderId) => {
     const tbody = document.getElementById('print-items-body');
     tbody.innerHTML = ''; 
 
+    let computedSubtotal = 0;
     (targetOrder.items || []).forEach(item => {
+        const cleanVar = (item.variant || '').replace(/^\(|\)$/g, '').trim();
+        const matchedDish = allMenuData.find(m => (m.name || '').trim().toLowerCase() === (item.name || '').trim().toLowerCase());
+        const hasPortions = matchedDish && (Number(matchedDish.priceHalf) > 0 || Number(matchedDish.pricePiece) > 0);
+        const finalPortion = cleanVar || (hasPortions ? 'Full' : '');
+        const portionTag = finalPortion ? ` (${finalPortion})` : '';
+        const lineAmt = (Number(item.price) || 0) * (Number(item.qty) || 1);
+        computedSubtotal += lineAmt;
+
         let tr = document.createElement('tr');
         tr.innerHTML = `
-            <td style="padding: 3px 0;">${item.name}</td>
+            <td style="padding: 3px 0;">${item.name}${portionTag}</td>
             <td style="padding: 3px 0; text-align: center;">x${item.qty}</td>
-            <td style="padding: 3px 0; text-align: right;">₹${item.price * item.qty}</td>
+            <td style="padding: 3px 0; text-align: right;">₹${lineAmt}</td>
         `;
         tbody.appendChild(tr);
     });
+
+    const subTotal = Number(targetOrder.subTotal) || computedSubtotal;
+    const discountAmt = Number(targetOrder.discountAmount) || 0;
+    const promoCode = (targetOrder.promoCode || '').trim();
+    const gstPct = Number(targetOrder.gstPercent) || Number(taxInfo.gstPercent) || 0;
+    let gstAmt = Number(targetOrder.gstAmount) || 0;
+
+    if (gstAmt === 0 && (Number(targetOrder.totalAmount) || 0) > (subTotal - discountAmt)) {
+        gstAmt = (Number(targetOrder.totalAmount) || 0) - (subTotal - discountAmt);
+    }
+
+    if (discountAmt > 0 || gstAmt > 0) {
+        const sepTr = document.createElement('tr');
+        sepTr.innerHTML = `<td colspan="3" style="padding-top: 6px; border-top: 1px dashed #000;"></td>`;
+        tbody.appendChild(sepTr);
+
+        const subTr = document.createElement('tr');
+        subTr.innerHTML = `<td colspan="2" style="padding: 2px 0;">Subtotal</td><td style="padding: 2px 0; text-align: right;">₹${subTotal}</td>`;
+        tbody.appendChild(subTr);
+
+        if (discountAmt > 0) {
+            const discLabel = promoCode ? `Discount (${promoCode})` : 'Discount';
+            const discTr = document.createElement('tr');
+            discTr.innerHTML = `<td colspan="2" style="padding: 2px 0;">${discLabel}</td><td style="padding: 2px 0; text-align: right;">-₹${discountAmt}</td>`;
+            tbody.appendChild(discTr);
+        }
+
+        if (gstAmt > 0) {
+            const gstTr = document.createElement('tr');
+            gstTr.innerHTML = `<td colspan="2" style="padding: 2px 0;">GST (${gstPct || 'Tax'}%)</td><td style="padding: 2px 0; text-align: right;">+₹${gstAmt}</td>`;
+            tbody.appendChild(gstTr);
+        }
+    }
 
     setTimeout(() => {
         window.print();
@@ -3587,6 +3645,7 @@ window.printTableBill = (tableNum) => {
 
     let consolidatedItems = {};
     let itemsSubtotal = 0;
+    let recordedDiscountTotal = 0;
     let recordedGstTotal = 0;
     let grandTotal = 0;
     let customerName = "Guest";
@@ -3594,12 +3653,17 @@ window.printTableBill = (tableNum) => {
     activeOrders.forEach(o => {
         if (o.customerName && o.customerName !== 'N/A') customerName = o.customerName;
         grandTotal += (o.totalAmount || 0);
+        recordedDiscountTotal += (Number(o.discountAmount) || 0);
         recordedGstTotal += (o.gstAmount || 0);
 
         (o.items || []).forEach(item => {
-            let key = item.name + (item.variant ? `_${item.variant}` : '');
+            const cleanVar = (item.variant || '').replace(/^\(|\)$/g, '').trim();
+            const matchedDish = allMenuData.find(m => (m.name || '').trim().toLowerCase() === (item.name || '').trim().toLowerCase());
+            const hasPortions = matchedDish && (Number(matchedDish.priceHalf) > 0 || Number(matchedDish.pricePiece) > 0);
+            const finalPortion = cleanVar || (hasPortions ? 'Full' : '');
+            let key = item.name + (finalPortion ? `_${finalPortion}` : '');
             if (!consolidatedItems[key]) {
-                consolidatedItems[key] = { name: item.name, variant: item.variant, price: item.price, qty: 0 };
+                consolidatedItems[key] = { name: item.name, variant: finalPortion, price: item.price, qty: 0 };
             }
             consolidatedItems[key].qty += item.qty;
             itemsSubtotal += (item.price * item.qty);
@@ -3607,17 +3671,19 @@ window.printTableBill = (tableNum) => {
     });
 
     const taxInfo = window.merchantTaxSettings || { gstPercent: 0, gstin: '' };
-    if (recordedGstTotal === 0 && grandTotal === itemsSubtotal && taxInfo.gstPercent > 0) {
-        recordedGstTotal = Math.round((itemsSubtotal * taxInfo.gstPercent) / 100);
-        grandTotal = itemsSubtotal + recordedGstTotal;
+    const netAfterDiscount = Math.max(0, itemsSubtotal - recordedDiscountTotal);
+    if (recordedGstTotal === 0 && grandTotal === netAfterDiscount && taxInfo.gstPercent > 0) {
+        recordedGstTotal = Math.round((netAfterDiscount * taxInfo.gstPercent) / 100);
+        grandTotal = netAfterDiscount + recordedGstTotal;
     }
 
     const cachedName = localStorage.getItem('crave_hotel_name_cache') || 'Restaurant Bill';
     const gstinLine = taxInfo.gstin ? `<div class="order-info">GSTIN: ${taxInfo.gstin}</div>` : '';
-    const gstRowsHtml = recordedGstTotal > 0 ? `
+    const gstRowsHtml = (recordedDiscountTotal > 0 || recordedGstTotal > 0) ? `
         <div class="divider"></div>
         <div class="item-row"><span>Subtotal:</span><span>₹${itemsSubtotal}</span></div>
-        <div class="item-row"><span>GST (${taxInfo.gstPercent || 'Tax'}%):</span><span>₹${recordedGstTotal}</span></div>
+        ${recordedDiscountTotal > 0 ? `<div class="item-row"><span>Promo Discount:</span><span>-₹${recordedDiscountTotal}</span></div>` : ''}
+        ${recordedGstTotal > 0 ? `<div class="item-row"><span>GST (${taxInfo.gstPercent || 'Tax'}%):</span><span>+₹${recordedGstTotal}</span></div>` : ''}
     ` : '';
 
     let printWindow = window.open('', '', 'width=320,height=600');
