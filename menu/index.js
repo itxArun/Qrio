@@ -1314,17 +1314,131 @@ window.toggleCart = () => {
     modal.classList.toggle('show');
 };
 
+window.restaurantOffers = [];
+window.appliedOffer = null;
+
+window.calculateCartTotals = () => {
+    let subTotal = 0;
+    for (let key in window.cart) {
+        subTotal += (window.cart[key].price * window.cart[key].qty);
+    }
+
+    if (subTotal <= 0) {
+        window.appliedOffer = null;
+        return { subTotal: 0, discountAmount: 0, discountedSubTotal: 0, gstPercent: 0, gstAmount: 0, grandTotal: 0, appliedOffer: null };
+    }
+
+    let discountAmount = 0;
+    if (window.appliedOffer) {
+        const minReq = Number(window.appliedOffer.minOrder) || 0;
+        if (subTotal < minReq) {
+            window.showToast(`Min order ₹${minReq} required for ${window.appliedOffer.code}`);
+            window.appliedOffer = null;
+        } else {
+            const val = Number(window.appliedOffer.discountValue) || 0;
+            if (window.appliedOffer.discountType === 'flat') {
+                discountAmount = Math.min(subTotal, Math.round(val));
+            } else {
+                discountAmount = Math.min(subTotal, Math.round((subTotal * val) / 100));
+            }
+        }
+    }
+
+    const discountedSubTotal = Math.max(0, subTotal - discountAmount);
+    const gstPercent = Number(window.restaurantGstPercent) || 0;
+    const gstAmount = (discountedSubTotal > 0 && gstPercent > 0) ? Math.round((discountedSubTotal * gstPercent) / 100) : 0;
+    const grandTotal = discountedSubTotal + gstAmount;
+
+    return { subTotal, discountAmount, discountedSubTotal, gstPercent, gstAmount, grandTotal, appliedOffer: window.appliedOffer };
+};
+
+window.renderCartOffersStrip = () => {
+    const chipsBox = document.getElementById('available-offers-chips');
+    const inputRow = document.getElementById('promo-input-row');
+    const appliedBanner = document.getElementById('applied-promo-banner');
+    const appliedText = document.getElementById('applied-promo-text');
+
+    if (chipsBox) {
+        if (window.restaurantOffers.length > 0) {
+            chipsBox.style.display = 'flex';
+            chipsBox.innerHTML = window.restaurantOffers.map(o => {
+                const disc = o.discountType === 'flat' ? `₹${o.discountValue} OFF` : `${o.discountValue}% OFF`;
+                const minTxt = Number(o.minOrder) > 0 ? ` • Min ₹${o.minOrder}` : '';
+                const isSelected = window.appliedOffer && window.appliedOffer.code === o.code;
+                return `<button type="button" onclick="applyPromoCode('${o.code}')" style="flex-shrink:0; background:${isSelected ? 'rgba(22,163,74,0.14)' : 'var(--white)'}; color:${isSelected ? 'var(--green)' : 'var(--primary)'}; border:1px solid ${isSelected ? 'var(--green)' : 'rgba(255,107,0,0.35)'}; padding:6px 11px; border-radius:10px; font-size:11px; font-weight:800; cursor:pointer; white-space:nowrap;">
+                    🎟️ ${o.code} (${disc}${minTxt})
+                </button>`;
+            }).join('');
+        } else {
+            chipsBox.style.display = 'none';
+            chipsBox.innerHTML = '';
+        }
+    }
+
+    if (window.appliedOffer) {
+        const totals = window.calculateCartTotals();
+        if (window.appliedOffer && inputRow && appliedBanner && appliedText) {
+            inputRow.style.display = 'none';
+            appliedBanner.style.display = 'flex';
+            appliedText.innerText = `✅ ${window.appliedOffer.code} applied (Saved ₹${totals.discountAmount})`;
+            return;
+        }
+    }
+
+    if (inputRow) inputRow.style.display = 'flex';
+    if (appliedBanner) appliedBanner.style.display = 'none';
+};
+
+window.applyPromoCode = (directCode = null) => {
+    const inputEl = document.getElementById('promoCodeInput');
+    const code = (directCode || (inputEl ? inputEl.value : '')).trim().toUpperCase();
+    if (!code) {
+        window.showToast("Please enter a promo code!");
+        return;
+    }
+
+    let subTotal = 0;
+    for (let key in window.cart) subTotal += (window.cart[key].price * window.cart[key].qty);
+    if (subTotal <= 0) {
+        window.showToast("Add items to cart first!");
+        return;
+    }
+
+    const matched = window.restaurantOffers.find(o => (o.code || '').trim().toUpperCase() === code);
+    if (!matched) {
+        window.showToast("Invalid or expired coupon code!");
+        return;
+    }
+
+    const minReq = Number(matched.minOrder) || 0;
+    if (subTotal < minReq) {
+        window.showToast(`Add ₹${minReq - subTotal} more to use ${matched.code}!`);
+        return;
+    }
+
+    window.appliedOffer = matched;
+    if (inputEl) inputEl.value = '';
+    window.triggerHapticPop();
+    window.showToast(`Coupon ${matched.code} Applied! 🎉`);
+    window.renderCartModal();
+};
+
+window.removePromoCode = () => {
+    window.appliedOffer = null;
+    window.triggerHapticPop();
+    window.showToast("Coupon removed");
+    window.renderCartModal();
+};
+
 window.renderCartModal = () => {
     const list = document.getElementById('cart-items-list');
     if (!list) return;
     list.innerHTML = '';
-    let totalPrice = 0;
     let isEmpty = true;
 
     for (let key in window.cart) {
         isEmpty = false;
         const item = window.cart[key];
-        totalPrice += (item.price * item.qty);
         list.innerHTML += `
         <div class="swipe-wrap">
             <div class="swipe-content">
@@ -1344,26 +1458,35 @@ window.renderCartModal = () => {
     }
     if (isEmpty) list.innerHTML = '<div style="text-align:center; padding:30px 0;"><i class="ph-fill ph-shopping-cart" style="font-size:40px; color:var(--text-sub); opacity:0.3; margin-bottom:10px;"></i><p style="color:var(--text-sub); font-weight:600; margin:0;">Your cart is empty!</p></div>';
 
-    const gstPct = Number(window.restaurantGstPercent) || 0;
-    const gstAmt = (!isEmpty && gstPct > 0) ? Math.round((totalPrice * gstPct) / 100) : 0;
-    const grandTotal = totalPrice + gstAmt;
+    const { subTotal, discountAmount, gstPercent, gstAmount, grandTotal, appliedOffer } = window.calculateCartTotals();
+    window.renderCartOffersStrip();
 
     const billDetailsBox = document.querySelector('.bill-details');
     if (billDetailsBox) {
         let gstBox = document.getElementById('gst-breakdown-box');
-        if (gstAmt > 0) {
+        if (!isEmpty && (discountAmount > 0 || gstAmount > 0)) {
             if (!gstBox) {
                 gstBox = document.createElement('div');
                 gstBox.id = 'gst-breakdown-box';
                 billDetailsBox.prepend(gstBox);
             }
+            const discountRow = discountAmount > 0
+                ? `<div style="display:flex; justify-content:space-between; font-size:13px; color:var(--green); margin-bottom:6px; font-weight:700;">
+                       <span>Discount (${appliedOffer.code})</span><span>− ₹${discountAmount}</span>
+                   </div>`
+                : '';
+            const gstRow = gstAmount > 0
+                ? `<div style="display:flex; justify-content:space-between; font-size:13px; color:var(--text-sub); margin-bottom:6px; font-weight:600;">
+                       <span>GST (${gstPercent}%)</span><span>+ ₹${gstAmount}</span>
+                   </div>`
+                : '';
             gstBox.innerHTML = `
                 <div style="display:flex; justify-content:space-between; font-size:13px; color:var(--text-sub); margin-bottom:6px; font-weight:600;">
-                    <span>Item Subtotal</span><span>₹${totalPrice}</span>
+                    <span>Item Subtotal</span><span>₹${subTotal}</span>
                 </div>
-                <div style="display:flex; justify-content:space-between; font-size:13px; color:var(--text-sub); margin-bottom:12px; padding-bottom:10px; border-bottom:1px dashed var(--border-light); font-weight:600;">
-                    <span>GST (${gstPct}%)</span><span>+ ₹${gstAmt}</span>
-                </div>
+                ${discountRow}
+                ${gstRow}
+                <div style="border-bottom:1px dashed var(--border-light); margin-bottom:10px; padding-bottom:4px;"></div>
             `;
         } else if (gstBox) {
             gstBox.remove();
@@ -1625,9 +1748,12 @@ window.placeOrder = async () => {
         subTotal += (window.cart[k].price * window.cart[k].qty);
     }
 
-    const gstPercent = Number(window.restaurantGstPercent) || 0;
-    const gstAmount = gstPercent > 0 ? Math.round((subTotal * gstPercent) / 100) : 0;
-    const grandTotal = subTotal + gstAmount;
+    const totals = window.calculateCartTotals();
+    const discountAmount = totals.discountAmount;
+    const promoCodeUsed = totals.appliedOffer ? totals.appliedOffer.code : "";
+    const gstPercent = totals.gstPercent;
+    const gstAmount = totals.gstAmount;
+    const grandTotal = totals.grandTotal;
 
     try {
         const docRef = await addDoc(collection(db, "orders"), {
@@ -1639,6 +1765,8 @@ window.placeOrder = async () => {
             chefNotes: String(notes || "None"),
             items: orderItems,
             subTotal: Number(subTotal),
+            promoCode: String(promoCodeUsed),
+            discountAmount: Number(discountAmount),
             gstPercent: Number(gstPercent),
             gstAmount: Number(gstAmount),
             totalAmount: Number(grandTotal),
@@ -1653,6 +1781,7 @@ window.placeOrder = async () => {
         window.listenToLiveOrder(docRef.id);
 
         window.cart = {};
+        window.appliedOffer = null;
         localStorage.removeItem(STORAGE_KEYS.cart);
         document.getElementById('cookingNotes').value = '';
         window.updateGlobalCartUI();
@@ -1770,11 +1899,7 @@ window.closeSplitPrompt = function() {
 };
 
 window.confirmSplitBill = function() {
-    let subTotal = 0;
-    for (let key in window.cart) { subTotal += (window.cart[key].price * window.cart[key].qty); }
-    const gstPercent = Number(window.restaurantGstPercent) || 0;
-    const gstAmount = gstPercent > 0 ? Math.round((subTotal * gstPercent) / 100) : 0;
-    const grandTotal = subTotal + gstAmount;
+    const { subTotal, gstPercent, gstAmount, grandTotal } = window.calculateCartTotals();
 
     let people = document.getElementById('splitPeopleInput').value;
     if (people && !isNaN(people) && parseInt(people) > 1) {
@@ -2038,6 +2163,22 @@ async function loadDynamicMenu() {
             }
         });
         
+        // 🎟️ REAL-TIME OFFERS & PROMO CODES LISTENER
+        const qOffers = query(collection(db, "offers"), where("restaurantId", "==", window.currentRestaurantId));
+        onSnapshot(qOffers, (offSnap) => {
+            const activeList = [];
+            offSnap.forEach(oDoc => {
+                const od = oDoc.data();
+                od.docId = oDoc.id;
+                if (od.active !== false) activeList.push(od);
+            });
+            window.restaurantOffers = activeList;
+            if (window.appliedOffer) {
+                const stillValid = activeList.find(o => o.code === window.appliedOffer.code);
+                if (!stillValid) window.appliedOffer = null;
+            }
+            if (typeof window.renderCartModal === 'function') window.renderCartModal();
+        });
         // ⭐ REAL-TIME REVIEWS LISTENER (SYNC DISH STAR RATINGS)
         const qReviews = query(collection(db, "reviews"), where("restaurantId", "==", window.currentRestaurantId));
         onSnapshot(qReviews, (revSnap) => {
