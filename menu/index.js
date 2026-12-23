@@ -1680,22 +1680,32 @@ window.placeOrder = async () => {
     }
 };
 
-// 🔥 SAAS TRENDING FILTER (SPEED OPTIMIZED)
+// 🔥 SAAS TRENDING FILTER (NO COMPOSITE INDEX REQUIRED)
 async function fetchTrendingDishes() {
+    if (!window.currentRestaurantId) return;
     try {
         const q = query(
             collection(db, "orders"),
-            where("restaurantId", "==", window.currentRestaurantId),
-            orderBy("timestamp", "desc"),
-            limit(50)
+            where("restaurantId", "==", window.currentRestaurantId)
         );
         const snap = await getDocs(q);
-        let counts = {};
-        snap.forEach(d => {
-            if (d.data().items) {
-                d.data().items.forEach(i => { counts[i.id] = (counts[i.id] || 0) + i.qty; });
-            }
+        const recentOrders = [];
+        snap.forEach(d => recentOrders.push(d.data()));
+
+        recentOrders.sort((a, b) => {
+            const tA = a.timestamp && typeof a.timestamp.toMillis === 'function' ? a.timestamp.toMillis() : 0;
+            const tB = b.timestamp && typeof b.timestamp.toMillis === 'function' ? b.timestamp.toMillis() : 0;
+            return tB - tA;
         });
+
+        const counts = {};
+        recentOrders.slice(0, 50).forEach(ord => {
+            if ((ord.status || '').toLowerCase() === 'cancelled') return;
+            (ord.items || []).forEach(i => {
+                if (i.id) counts[i.id] = (counts[i.id] || 0) + (Number(i.qty) || 1);
+            });
+        });
+
         window.trendingIds = Object.keys(counts).sort((a, b) => counts[b] - counts[a]).slice(0, 5);
         window.applyFilters();
     } catch (e) {
@@ -2066,6 +2076,34 @@ async function loadDynamicMenu() {
             try {
                 localStorage.setItem(STORAGE_KEYS.menuCache, JSON.stringify(dishes));
             } catch (err) {}
+
+            // Sync customer cart with live stock & updated dish prices
+            let cartChanged = false;
+            const removedOutItems = [];
+            for (const cartKey of Object.keys(window.cart)) {
+                const cItem = window.cart[cartKey];
+                const liveDish = dishes.find(d => d.id === cItem.id);
+                if (!liveDish || isDishOutOfStock(liveDish)) {
+                    removedOutItems.push(cItem.name);
+                    delete window.cart[cartKey];
+                    cartChanged = true;
+                } else {
+                    const varType = cartKey.endsWith('_half') ? 'half' : (cartKey.endsWith('_piece') ? 'piece' : 'full');
+                    const latestPrice = getPriceForVariant(liveDish, varType);
+                    if (latestPrice > 0 && cItem.price !== latestPrice) {
+                        cItem.price = latestPrice;
+                        cartChanged = true;
+                    }
+                }
+            }
+            if (cartChanged) {
+                window.saveCart();
+                window.updateGlobalCartUI();
+                if (typeof window.renderCartModal === 'function') window.renderCartModal();
+                if (removedOutItems.length > 0) {
+                    window.showToast(`${removedOutItems[0]} is out of stock & removed from cart`);
+                }
+            }
 
             window.applyFilters();
 
