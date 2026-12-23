@@ -1113,14 +1113,12 @@ window.initAdminData = function() {
             }
         });
 
+        const wasBooted = !isInitialLoad;
         isInitialLoad = false;
         window.animateOrderProgressBars();
-        const wasBooted = !isInitialLoad;
-     isInitialLoad = false;
-     window.animateOrderProgressBars();
-     playGridFlipAnimation(newList, prevNewPos, wasBooted);
-     playGridFlipAnimation(activeList, prevActivePos, wasBooted);
-     playGridFlipAnimation(unpaidList, prevUnpaidPos, wasBooted);
+        playGridFlipAnimation(newList, prevNewPos, wasBooted);
+        playGridFlipAnimation(activeList, prevActivePos, wasBooted);
+        playGridFlipAnimation(unpaidList, prevUnpaidPos, wasBooted);
         
         const bNew = document.getElementById('badge-new-count');
         const bActive = document.getElementById('badge-active-count');
@@ -2733,8 +2731,21 @@ window.setTableFloorFilter = (filter) => {
 };
 
 // =======================================================
-// 🚦 PRO GRADIENT TABLE & QR RENDERER (NO SIZE BUTTON)
+// 🚦 PRO GRADIENT TABLE & QR RENDERER (NORMALIZED MATCHING)
 // =======================================================
+window.normalizeAdminTableKey = (val) => {
+    const cleaned = String(val ?? '').trim().replace(/^(table|t)\s*#?-?/i, '').trim();
+    if (!cleaned) return '';
+    if (/^\d+$/.test(cleaned)) return String(parseInt(cleaned, 10));
+    return cleaned.toLowerCase();
+};
+
+window.isSameAdminTable = (orderTableVal, targetTableNum) => {
+    const a = window.normalizeAdminTableKey(orderTableVal);
+    const b = window.normalizeAdminTableKey(targetTableNum);
+    return Boolean(a && b && a === b);
+};
+
 window.renderTables = () => {
     const grid = document.getElementById('tables-grid');
     if (!grid) return;
@@ -2756,7 +2767,8 @@ window.renderTables = () => {
         .map(table => {
             const tableNum = table.number;
             const activeOrders = window.allOrdersMaster ? window.allOrdersMaster.filter(o =>
-                o.tableNumber == tableNum &&
+                o.orderType !== 'Takeaway' &&
+                window.isSameAdminTable(o.tableNumber, tableNum) &&
                 (o.status === 'New' || o.status === 'Accepted' || o.status === 'Preparing' || o.status === 'Ready' || o.status === 'Served')
             ) : [];
 
@@ -3166,7 +3178,7 @@ window.viewTableDetails = (tableNum) => {
     if(existingModal) existingModal.remove();
 
     let activeOrders = window.allOrdersMaster.filter(o => 
-        o.tableNumber == tableNum && 
+        o.orderType !== 'Takeaway' && window.isSameAdminTable(o.tableNumber, tableNum) && 
         (o.status === 'New' || o.status === 'Accepted' || o.status === 'Preparing' || o.status === 'Ready' || o.status === 'Served')
     );
     
@@ -3305,7 +3317,7 @@ window.executeTablePayment = async (tableNum, method) => {
     if(modal) modal.remove();
 
     let activeOrders = window.allOrdersMaster.filter(o => 
-        o.tableNumber == tableNum && 
+        o.orderType !== 'Takeaway' && window.isSameAdminTable(o.tableNumber, tableNum) && 
         (o.status === 'New' || o.status === 'Accepted' || o.status === 'Preparing' || o.status === 'Ready' || o.status === 'Served') &&
         o.isPaid !== true
     );
@@ -3637,7 +3649,7 @@ setInterval(() => {
 // =======================================================
 window.printTableBill = (tableNum) => {
     let activeOrders = window.allOrdersMaster.filter(o =>
-        o.tableNumber == tableNum &&
+        o.orderType !== 'Takeaway' && window.isSameAdminTable(o.tableNumber, tableNum) &&
         (o.status === 'New' || o.status === 'Accepted' || o.status === 'Preparing' || o.status === 'Ready' || o.status === 'Served')
     );
 
