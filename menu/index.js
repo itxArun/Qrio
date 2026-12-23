@@ -2318,7 +2318,16 @@ window.payBillViaUPI = async (orderId, amount) => {
         return;
     }
 
-    const anyUpiLink = `upi://pay?pa=${encodeURIComponent(merchantUpi)}&pn=${encodeURIComponent(merchantName)}&am=${amount}&cu=INR`;
+    const numericAmt = Number(amount) || 0;
+    if (numericAmt <= 0) {
+        window.showToast("Invalid bill amount for UPI payment.");
+        return;
+    }
+
+    const formattedAmt = numericAmt.toFixed(2);
+    const shortOrderRef = String(orderId || '').slice(-4).toUpperCase();
+    const txnNote = `Order #${shortOrderRef} - ${merchantName}`;
+    const anyUpiLink = `upi://pay?pa=${encodeURIComponent(merchantUpi)}&pn=${encodeURIComponent(merchantName)}&am=${formattedAmt}&cu=INR&tn=${encodeURIComponent(txnNote)}`;
     const qrApiUrl = `https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=${encodeURIComponent(anyUpiLink)}&margin=10`;
 
     const existingModal = document.getElementById('digitalBillModal');
