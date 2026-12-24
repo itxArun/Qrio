@@ -2744,7 +2744,7 @@ window.payCombinedTableBillViaUPI = () => {
 };
 
 // =======================================================
-// 👥 SWIGGY / ZOMATO STYLE SHARED GROUP CART ENGINE (V2)
+// 👥 SWIGGY / ZOMATO STYLE SHARED GROUP CART ENGINE (V3)
 // =======================================================
 window.groupCartDoc = null;
 window.groupCartUnsub = null;
@@ -2755,21 +2755,40 @@ window.lastGroupStateSignature = '';
 
 const GROUP_CART_TTL_MS = 2 * 60 * 60 * 1000;
 
-window.getGroupMemberProfile = () => {
+// Ensure each browser tab gets its own unique Member ID (even if tab is duplicated)
+const IS_PAGE_RELOAD = (() => {
     try {
-        const raw = sessionStorage.getItem(STORAGE_KEYS.groupMember);
-        if (raw) {
-            const parsed = JSON.parse(raw);
-            if (parsed && parsed.id && parsed.name) return parsed;
-        }
-    } catch (e) {}
+        const nav = performance.getEntriesByType && performance.getEntriesByType('navigation');
+        return Boolean(nav && nav[0] && nav[0].type === 'reload');
+    } catch (e) {
+        return false;
+    }
+})();
+let runtimeTabMemberProfile = null;
+
+window.getGroupMemberProfile = () => {
+    if (runtimeTabMemberProfile) return runtimeTabMemberProfile;
+
+    if (IS_PAGE_RELOAD) {
+        try {
+            const raw = sessionStorage.getItem(STORAGE_KEYS.groupMember);
+            if (raw) {
+                const parsed = JSON.parse(raw);
+                if (parsed && parsed.id && parsed.name) {
+                    runtimeTabMemberProfile = parsed;
+                    return parsed;
+                }
+            }
+        } catch (e) {}
+    }
 
     const typedName = (document.getElementById('customerName')?.value || '').trim();
     const fallbackName = typedName || `Guest-${Math.floor(100 + Math.random() * 900)}`;
     const prof = {
-        id: `m_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`,
+        id: `m_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`,
         name: fallbackName
     };
+    runtimeTabMemberProfile = prof;
     try { sessionStorage.setItem(STORAGE_KEYS.groupMember, JSON.stringify(prof)); } catch (e) {}
     return prof;
 };
@@ -2779,6 +2798,7 @@ window.saveGroupMemberName = (rawName) => {
     if (!clean) return window.getGroupMemberProfile();
     const cur = window.getGroupMemberProfile();
     const updated = { id: cur.id, name: clean };
+    runtimeTabMemberProfile = updated;
     try { sessionStorage.setItem(STORAGE_KEYS.groupMember, JSON.stringify(updated)); } catch (e) {}
     const nameInp = document.getElementById('customerName');
     if (nameInp && !nameInp.value.trim()) nameInp.value = clean;
@@ -2828,6 +2848,62 @@ function projectGroupItemsToLocalCart(itemsArr) {
     window.cart = projected;
 }
 
+window.renderLiveGroupMenuBar = () => {
+    const grid = document.getElementById('dish-grid');
+    if (!grid || !grid.parentElement) return;
+
+    let bar = document.getElementById('qrioLiveGroupTopBar');
+    const data = window.groupCartDoc;
+    const isExpired = data && data.createdAt && (Date.now() - Number(data.createdAt)) > GROUP_CART_TTL_MS;
+
+    if (!data || data.status !== 'active' || isExpired) {
+        if (bar) bar.remove();
+        return;
+    }
+
+    if (!bar) {
+        bar = document.createElement('div');
+        bar.id = 'qrioLiveGroupTopBar';
+        bar.style.cssText = 'margin: 0 16px 14px 16px; border-radius: 16px; padding: 11px 14px; display: flex; justify-content: space-between; align-items: center; gap: 10px; box-shadow: 0 6px 18px rgba(0,0,0,0.06);';
+        grid.parentElement.insertBefore(bar, grid);
+    }
+
+    const totalItems = (data.items || []).reduce((s, i) => s + (Number(i.qty) || 1), 0);
+    const membersCount = Object.keys(data.members || {}).length;
+
+    if (window.isGroupCartActive()) {
+        bar.style.background = 'linear-gradient(135deg, rgba(255,107,0,0.12), rgba(22,163,74,0.1))';
+        bar.style.border = '1.5px solid rgba(255,107,0,0.35)';
+        bar.innerHTML = `
+            <div style="display:flex; align-items:center; gap:9px; min-width:0;">
+                <div style="width:34px; height:34px; border-radius:10px; background:var(--primary); color:#fff; display:flex; align-items:center; justify-content:center; font-size:18px; flex-shrink:0;">
+                    <i class="ph-fill ph-users-three"></i>
+                </div>
+                <div style="min-width:0;">
+                    <strong style="font-size:12.5px; font-weight:800; color:var(--text-main); display:block;">Table #${data.tableNumber} Group Cart Active</strong>
+                    <span style="font-size:11px; color:var(--text-sub); font-weight:700;">${membersCount} Joined • ${totalItems} ${totalItems === 1 ? 'Item' : 'Items'} in shared cart</span>
+                </div>
+            </div>
+            <button type="button" onclick="toggleCart()" style="background:var(--primary); color:#fff; border:none; padding:8px 13px; border-radius:10px; font-size:11.5px; font-weight:800; cursor:pointer; flex-shrink:0;">Open Cart</button>
+        `;
+    } else {
+        bar.style.background = 'linear-gradient(135deg, rgba(22,163,74,0.14), rgba(255,107,0,0.08))';
+        bar.style.border = '1.5px solid var(--green)';
+        bar.innerHTML = `
+            <div style="display:flex; align-items:center; gap:9px; min-width:0;">
+                <div style="width:34px; height:34px; border-radius:10px; background:var(--green); color:#fff; display:flex; align-items:center; justify-content:center; font-size:18px; flex-shrink:0;">
+                    <i class="ph-fill ph-users-three"></i>
+                </div>
+                <div style="min-width:0;">
+                    <strong style="font-size:12.5px; font-weight:800; color:var(--text-main); display:block;">${data.hostName} started a Group Cart!</strong>
+                    <span style="font-size:11px; color:var(--text-sub); font-weight:700;">Table #${data.tableNumber} • ${totalItems} items • Tap to join</span>
+                </div>
+            </div>
+            <button type="button" onclick="openJoinGroupCartModal(window.groupCartDoc, '${data.tableNumber}_${data.createdAt || ''}')" style="background:var(--green); color:#fff; border:none; padding:8px 14px; border-radius:10px; font-size:12px; font-weight:800; cursor:pointer; flex-shrink:0;">Join Cart</button>
+        `;
+    }
+};
+
 function refreshGroupCartUIEverywhere(forceCartModal = false) {
     const itemsArr = (window.groupCartDoc && Array.isArray(window.groupCartDoc.items))
         ? window.groupCartDoc.items
@@ -2836,6 +2912,7 @@ function refreshGroupCartUIEverywhere(forceCartModal = false) {
     window.updateGlobalCartUI();
     window.checkCartForCurrentDish();
     window.applyFilters();
+    window.renderLiveGroupMenuBar();
     const cartModal = document.getElementById('cart-modal');
     if (forceCartModal || (cartModal && cartModal.classList.contains('show'))) {
         window.renderCartModal();
@@ -2864,6 +2941,7 @@ window.syncTableGroupCartListener = (rawTable) => {
             window.groupCartDoc = null;
             window.groupCartJoined = false;
             window.lastGroupStateSignature = '';
+            window.renderLiveGroupMenuBar();
             if (wasJoined) {
                 window.cart = {};
                 window.saveCart();
@@ -2878,7 +2956,6 @@ window.syncTableGroupCartListener = (rawTable) => {
         const data = snap.data();
         const isExpired = data.createdAt && (Date.now() - Number(data.createdAt)) > GROUP_CART_TTL_MS;
 
-        // If group order was just placed by host, sync order to every member's tracker
         if (data.status === 'ordered' && window.groupCartJoined) {
             window.groupCartJoined = false;
             window.groupCartDoc = null;
@@ -2888,6 +2965,7 @@ window.syncTableGroupCartListener = (rawTable) => {
             localStorage.removeItem(STORAGE_KEYS.cart);
             window.updateGlobalCartUI();
             window.applyFilters();
+            window.renderLiveGroupMenuBar();
 
             if (data.lastOrderId) {
                 let activeOrdersList = [];
@@ -2910,6 +2988,7 @@ window.syncTableGroupCartListener = (rawTable) => {
             window.groupCartDoc = null;
             window.groupCartJoined = false;
             window.lastGroupStateSignature = '';
+            window.renderLiveGroupMenuBar();
             return;
         }
 
@@ -2925,7 +3004,6 @@ window.syncTableGroupCartListener = (rawTable) => {
             if (sig === window.lastGroupStateSignature) return;
             window.lastGroupStateSignature = sig;
 
-            // Live toast when another friend adds a dish
             if (newItems.length > prevItems.length) {
                 const newest = newItems[newItems.length - 1];
                 if (newest && newest.addedById !== me.id) {
@@ -2936,6 +3014,7 @@ window.syncTableGroupCartListener = (rawTable) => {
             refreshGroupCartUIEverywhere(false);
         } else {
             window.groupCartJoined = false;
+            window.renderLiveGroupMenuBar();
             const sessionKey = `${tKey}_${data.createdAt || ''}`;
             const wantsDirectJoin = extractUrlParam(['group']) === 'join';
             if (wantsDirectJoin || window.groupCartDismissedId !== sessionKey) {
@@ -3070,7 +3149,6 @@ window.createSharedGroupCart = async (tKey, hostProf) => {
             items: migratedItems
         };
 
-        // Optimistic immediate activation
         window.groupCartDoc = payload;
         window.groupCartJoined = true;
         window.lastGroupStateSignature = JSON.stringify({ m: payload.members, i: payload.items });
@@ -3083,6 +3161,7 @@ window.createSharedGroupCart = async (tKey, hostProf) => {
         console.error("Group Cart create error:", e);
         window.groupCartJoined = false;
         window.groupCartDoc = null;
+        window.renderLiveGroupMenuBar();
         window.showToast("Sync error: Check Firebase 'group_carts' rule.");
     }
 };
@@ -3133,6 +3212,7 @@ window.openJoinGroupCartModal = (groupData, sessionKey) => {
     document.getElementById('btnSkipJoinGroup').onclick = () => {
         window.groupCartDismissedId = sessionKey;
         modal.remove();
+        window.renderLiveGroupMenuBar();
     };
 };
 
@@ -3255,6 +3335,7 @@ window.leaveOrEndGroupCart = async () => {
         window.updateGlobalCartUI();
         window.renderCartModal();
         window.applyFilters();
+        window.renderLiveGroupMenuBar();
     } catch (e) {
         window.showToast("Action failed");
     }
@@ -3292,7 +3373,6 @@ window.groupCartAddItem = async (dish, variantType = 'full', eventObj = null) =>
         });
     }
 
-    // 1. Instant Optimistic UI update (Zero lag!)
     window.groupCartDoc = { ...window.groupCartDoc, items };
     window.lastGroupStateSignature = JSON.stringify({ m: window.groupCartDoc.members, i: items });
     refreshGroupCartUIEverywhere(false);
@@ -3300,7 +3380,6 @@ window.groupCartAddItem = async (dish, variantType = 'full', eventObj = null) =>
     if (eventObj) window.createFlyingDot(eventObj);
     window.showToast(`Added ${dish.name} to Group Cart! 👥`);
 
-    // 2. Sync to Firestore
     try {
         await setDoc(gRef, { items }, { merge: true });
     } catch (e) {
@@ -3437,6 +3516,7 @@ window.finalizeGroupCartAfterOrder = async (orderId) => {
     window.groupCartJoined = false;
     window.groupCartDoc = null;
     window.lastGroupStateSignature = '';
+    window.renderLiveGroupMenuBar();
 };
 
 window.renderGroupCartBannerHtml = () => {
