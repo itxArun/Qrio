@@ -922,50 +922,7 @@ window.startAddMoreItems = () => {
     window.showToast("Tap + on any dish to add to your Table Tab! 🍽️");
     window.scrollTo({ top: 0, behavior: 'smooth' });
 };
-    });
-
-    localStorage.setItem(STORAGE_KEYS.orders, JSON.stringify(newActiveList));
-
-    if (trackBtn && pulse) {
-        if (showTrackBtn && activeOrdersList.length > 0) {
-            trackBtn.style.display = 'inline-flex';
-            pulse.style.display = showPulse ? 'block' : 'none';
-
-            if (highestStatusLevel !== -1 && trackBtnText) {
-                const previousStatus = trackBtn.getAttribute('data-status') || '-1';
-                const currentStatusStr = highestStatusLevel.toString();
-
-                let statusText = "Orders";
-                let statusIcon = "ph-package";
-                let expandClass = "expand";
-
-                if (highestStatusLevel === 0) { statusText = "Placed!"; statusIcon = "ph-receipt"; expandClass = "expand"; }
-                else if (highestStatusLevel === 1) { statusText = "Accepted"; statusIcon = "ph-thumbs-up"; expandClass = "expand-blue"; }
-                else if (highestStatusLevel === 2) { statusText = "Cooking..."; statusIcon = "ph-cooking-pot"; expandClass = "expand"; }
-                else if (highestStatusLevel === 3) { statusText = "Ready!"; statusIcon = "ph-bell-ringing"; expandClass = "expand-green"; }
-
-                if (previousStatus !== currentStatusStr) {
-                    trackBtn.setAttribute('data-status', currentStatusStr);
-                    trackBtnText.innerHTML = `<i class="ph-fill ${statusIcon}"></i> ${statusText}`;
-                    trackBtn.classList.remove('expand', 'expand-blue', 'expand-green');
-                    trackBtn.classList.add(expandClass);
-
-                    setTimeout(() => {
-                        trackBtn.classList.remove('expand', 'expand-blue', 'expand-green');
-                        setTimeout(() => { trackBtnText.innerHTML = `<i class="ph-fill ph-package"></i> Orders`; }, 300);
-                    }, 3000);
-                }
-            }
-        } else {
-            trackBtn.style.display = 'none';
-            if (trackBtnText) trackBtnText.innerHTML = `<i class="ph-fill ph-package"></i> Orders`;
-            trackBtn.setAttribute('data-status', '-1');
-        }
-    }
-
-    if (liveContainer && liveContainer.innerHTML === '') liveContainer.innerHTML = `<div style="grid-column: 1 / -1; text-align:center; padding: 40px 0; color:var(--text-sub);"><i class="ph-fill ph-receipt" style="font-size:40px; opacity:0.3; margin-bottom:10px;"></i><p style="font-size:13px; font-weight:600; margin:0;">No orders placed today.</p></div>`;
-    if (pastContainer && pastContainer.innerHTML === '') pastContainer.innerHTML = `<div style="grid-column: 1 / -1; text-align:center; padding: 40px 0; color:var(--text-sub);"><i class="ph-fill ph-clock-counter-clockwise" style="font-size:40px; opacity:0.3; margin-bottom:10px;"></i><p style="font-size:13px; font-weight:600; margin:0;">No past orders found.</p></div>`;
-};
+   
 
 window.orderToCancelId = null;
 
