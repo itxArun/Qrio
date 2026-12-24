@@ -1,7 +1,7 @@
 import { APIService } from './core/db-adapter.js';
 import { initSession, getSessionData } from './core/session.js';
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js";
-import { getFirestore, collection, onSnapshot, addDoc, getDocs, getDoc, setDoc, deleteDoc, query, orderBy, limit, doc, updateDoc, where } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
+import { initializeFirestore, getFirestore, collection, onSnapshot, addDoc, getDocs, getDoc, setDoc, deleteDoc, query, orderBy, limit, doc, updateDoc, where } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
 
 const firebaseConfig = {
     apiKey: "AIzaSyDHfU0QaryYKy7zfhFXQdMEqh1KdIApNXY",
@@ -13,7 +13,15 @@ const firebaseConfig = {
 };
 
 const app = initializeApp(firebaseConfig);
-const db = getFirestore(app);
+let db;
+try {
+    db = initializeFirestore(app, {
+        experimentalAutoDetectLongPolling: true,
+        useFetchStreams: false
+    });
+} catch (e) {
+    db = getFirestore(app);
+}
 
 // ==========================================
 // 🚀 SMART SAAS URL READER (STRICT HOTEL ISOLATION)
@@ -2175,7 +2183,7 @@ async function fetchTrendingDishes() {
 let savedOrdersList = [];
 try { savedOrdersList = JSON.parse(localStorage.getItem(STORAGE_KEYS.orders) || '[]'); } catch (e) {}
 savedOrdersList.forEach(id => window.listenToLiveOrder(id));
-fetchTrendingDishes();
+setTimeout(() => fetchTrendingDishes(), 1800);
 
 // 🔥 SUPER FAST MENU LOADING (CACHE LOGIC)
 try {
@@ -2368,19 +2376,32 @@ window.saveChefNote = () => {
     window.closeChefNotePrompt();
 };
 
+function renderMenuLoadingSkeletons() {
+    const grid = document.getElementById('dish-grid');
+    if (!grid || (window.allDishes && window.allDishes.length > 0)) return;
+    grid.innerHTML = Array.from({ length: 6 }).map(() => `
+        <div class="dish-card" style="pointer-events:none; opacity:0.78;">
+            <div class="dish-card-img-wrap" style="background:linear-gradient(90deg, #f1f5f9 25%, #e2e8f0 50%, #f1f5f9 75%);"></div>
+            <div class="dish-card-body">
+                <div style="height:14px; width:76%; background:#e2e8f0; border-radius:6px; margin-bottom:8px;"></div>
+                <div style="height:12px; width:44%; background:#f1f5f9; border-radius:6px;"></div>
+            </div>
+        </div>
+    `).join('');
+}
+
 async function loadDynamicMenu() {
     const hideFullLoader = () => {
         const fullScreenLoader = document.getElementById('premium-loader');
         if (fullScreenLoader) {
             fullScreenLoader.style.opacity = '0';
-            setTimeout(() => fullScreenLoader.style.display = 'none', 250);
+            setTimeout(() => fullScreenLoader.style.display = 'none', 200);
         }
     };
 
     try {
         if (typeof window.updateSmartGreeting === 'function') window.updateSmartGreeting();
 
-        // 🚫 NO SILENT FALLBACK TO FOODVILLA: Ask to Scan Valid Table QR if ?rest= is missing
         if (!window.currentRestaurantId) {
             hideFullLoader();
             const grid = document.getElementById('dish-grid');
@@ -2400,145 +2421,15 @@ async function loadDynamicMenu() {
             return;
         }
 
-        // 🌉 UNIVERSAL SMART BRIDGE FOR CUSTOMER APP (CLIENTS + MERCHANTS + DOC ID)
-        let restaurant = null;
         const restId = window.currentRestaurantId;
-        try {
-            const clientFields = ["clientId", "hotelId", "restaurantId", "id"];
-            for (const field of clientFields) {
-                const snap = await getDocs(query(collection(db, "clients"), where(field, "==", restId)));
-                if (!snap.empty) {
-                    restaurant = snap.docs[0].data();
-                    break;
-                }
-            }
-            if (!restaurant) {
-                const clientDoc = await getDoc(doc(db, "clients", restId));
-                if (clientDoc.exists()) restaurant = clientDoc.data();
-            }
 
-            if (!restaurant) {
-                const merchantFields = ["restaurantId", "hotelId", "clientId", "id"];
-                for (const field of merchantFields) {
-                    const snap = await getDocs(query(collection(db, "merchants"), where(field, "==", restId)));
-                    if (!snap.empty) {
-                        restaurant = snap.docs[0].data();
-                        break;
-                    }
-                }
-            }
-            if (!restaurant) {
-                const merchantDoc = await getDoc(doc(db, "merchants", restId));
-                if (merchantDoc.exists()) restaurant = merchantDoc.data();
-            }
-
-            if (restaurant) {
-                restaurant.name = (restaurant.clientName || restaurant.hotelName || restaurant.restaurantName || restaurant.name || "").trim();
-            }
-        } catch (e) {
-            console.log("Bridge Error:", e);
+        // 1. Show instant skeleton cards & start fetching dishes IMMEDIATELY (0ms wait)
+        if (!window.allDishes || window.allDishes.length === 0) {
+            renderMenuLoadingSkeletons();
         }
-
-        if (!restaurant) {
-            restaurant = { name: localStorage.getItem(STORAGE_KEYS.hotelName) || "Restaurant Menu" };
-        }
-
-        // 🚫 DEACTIVATED RESTAURANT MENU BLOCKER
-        if (restaurant.status && restaurant.status.toLowerCase() === 'deactivated') {
-            hideFullLoader();
-            document.title = `${restaurant.name || 'Menu'} - Service Unavailable`;
-            document.body.innerHTML = `
-                <div style="min-height: 100dvh; width: 100%; display: flex; align-items: center; justify-content: center; background: #F8F9FA; padding: 24px; box-sizing: border-box; font-family: 'Poppins', sans-serif;">
-                    <div style="background: #FFFFFF; max-width: 380px; width: 100%; padding: 36px 26px; border-radius: 28px; text-align: center; box-shadow: 0 15px 40px rgba(0,0,0,0.08); border: 1px solid rgba(0,0,0,0.06);">
-                        <div style="width: 72px; height: 72px; border-radius: 50%; background: rgba(255, 107, 0, 0.12); color: #FF6B00; display: flex; align-items: center; justify-content: center; font-size: 36px; margin: 0 auto 18px auto;">
-                            <i class="ph-fill ph-storefront"></i>
-                        </div>
-                        <h2 style="margin: 0 0 10px 0; font-size: 20px; font-weight: 800; color: #18181B;">Menu Temporarily Unavailable</h2>
-                        <p style="margin: 0 0 18px 0; font-size: 13px; color: #71717A; line-height: 1.6;">
-                            Digital ordering for <strong>${restaurant.name || 'this restaurant'}</strong> is currently paused. Please contact the restaurant staff to place your order.
-                        </p>
-                        <div style="font-size: 11px; font-weight: 700; color: #A1A1AA; border-top: 1px dashed rgba(0,0,0,0.08); padding-top: 14px;">
-                            Powered by Qrio 
-                        </div>
-                    </div>
-                </div>
-            `;
-            return;
-        }
-
-        window.restaurantGstPercent = Number(restaurant.gstPercent) || 0;
-        if (typeof window.renderCartModal === 'function') window.renderCartModal();
-
-        if (restaurant.name) {
-            window.applyRestaurantBranding(restaurant.name);
-            localStorage.setItem(STORAGE_KEYS.hotelName, restaurant.name);
-        }
-
-        // Hide splash loader ONLY AFTER real hotel name is applied
         hideFullLoader();
 
-        // 🪑 REAL-TIME VALID TABLES LISTENER (BLOCKS NON-EXISTENT TABLE NUMBERS)
-        const qValidTables = query(collection(db, "tables"), where("restaurantId", "==", window.currentRestaurantId));
-        onSnapshot(qValidTables, (tSnap) => {
-            const tableSet = new Set();
-            tSnap.forEach(tDoc => {
-                const td = tDoc.data();
-                const rawNum = td.tableNumber ?? td.tableNo ?? td.number ?? td.name;
-                const norm = normalizeTableKey(rawNum);
-                if (norm) tableSet.add(norm);
-            });
-            window.validRestaurantTables = tableSet;
-            window.restaurantTablesLoaded = true;
-
-            const lockedVal = document.getElementById('tableNumber')?.value;
-            if (lockedVal && !tableSet.has(normalizeTableKey(lockedVal))) {
-                unlockTableNumberUI();
-                window.showToast(`Table #${lockedVal} is no longer active. Please enter a valid table.`);
-            }
-        });
-        
-        // 🎟️ REAL-TIME OFFERS & PROMO CODES LISTENER
-        const qOffers = query(collection(db, "offers"), where("restaurantId", "==", window.currentRestaurantId));
-        onSnapshot(qOffers, (offSnap) => {
-            const activeList = [];
-            offSnap.forEach(oDoc => {
-                const od = oDoc.data();
-                od.docId = oDoc.id;
-                if (od.active !== false) activeList.push(od);
-            });
-            window.restaurantOffers = activeList;
-            if (window.appliedOffer) {
-                const stillValid = activeList.find(o => o.code === window.appliedOffer.code);
-                if (!stillValid) window.appliedOffer = null;
-            }
-            if (typeof window.renderCartModal === 'function') window.renderCartModal();
-        });
-        // ⭐ REAL-TIME REVIEWS LISTENER (SYNC DISH STAR RATINGS)
-        const qReviews = query(collection(db, "reviews"), where("restaurantId", "==", window.currentRestaurantId));
-        onSnapshot(qReviews, (revSnap) => {
-            const agg = {};
-            revSnap.forEach(rDoc => {
-                const r = rDoc.data();
-                const rawDish = (r.dishName || (r.customerName || '').replace(/^Diner\s*-\s*/i, '')).trim().toLowerCase();
-                if (!rawDish || !r.rating) return;
-                if (!agg[rawDish]) agg[rawDish] = { sum: 0, count: 0 };
-                agg[rawDish].sum += Number(r.rating);
-                agg[rawDish].count += 1;
-            });
-
-            const map = {};
-            for (const k in agg) {
-                map[k] = {
-                    avg: (agg[k].sum / agg[k].count).toFixed(1),
-                    count: agg[k].count
-                };
-            }
-            window.dishRatingsMap = map;
-            window.applyFilters();
-        });
-
-        // 🍔 REAL-TIME MENU LISTENER
-        const qDishes = query(collection(db, "menu_items"), where("restaurantId", "==", window.currentRestaurantId));
+        const qDishes = query(collection(db, "menu_items"), where("restaurantId", "==", restId));
         onSnapshot(qDishes, (snapDishes) => {
             const dishes = [];
             snapDishes.forEach(docSnap => {
@@ -2552,7 +2443,6 @@ async function loadDynamicMenu() {
                 localStorage.setItem(STORAGE_KEYS.menuCache, JSON.stringify(dishes));
             } catch (err) {}
 
-            // Sync customer cart with live stock & updated dish prices
             let cartChanged = false;
             const removedOutItems = [];
             for (const cartKey of Object.keys(window.cart)) {
@@ -2592,6 +2482,130 @@ async function loadDynamicMenu() {
             }
         }, (err) => {
             console.error("❌ Live dish fetch error:", err);
+        });
+
+        // 2. Fetch Restaurant Branding & GST in PARALLEL (non-blocking)
+        (async () => {
+            let restaurant = null;
+            try {
+                const lookups = [
+                    getDoc(doc(db, "merchants", restId)),
+                    getDocs(query(collection(db, "merchants"), where("restaurantId", "==", restId))),
+                    getDocs(query(collection(db, "merchants"), where("clientId", "==", restId))),
+                    getDoc(doc(db, "clients", restId)),
+                    getDocs(query(collection(db, "clients"), where("clientId", "==", restId))),
+                    getDocs(query(collection(db, "clients"), where("restaurantId", "==", restId)))
+                ];
+                const results = await Promise.allSettled(lookups);
+                for (const res of results) {
+                    if (res.status !== 'fulfilled' || !res.value) continue;
+                    if (typeof res.value.exists === 'function' && res.value.exists()) {
+                        restaurant = res.value.data();
+                        break;
+                    }
+                    if (res.value.docs && res.value.docs.length > 0) {
+                        restaurant = res.value.docs[0].data();
+                        break;
+                    }
+                }
+                if (restaurant) {
+                    restaurant.name = (restaurant.clientName || restaurant.hotelName || restaurant.restaurantName || restaurant.name || "").trim();
+                }
+            } catch (e) {
+                console.log("Bridge Error:", e);
+            }
+
+            if (!restaurant) {
+                restaurant = { name: localStorage.getItem(STORAGE_KEYS.hotelName) || "Restaurant Menu" };
+            }
+
+            if (restaurant.status && restaurant.status.toLowerCase() === 'deactivated') {
+                document.title = `${restaurant.name || 'Menu'} - Service Unavailable`;
+                document.body.innerHTML = `
+                    <div style="min-height: 100dvh; width: 100%; display: flex; align-items: center; justify-content: center; background: #F8F9FA; padding: 24px; box-sizing: border-box; font-family: 'Poppins', sans-serif;">
+                        <div style="background: #FFFFFF; max-width: 380px; width: 100%; padding: 36px 26px; border-radius: 28px; text-align: center; box-shadow: 0 15px 40px rgba(0,0,0,0.08); border: 1px solid rgba(0,0,0,0.06);">
+                            <div style="width: 72px; height: 72px; border-radius: 50%; background: rgba(255, 107, 0, 0.12); color: #FF6B00; display: flex; align-items: center; justify-content: center; font-size: 36px; margin: 0 auto 18px auto;">
+                                <i class="ph-fill ph-storefront"></i>
+                            </div>
+                            <h2 style="margin: 0 0 10px 0; font-size: 20px; font-weight: 800; color: #18181B;">Menu Temporarily Unavailable</h2>
+                            <p style="margin: 0 0 18px 0; font-size: 13px; color: #71717A; line-height: 1.6;">
+                                Digital ordering for <strong>${restaurant.name || 'this restaurant'}</strong> is currently paused. Please contact the restaurant staff to place your order.
+                            </p>
+                            <div style="font-size: 11px; font-weight: 700; color: #A1A1AA; border-top: 1px dashed rgba(0,0,0,0.08); padding-top: 14px;">
+                                Powered by Qrio 
+                            </div>
+                        </div>
+                    </div>
+                `;
+                return;
+            }
+
+            window.restaurantGstPercent = Number(restaurant.gstPercent) || 0;
+            if (typeof window.renderCartModal === 'function') window.renderCartModal();
+
+            if (restaurant.name) {
+                window.applyRestaurantBranding(restaurant.name);
+                localStorage.setItem(STORAGE_KEYS.hotelName, restaurant.name);
+            }
+        })();
+
+        // 3. Real-time Tables, Offers & Reviews Listeners
+        const qValidTables = query(collection(db, "tables"), where("restaurantId", "==", restId));
+        onSnapshot(qValidTables, (tSnap) => {
+            const tableSet = new Set();
+            tSnap.forEach(tDoc => {
+                const td = tDoc.data();
+                const rawNum = td.tableNumber ?? td.tableNo ?? td.number ?? td.name;
+                const norm = normalizeTableKey(rawNum);
+                if (norm) tableSet.add(norm);
+            });
+            window.validRestaurantTables = tableSet;
+            window.restaurantTablesLoaded = true;
+
+            const lockedVal = document.getElementById('tableNumber')?.value;
+            if (lockedVal && !tableSet.has(normalizeTableKey(lockedVal))) {
+                unlockTableNumberUI();
+                window.showToast(`Table #${lockedVal} is no longer active. Please enter a valid table.`);
+            }
+        });
+
+        const qOffers = query(collection(db, "offers"), where("restaurantId", "==", restId));
+        onSnapshot(qOffers, (offSnap) => {
+            const activeList = [];
+            offSnap.forEach(oDoc => {
+                const od = oDoc.data();
+                od.docId = oDoc.id;
+                if (od.active !== false) activeList.push(od);
+            });
+            window.restaurantOffers = activeList;
+            if (window.appliedOffer) {
+                const stillValid = activeList.find(o => o.code === window.appliedOffer.code);
+                if (!stillValid) window.appliedOffer = null;
+            }
+            if (typeof window.renderCartModal === 'function') window.renderCartModal();
+        });
+
+        const qReviews = query(collection(db, "reviews"), where("restaurantId", "==", restId));
+        onSnapshot(qReviews, (revSnap) => {
+            const agg = {};
+            revSnap.forEach(rDoc => {
+                const r = rDoc.data();
+                const rawDish = (r.dishName || (r.customerName || '').replace(/^Diner\s*-\s*/i, '')).trim().toLowerCase();
+                if (!rawDish || !r.rating) return;
+                if (!agg[rawDish]) agg[rawDish] = { sum: 0, count: 0 };
+                agg[rawDish].sum += Number(r.rating);
+                agg[rawDish].count += 1;
+            });
+
+            const map = {};
+            for (const k in agg) {
+                map[k] = {
+                    avg: (agg[k].sum / agg[k].count).toFixed(1),
+                    count: agg[k].count
+                };
+            }
+            window.dishRatingsMap = map;
+            window.applyFilters();
         });
     } catch (e) {
         console.error("❌ Data load error:", e);
