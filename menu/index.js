@@ -2744,20 +2744,20 @@ window.payCombinedTableBillViaUPI = () => {
 };
 
 // =======================================================
-// 👥 SWIGGY / ZOMATO STYLE SHARED GROUP CART ENGINE
+// 👥 SWIGGY / ZOMATO STYLE SHARED GROUP CART ENGINE (V2)
 // =======================================================
 window.groupCartDoc = null;
 window.groupCartUnsub = null;
 window.groupCartTableKey = '';
 window.groupCartJoined = false;
 window.groupCartDismissedId = '';
-window.lastGroupItemsSignature = '';
+window.lastGroupStateSignature = '';
 
 const GROUP_CART_TTL_MS = 2 * 60 * 60 * 1000;
 
 window.getGroupMemberProfile = () => {
     try {
-        const raw = localStorage.getItem(STORAGE_KEYS.groupMember);
+        const raw = sessionStorage.getItem(STORAGE_KEYS.groupMember);
         if (raw) {
             const parsed = JSON.parse(raw);
             if (parsed && parsed.id && parsed.name) return parsed;
@@ -2767,10 +2767,10 @@ window.getGroupMemberProfile = () => {
     const typedName = (document.getElementById('customerName')?.value || '').trim();
     const fallbackName = typedName || `Guest-${Math.floor(100 + Math.random() * 900)}`;
     const prof = {
-        id: `m_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+        id: `m_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`,
         name: fallbackName
     };
-    try { localStorage.setItem(STORAGE_KEYS.groupMember, JSON.stringify(prof)); } catch (e) {}
+    try { sessionStorage.setItem(STORAGE_KEYS.groupMember, JSON.stringify(prof)); } catch (e) {}
     return prof;
 };
 
@@ -2779,7 +2779,7 @@ window.saveGroupMemberName = (rawName) => {
     if (!clean) return window.getGroupMemberProfile();
     const cur = window.getGroupMemberProfile();
     const updated = { id: cur.id, name: clean };
-    try { localStorage.setItem(STORAGE_KEYS.groupMember, JSON.stringify(updated)); } catch (e) {}
+    try { sessionStorage.setItem(STORAGE_KEYS.groupMember, JSON.stringify(updated)); } catch (e) {}
     const nameInp = document.getElementById('customerName');
     if (nameInp && !nameInp.value.trim()) nameInp.value = clean;
     return updated;
@@ -2828,6 +2828,20 @@ function projectGroupItemsToLocalCart(itemsArr) {
     window.cart = projected;
 }
 
+function refreshGroupCartUIEverywhere(forceCartModal = false) {
+    const itemsArr = (window.groupCartDoc && Array.isArray(window.groupCartDoc.items))
+        ? window.groupCartDoc.items
+        : [];
+    projectGroupItemsToLocalCart(itemsArr);
+    window.updateGlobalCartUI();
+    window.checkCartForCurrentDish();
+    window.applyFilters();
+    const cartModal = document.getElementById('cart-modal');
+    if (forceCartModal || (cartModal && cartModal.classList.contains('show'))) {
+        window.renderCartModal();
+    }
+}
+
 window.syncTableGroupCartListener = (rawTable) => {
     const tKey = normalizeTableKey(rawTable);
     if (!tKey || !window.currentRestaurantId) return;
@@ -2839,20 +2853,24 @@ window.syncTableGroupCartListener = (rawTable) => {
     }
 
     window.groupCartTableKey = tKey;
-    const me = window.getGroupMemberProfile();
+    window.lastGroupStateSignature = '';
     const gRef = getGroupDocRef(tKey);
 
     window.groupCartUnsub = onSnapshot(gRef, (snap) => {
+        const me = window.getGroupMemberProfile();
+
         if (!snap.exists()) {
             const wasJoined = window.groupCartJoined;
             window.groupCartDoc = null;
             window.groupCartJoined = false;
+            window.lastGroupStateSignature = '';
             if (wasJoined) {
                 window.cart = {};
                 window.saveCart();
                 window.updateGlobalCartUI();
-                window.renderCartModal();
                 window.applyFilters();
+                const cartModal = document.getElementById('cart-modal');
+                if (cartModal && cartModal.classList.contains('show')) window.renderCartModal();
             }
             return;
         }
@@ -2860,10 +2878,11 @@ window.syncTableGroupCartListener = (rawTable) => {
         const data = snap.data();
         const isExpired = data.createdAt && (Date.now() - Number(data.createdAt)) > GROUP_CART_TTL_MS;
 
-        // If group order was just placed by host, auto-attach order to every member's tracker
+        // If group order was just placed by host, sync order to every member's tracker
         if (data.status === 'ordered' && window.groupCartJoined) {
             window.groupCartJoined = false;
             window.groupCartDoc = null;
+            window.lastGroupStateSignature = '';
             window.cart = {};
             window.appliedOffer = null;
             localStorage.removeItem(STORAGE_KEYS.cart);
@@ -2890,6 +2909,7 @@ window.syncTableGroupCartListener = (rawTable) => {
         if (data.status !== 'active' || isExpired) {
             window.groupCartDoc = null;
             window.groupCartJoined = false;
+            window.lastGroupStateSignature = '';
             return;
         }
 
@@ -2901,30 +2921,33 @@ window.syncTableGroupCartListener = (rawTable) => {
             window.groupCartJoined = true;
             const newItems = Array.isArray(data.items) ? data.items : [];
 
-            // Live activity toast when another friend adds an item
-            if (prevItems.length > 0 && newItems.length > prevItems.length) {
+            const sig = JSON.stringify({ m: data.members, i: newItems });
+            if (sig === window.lastGroupStateSignature) return;
+            window.lastGroupStateSignature = sig;
+
+            // Live toast when another friend adds a dish
+            if (newItems.length > prevItems.length) {
                 const newest = newItems[newItems.length - 1];
                 if (newest && newest.addedById !== me.id) {
                     window.showToast(`${newest.addedByName} added ${newest.name} 🍽️`);
                 }
             }
 
-            projectGroupItemsToLocalCart(newItems);
-            window.updateGlobalCartUI();
-            window.checkCartForCurrentDish();
-            window.applyFilters();
-            const cartModal = document.getElementById('cart-modal');
-            if (cartModal && cartModal.classList.contains('show')) {
-                window.renderCartModal();
-            }
+            refreshGroupCartUIEverywhere(false);
         } else {
-            // Another friend on the same table started a Group Cart -> Auto-Join Prompt
             window.groupCartJoined = false;
             const sessionKey = `${tKey}_${data.createdAt || ''}`;
             const wantsDirectJoin = extractUrlParam(['group']) === 'join';
             if (wantsDirectJoin || window.groupCartDismissedId !== sessionKey) {
                 window.openJoinGroupCartModal(data, sessionKey);
             }
+        }
+    }, (err) => {
+        console.error("Group Cart sync error:", err);
+        if (err && err.code === 'permission-denied') {
+            window.groupCartJoined = false;
+            window.groupCartDoc = null;
+            window.showToast("Firebase Rules me 'group_carts' allow karein!");
         }
     });
 };
@@ -2936,10 +2959,16 @@ window.initTableGroupCartBridge = (initialTable) => {
     const tableInp = document.getElementById('tableNumber');
     if (tableInp && !tableInp.dataset.groupBound) {
         tableInp.dataset.groupBound = 'true';
-        tableInp.addEventListener('change', () => {
-            const val = normalizeTableKey(tableInp.value);
-            if (val) window.syncTableGroupCartListener(val);
-        });
+        let debounceTimer = null;
+        const handleTableSync = () => {
+            clearTimeout(debounceTimer);
+            debounceTimer = setTimeout(() => {
+                const val = normalizeTableKey(tableInp.value);
+                if (val) window.syncTableGroupCartListener(val);
+            }, 250);
+        };
+        tableInp.addEventListener('input', handleTableSync);
+        tableInp.addEventListener('change', handleTableSync);
     }
 };
 
@@ -2965,7 +2994,7 @@ window.openStartGroupCartPrompt = () => {
     const modal = document.createElement('div');
     modal.className = 'custom-alert show';
     modal.id = 'qrioGroupPromptModal';
-    modal.style.zIndex = '999999';
+    modal.style.zIndex = '9999999';
     modal.innerHTML = `
         <div class="alert-box" style="padding: 24px; text-align: center; max-width: 350px; background: var(--white); border: 1px solid var(--border-light);">
             <div style="width: 58px; height: 58px; border-radius: 50%; background: var(--primary-soft); color: var(--primary); display: flex; align-items: center; justify-content: center; font-size: 30px; margin: 0 auto 12px auto;">
@@ -3006,7 +3035,6 @@ window.createSharedGroupCart = async (tKey, hostProf) => {
         window.syncTableGroupCartListener(tKey);
         const gRef = getGroupDocRef(tKey);
 
-        // Migrate any existing solo cart items into the new group cart under host's name
         const migratedItems = [];
         for (const k in (window.cart || {})) {
             const cIt = window.cart[k];
@@ -3042,15 +3070,20 @@ window.createSharedGroupCart = async (tKey, hostProf) => {
             items: migratedItems
         };
 
-        await setDoc(gRef, payload);
+        // Optimistic immediate activation
         window.groupCartDoc = payload;
         window.groupCartJoined = true;
+        window.lastGroupStateSignature = JSON.stringify({ m: payload.members, i: payload.items });
+        refreshGroupCartUIEverywhere(true);
+
+        await setDoc(gRef, payload);
         window.triggerHapticPop();
         window.showToast(`Group Cart live on Table #${tKey}! 👥`);
-        window.renderCartModal();
     } catch (e) {
         console.error("Group Cart create error:", e);
-        window.showToast("Could not start Group Cart. Try again.");
+        window.groupCartJoined = false;
+        window.groupCartDoc = null;
+        window.showToast("Sync error: Check Firebase 'group_carts' rule.");
     }
 };
 
@@ -3064,7 +3097,7 @@ window.openJoinGroupCartModal = (groupData, sessionKey) => {
     const modal = document.createElement('div');
     modal.className = 'custom-alert show';
     modal.id = 'qrioJoinGroupModal';
-    modal.style.zIndex = '999999';
+    modal.style.zIndex = '9999999';
     modal.innerHTML = `
         <div class="alert-box" style="padding: 24px; text-align: center; max-width: 350px; background: var(--white); border: 1px solid var(--border-light);">
             <div style="width: 58px; height: 58px; border-radius: 50%; background: rgba(22, 163, 74, 0.12); color: var(--green); display: flex; align-items: center; justify-content: center; font-size: 30px; margin: 0 auto 12px auto;">
@@ -3121,7 +3154,6 @@ window.joinActiveGroupCart = async (tKey, memberProf) => {
             joinedAt: Date.now()
         };
 
-        // Also merge any items this member already added solo before joining
         const updatedItems = [...(data.items || [])];
         for (const k in (window.cart || {})) {
             const cIt = window.cart[k];
@@ -3138,15 +3170,18 @@ window.joinActiveGroupCart = async (tKey, memberProf) => {
             });
         }
 
-        await updateDoc(gRef, {
+        window.groupCartDoc = { ...data, members: updatedMembers, items: updatedItems };
+        window.groupCartJoined = true;
+        window.lastGroupStateSignature = JSON.stringify({ m: updatedMembers, i: updatedItems });
+        refreshGroupCartUIEverywhere(true);
+
+        await setDoc(gRef, {
             members: updatedMembers,
             items: updatedItems
-        });
+        }, { merge: true });
 
-        window.groupCartJoined = true;
         window.triggerHapticPop();
         window.showToast(`Joined ${data.hostName}'s Group Cart! 🎉`);
-        window.renderCartModal();
     } catch (e) {
         console.error("Join Group Cart error:", e);
         window.showToast("Failed to join Group Cart.");
@@ -3182,8 +3217,12 @@ window.toggleGroupMemberReady = async () => {
         ready: !curState
     };
 
+    window.groupCartDoc = { ...window.groupCartDoc, members };
+    window.lastGroupStateSignature = JSON.stringify({ m: members, i: window.groupCartDoc.items || [] });
+    refreshGroupCartUIEverywhere(true);
+
     try {
-        await updateDoc(gRef, { members });
+        await setDoc(gRef, { members }, { merge: true });
         window.triggerHapticPop();
         window.showToast(!curState ? "Marked as Ready! ✅" : "Changed back to Ordering");
     } catch (e) {
@@ -3205,11 +3244,12 @@ window.leaveOrEndGroupCart = async () => {
             const members = { ...(window.groupCartDoc.members || {}) };
             delete members[me.id];
             const remainingItems = (window.groupCartDoc.items || []).filter(it => it.addedById !== me.id);
-            await updateDoc(gRef, { members, items: remainingItems });
+            await setDoc(gRef, { members, items: remainingItems }, { merge: true });
             window.showToast("Left Group Cart");
         }
         window.groupCartJoined = false;
         window.groupCartDoc = null;
+        window.lastGroupStateSignature = '';
         window.cart = {};
         window.saveCart();
         window.updateGlobalCartUI();
@@ -3223,7 +3263,10 @@ window.leaveOrEndGroupCart = async () => {
 window.groupCartAddItem = async (dish, variantType = 'full', eventObj = null) => {
     if (!dish || !window.isGroupCartActive()) return;
     const me = window.getGroupMemberProfile();
-    const gRef = getGroupDocRef(window.groupCartTableKey);
+    const tKey = window.groupCartTableKey || window.getActiveTableForGroup();
+    if (!tKey) return;
+
+    const gRef = getGroupDocRef(tKey);
     const price = getPriceForVariant(dish, variantType);
     const variantText = getVariantLabel(variantType);
 
@@ -3249,13 +3292,20 @@ window.groupCartAddItem = async (dish, variantType = 'full', eventObj = null) =>
         });
     }
 
+    // 1. Instant Optimistic UI update (Zero lag!)
+    window.groupCartDoc = { ...window.groupCartDoc, items };
+    window.lastGroupStateSignature = JSON.stringify({ m: window.groupCartDoc.members, i: items });
+    refreshGroupCartUIEverywhere(false);
+    window.triggerHapticPop();
+    if (eventObj) window.createFlyingDot(eventObj);
+    window.showToast(`Added ${dish.name} to Group Cart! 👥`);
+
+    // 2. Sync to Firestore
     try {
-        await updateDoc(gRef, { items });
-        window.triggerHapticPop();
-        if (eventObj) window.createFlyingDot(eventObj);
-        window.showToast(`Added ${dish.name} to Group Cart! 👥`);
+        await setDoc(gRef, { items }, { merge: true });
     } catch (e) {
-        window.showToast("Failed to sync item to Group Cart");
+        console.error("Group add sync error:", e);
+        window.showToast("Sync failed! Check network or Firestore rules.");
     }
 };
 
@@ -3276,7 +3326,6 @@ window.groupCartChangeItemUid = async (uid, delta) => {
     }
 
     if (delta > 0 && target.addedById !== me.id) {
-        // Add +1 under current user's own name so split stays accurate
         const dishObj = (window.allDishes || []).find(d => d.id === target.dishId);
         if (dishObj) {
             const vType = (target.variant || '').toLowerCase().includes('half') ? 'half' : ((target.variant || '').toLowerCase().includes('piece') ? 'piece' : 'full');
@@ -3289,11 +3338,15 @@ window.groupCartChangeItemUid = async (uid, delta) => {
     if (nextQty <= 0) items.splice(idx, 1);
     else items[idx] = { ...target, qty: nextQty };
 
+    window.groupCartDoc = { ...window.groupCartDoc, items };
+    window.lastGroupStateSignature = JSON.stringify({ m: window.groupCartDoc.members, i: items });
+    refreshGroupCartUIEverywhere(true);
+    window.triggerHapticPop();
+
     try {
-        await updateDoc(gRef, { items });
-        window.triggerHapticPop();
+        await setDoc(gRef, { items }, { merge: true });
     } catch (e) {
-        window.showToast("Update failed");
+        window.showToast("Sync failed");
     }
 };
 
@@ -3313,11 +3366,15 @@ window.groupCartDeleteItemUid = async (uid) => {
     }
 
     const filtered = items.filter(it => it.uid !== uid);
+    window.groupCartDoc = { ...window.groupCartDoc, items: filtered };
+    window.lastGroupStateSignature = JSON.stringify({ m: window.groupCartDoc.members, i: filtered });
+    refreshGroupCartUIEverywhere(true);
+    window.triggerHapticPop();
+
     try {
-        await updateDoc(gRef, { items: filtered });
-        window.triggerHapticPop();
+        await setDoc(gRef, { items: filtered }, { merge: true });
     } catch (e) {
-        window.showToast("Delete failed");
+        window.showToast("Delete sync failed");
     }
 };
 
@@ -3335,7 +3392,6 @@ window.groupCartChangeQtyByKey = async (key, delta) => {
         return;
     }
 
-    // Prefer decrementing current user's own entry first
     const mine = items.find(it => it.dishId === dishId && (it.variant || '') === variantText && it.addedById === me.id);
     if (mine) {
         await window.groupCartChangeItemUid(mine.uid, -1);
@@ -3372,14 +3428,15 @@ window.finalizeGroupCartAfterOrder = async (orderId) => {
     if (!window.groupCartTableKey) return;
     try {
         const gRef = getGroupDocRef(window.groupCartTableKey);
-        await updateDoc(gRef, {
+        await setDoc(gRef, {
             status: 'ordered',
             lastOrderId: orderId,
             orderedAt: Date.now()
-        });
+        }, { merge: true });
     } catch (e) {}
     window.groupCartJoined = false;
     window.groupCartDoc = null;
+    window.lastGroupStateSignature = '';
 };
 
 window.renderGroupCartBannerHtml = () => {
@@ -3544,7 +3601,7 @@ window.openGroupSplitModal = () => {
     const modal = document.createElement('div');
     modal.className = 'custom-alert show';
     modal.id = 'qrioGroupSplitModal';
-    modal.style.zIndex = '999999';
+    modal.style.zIndex = '9999999';
     modal.innerHTML = `
         <div class="alert-box" style="padding: 22px; text-align: center; max-width: 370px; background: var(--white); border: 1px solid var(--border-light);">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; border-bottom:1px dashed var(--border-light); padding-bottom:10px;">
