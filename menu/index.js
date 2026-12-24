@@ -2742,3 +2742,842 @@ window.payCombinedTableBillViaUPI = () => {
     const idsCsv = unpaidList.map(o => o.id).join(',');
     window.payBillViaUPI(idsCsv, combinedAmt);
 };
+
+// =======================================================
+// 👥 SWIGGY / ZOMATO STYLE SHARED GROUP CART ENGINE
+// =======================================================
+window.groupCartDoc = null;
+window.groupCartUnsub = null;
+window.groupCartTableKey = '';
+window.groupCartJoined = false;
+window.groupCartDismissedId = '';
+window.lastGroupItemsSignature = '';
+
+const GROUP_CART_TTL_MS = 2 * 60 * 60 * 1000;
+
+window.getGroupMemberProfile = () => {
+    try {
+        const raw = localStorage.getItem(STORAGE_KEYS.groupMember);
+        if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed && parsed.id && parsed.name) return parsed;
+        }
+    } catch (e) {}
+
+    const typedName = (document.getElementById('customerName')?.value || '').trim();
+    const fallbackName = typedName || `Guest-${Math.floor(100 + Math.random() * 900)}`;
+    const prof = {
+        id: `m_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+        name: fallbackName
+    };
+    try { localStorage.setItem(STORAGE_KEYS.groupMember, JSON.stringify(prof)); } catch (e) {}
+    return prof;
+};
+
+window.saveGroupMemberName = (rawName) => {
+    const clean = String(rawName || '').trim();
+    if (!clean) return window.getGroupMemberProfile();
+    const cur = window.getGroupMemberProfile();
+    const updated = { id: cur.id, name: clean };
+    try { localStorage.setItem(STORAGE_KEYS.groupMember, JSON.stringify(updated)); } catch (e) {}
+    const nameInp = document.getElementById('customerName');
+    if (nameInp && !nameInp.value.trim()) nameInp.value = clean;
+    return updated;
+};
+
+window.getActiveTableForGroup = () => {
+    const inpVal = document.getElementById('tableNumber')?.value || '';
+    const storedVal = sessionStorage.getItem(STORAGE_KEYS.lockedTable) || '';
+    const urlVal = extractUrlParam(['table', 'tableNo', 't']) || '';
+    return normalizeTableKey(inpVal || storedVal || urlVal);
+};
+
+window.isGroupCartActive = () => {
+    if (!window.groupCartJoined || !window.groupCartDoc) return false;
+    if (window.groupCartDoc.status !== 'active') return false;
+    const createdAt = Number(window.groupCartDoc.createdAt) || 0;
+    if (createdAt && (Date.now() - createdAt) > GROUP_CART_TTL_MS) return false;
+    return true;
+};
+
+function getGroupDocRef(tableKey) {
+    const restId = window.currentRestaurantId || 'unassigned';
+    return doc(db, "group_carts", `${restId}_${tableKey}`);
+}
+
+function projectGroupItemsToLocalCart(itemsArr) {
+    const projected = {};
+    (itemsArr || []).forEach(it => {
+        let vSuffix = 'full';
+        if ((it.variant || '').toLowerCase().includes('half')) vSuffix = 'half';
+        else if ((it.variant || '').toLowerCase().includes('piece')) vSuffix = 'piece';
+
+        const key = `${it.dishId}_${vSuffix}`;
+        if (projected[key]) {
+            projected[key].qty += Number(it.qty) || 1;
+        } else {
+            projected[key] = {
+                id: it.dishId,
+                name: it.name,
+                price: Number(it.price) || 0,
+                variant: it.variant || '',
+                qty: Number(it.qty) || 1
+            };
+        }
+    });
+    window.cart = projected;
+}
+
+window.syncTableGroupCartListener = (rawTable) => {
+    const tKey = normalizeTableKey(rawTable);
+    if (!tKey || !window.currentRestaurantId) return;
+    if (window.groupCartTableKey === tKey && window.groupCartUnsub) return;
+
+    if (window.groupCartUnsub) {
+        try { window.groupCartUnsub(); } catch (e) {}
+        window.groupCartUnsub = null;
+    }
+
+    window.groupCartTableKey = tKey;
+    const me = window.getGroupMemberProfile();
+    const gRef = getGroupDocRef(tKey);
+
+    window.groupCartUnsub = onSnapshot(gRef, (snap) => {
+        if (!snap.exists()) {
+            const wasJoined = window.groupCartJoined;
+            window.groupCartDoc = null;
+            window.groupCartJoined = false;
+            if (wasJoined) {
+                window.cart = {};
+                window.saveCart();
+                window.updateGlobalCartUI();
+                window.renderCartModal();
+                window.applyFilters();
+            }
+            return;
+        }
+
+        const data = snap.data();
+        const isExpired = data.createdAt && (Date.now() - Number(data.createdAt)) > GROUP_CART_TTL_MS;
+
+        // If group order was just placed by host, auto-attach order to every member's tracker
+        if (data.status === 'ordered' && window.groupCartJoined) {
+            window.groupCartJoined = false;
+            window.groupCartDoc = null;
+            window.cart = {};
+            window.appliedOffer = null;
+            localStorage.removeItem(STORAGE_KEYS.cart);
+            window.updateGlobalCartUI();
+            window.applyFilters();
+
+            if (data.lastOrderId) {
+                let activeOrdersList = [];
+                try { activeOrdersList = JSON.parse(localStorage.getItem(STORAGE_KEYS.orders) || '[]'); } catch (e) {}
+                if (!activeOrdersList.includes(data.lastOrderId)) {
+                    activeOrdersList.push(data.lastOrderId);
+                    localStorage.setItem(STORAGE_KEYS.orders, JSON.stringify(activeOrdersList));
+                }
+                window.listenToLiveOrder(data.lastOrderId);
+            }
+
+            const cartModal = document.getElementById('cart-modal');
+            if (cartModal) cartModal.classList.remove('show');
+            window.launchConfetti();
+            window.showToast("Group Order sent to kitchen! 🎉");
+            return;
+        }
+
+        if (data.status !== 'active' || isExpired) {
+            window.groupCartDoc = null;
+            window.groupCartJoined = false;
+            return;
+        }
+
+        const prevItems = (window.groupCartDoc && Array.isArray(window.groupCartDoc.items)) ? window.groupCartDoc.items : [];
+        window.groupCartDoc = data;
+
+        const isAlreadyMember = Boolean(data.members && data.members[me.id]);
+        if (isAlreadyMember) {
+            window.groupCartJoined = true;
+            const newItems = Array.isArray(data.items) ? data.items : [];
+
+            // Live activity toast when another friend adds an item
+            if (prevItems.length > 0 && newItems.length > prevItems.length) {
+                const newest = newItems[newItems.length - 1];
+                if (newest && newest.addedById !== me.id) {
+                    window.showToast(`${newest.addedByName} added ${newest.name} 🍽️`);
+                }
+            }
+
+            projectGroupItemsToLocalCart(newItems);
+            window.updateGlobalCartUI();
+            window.checkCartForCurrentDish();
+            window.applyFilters();
+            const cartModal = document.getElementById('cart-modal');
+            if (cartModal && cartModal.classList.contains('show')) {
+                window.renderCartModal();
+            }
+        } else {
+            // Another friend on the same table started a Group Cart -> Auto-Join Prompt
+            window.groupCartJoined = false;
+            const sessionKey = `${tKey}_${data.createdAt || ''}`;
+            const wantsDirectJoin = extractUrlParam(['group']) === 'join';
+            if (wantsDirectJoin || window.groupCartDismissedId !== sessionKey) {
+                window.openJoinGroupCartModal(data, sessionKey);
+            }
+        }
+    });
+};
+
+window.initTableGroupCartBridge = (initialTable) => {
+    if (initialTable) {
+        window.syncTableGroupCartListener(initialTable);
+    }
+    const tableInp = document.getElementById('tableNumber');
+    if (tableInp && !tableInp.dataset.groupBound) {
+        tableInp.dataset.groupBound = 'true';
+        tableInp.addEventListener('change', () => {
+            const val = normalizeTableKey(tableInp.value);
+            if (val) window.syncTableGroupCartListener(val);
+        });
+    }
+};
+
+window.openStartGroupCartPrompt = () => {
+    const tKey = window.getActiveTableForGroup();
+    if (!tKey) {
+        window.showToast("Please enter or scan your Table Number first!");
+        const tInp = document.getElementById('tableNumber');
+        if (tInp) tInp.focus();
+        return;
+    }
+    if (!window.isValidRestaurantTable(tKey)) {
+        window.showToast(`Table #${tKey} does not exist in this restaurant!`);
+        return;
+    }
+
+    const existing = document.getElementById('qrioGroupPromptModal');
+    if (existing) existing.remove();
+
+    const curProf = window.getGroupMemberProfile();
+    const defaultName = curProf.name.startsWith('Guest-') ? '' : curProf.name;
+
+    const modal = document.createElement('div');
+    modal.className = 'custom-alert show';
+    modal.id = 'qrioGroupPromptModal';
+    modal.style.zIndex = '999999';
+    modal.innerHTML = `
+        <div class="alert-box" style="padding: 24px; text-align: center; max-width: 350px; background: var(--white); border: 1px solid var(--border-light);">
+            <div style="width: 58px; height: 58px; border-radius: 50%; background: var(--primary-soft); color: var(--primary); display: flex; align-items: center; justify-content: center; font-size: 30px; margin: 0 auto 12px auto;">
+                <i class="ph-fill ph-users-three"></i>
+            </div>
+            <h3 style="margin: 0 0 6px 0; font-size: 18px; font-weight: 800; color: var(--text-main);">Start Group Cart</h3>
+            <p style="margin: 0 0 14px 0; font-size: 12.5px; color: var(--text-sub); line-height: 1.5;">
+                Everyone on <b>Table #${tKey}</b> can scan the table QR or use your invite link to add dishes together!
+            </p>
+            <input type="text" id="qrioGroupHostNameInput" value="${defaultName}" placeholder="Enter Your Name (e.g. Arun) *" style="width: 100%; box-sizing: border-box; padding: 12px; border-radius: 12px; border: 1.5px solid var(--border-light); background: var(--bg-light); color: var(--text-main); font-size: 14px; font-weight: 700; text-align: center; margin-bottom: 12px; outline: none;">
+            <button type="button" id="btnConfirmStartGroup" style="width: 100%; background: var(--primary-gradient); color: #ffffff; border: none; padding: 13px; border-radius: 14px; font-weight: 800; font-size: 14px; cursor: pointer; margin-bottom: 8px; box-shadow: 0 6px 18px rgba(255,107,0,0.28);">
+                Create Group Cart 🚀
+            </button>
+            <button type="button" onclick="document.getElementById('qrioGroupPromptModal').remove()" style="width: 100%; background: var(--bg-light); color: var(--text-sub); border: none; padding: 10px; border-radius: 12px; font-weight: 700; font-size: 12.5px; cursor: pointer;">
+                Cancel
+            </button>
+        </div>
+    `;
+    document.body.appendChild(modal);
+
+    const inp = document.getElementById('qrioGroupHostNameInput');
+    if (inp) inp.focus();
+
+    document.getElementById('btnConfirmStartGroup').onclick = async () => {
+        const enteredName = (inp?.value || '').trim();
+        if (!enteredName) {
+            window.showToast("Please enter your name!");
+            return;
+        }
+        const hostProf = window.saveGroupMemberName(enteredName);
+        modal.remove();
+        await window.createSharedGroupCart(tKey, hostProf);
+    };
+};
+
+window.createSharedGroupCart = async (tKey, hostProf) => {
+    try {
+        window.syncTableGroupCartListener(tKey);
+        const gRef = getGroupDocRef(tKey);
+
+        // Migrate any existing solo cart items into the new group cart under host's name
+        const migratedItems = [];
+        for (const k in (window.cart || {})) {
+            const cIt = window.cart[k];
+            if (!cIt || cIt.qty <= 0) continue;
+            migratedItems.push({
+                uid: `it_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+                dishId: cIt.id,
+                name: cIt.name,
+                price: Number(cIt.price) || 0,
+                variant: cIt.variant || '',
+                qty: Number(cIt.qty) || 1,
+                addedById: hostProf.id,
+                addedByName: hostProf.name
+            });
+        }
+
+        const payload = {
+            restaurantId: window.currentRestaurantId,
+            tableNumber: String(tKey),
+            status: 'active',
+            hostId: hostProf.id,
+            hostName: hostProf.name,
+            createdAt: Date.now(),
+            members: {
+                [hostProf.id]: {
+                    id: hostProf.id,
+                    name: hostProf.name,
+                    isHost: true,
+                    ready: false,
+                    joinedAt: Date.now()
+                }
+            },
+            items: migratedItems
+        };
+
+        await setDoc(gRef, payload);
+        window.groupCartDoc = payload;
+        window.groupCartJoined = true;
+        window.triggerHapticPop();
+        window.showToast(`Group Cart live on Table #${tKey}! 👥`);
+        window.renderCartModal();
+    } catch (e) {
+        console.error("Group Cart create error:", e);
+        window.showToast("Could not start Group Cart. Try again.");
+    }
+};
+
+window.openJoinGroupCartModal = (groupData, sessionKey) => {
+    if (document.getElementById('qrioJoinGroupModal')) return;
+
+    const curProf = window.getGroupMemberProfile();
+    const defaultName = curProf.name.startsWith('Guest-') ? '' : curProf.name;
+    const itemCount = (groupData.items || []).reduce((s, i) => s + (Number(i.qty) || 1), 0);
+
+    const modal = document.createElement('div');
+    modal.className = 'custom-alert show';
+    modal.id = 'qrioJoinGroupModal';
+    modal.style.zIndex = '999999';
+    modal.innerHTML = `
+        <div class="alert-box" style="padding: 24px; text-align: center; max-width: 350px; background: var(--white); border: 1px solid var(--border-light);">
+            <div style="width: 58px; height: 58px; border-radius: 50%; background: rgba(22, 163, 74, 0.12); color: var(--green); display: flex; align-items: center; justify-content: center; font-size: 30px; margin: 0 auto 12px auto;">
+                <i class="ph-fill ph-users-three"></i>
+            </div>
+            <span style="background: var(--primary-soft); color: var(--primary); font-size: 10.5px; font-weight: 800; padding: 3px 10px; border-radius: 20px;">TABLE #${groupData.tableNumber} GROUP CART</span>
+            <h3 style="margin: 8px 0 6px 0; font-size: 18px; font-weight: 800; color: var(--text-main);">Join ${groupData.hostName}'s Cart?</h3>
+            <p style="margin: 0 0 14px 0; font-size: 12.5px; color: var(--text-sub); line-height: 1.5;">
+                <b>${itemCount} ${itemCount === 1 ? 'item' : 'items'}</b> currently in cart. Add your dishes together and split the bill easily!
+            </p>
+            <input type="text" id="qrioJoinMemberNameInput" value="${defaultName}" placeholder="Enter Your Name (e.g. Rahul) *" style="width: 100%; box-sizing: border-box; padding: 12px; border-radius: 12px; border: 1.5px solid var(--border-light); background: var(--bg-light); color: var(--text-main); font-size: 14px; font-weight: 700; text-align: center; margin-bottom: 12px; outline: none;">
+            <button type="button" id="btnConfirmJoinGroup" style="width: 100%; background: var(--green); color: #ffffff; border: none; padding: 13px; border-radius: 14px; font-weight: 800; font-size: 14px; cursor: pointer; margin-bottom: 8px; box-shadow: 0 6px 18px rgba(22,163,74,0.28);">
+                Join Group Cart ✅
+            </button>
+            <button type="button" id="btnSkipJoinGroup" style="width: 100%; background: var(--bg-light); color: var(--text-sub); border: none; padding: 10px; border-radius: 12px; font-weight: 700; font-size: 12.5px; cursor: pointer;">
+                Order Solo Instead
+            </button>
+        </div>
+    `;
+    document.body.appendChild(modal);
+
+    document.getElementById('btnConfirmJoinGroup').onclick = async () => {
+        const enteredName = (document.getElementById('qrioJoinMemberNameInput')?.value || '').trim();
+        if (!enteredName) {
+            window.showToast("Please enter your name to join!");
+            return;
+        }
+        const memberProf = window.saveGroupMemberName(enteredName);
+        modal.remove();
+        await window.joinActiveGroupCart(groupData.tableNumber, memberProf);
+    };
+
+    document.getElementById('btnSkipJoinGroup').onclick = () => {
+        window.groupCartDismissedId = sessionKey;
+        modal.remove();
+    };
+};
+
+window.joinActiveGroupCart = async (tKey, memberProf) => {
+    try {
+        const gRef = getGroupDocRef(tKey);
+        const snap = await getDoc(gRef);
+        if (!snap.exists() || snap.data().status !== 'active') {
+            window.showToast("Group Cart is no longer active.");
+            return;
+        }
+        const data = snap.data();
+        const updatedMembers = { ...(data.members || {}) };
+        updatedMembers[memberProf.id] = {
+            id: memberProf.id,
+            name: memberProf.name,
+            isHost: data.hostId === memberProf.id,
+            ready: false,
+            joinedAt: Date.now()
+        };
+
+        // Also merge any items this member already added solo before joining
+        const updatedItems = [...(data.items || [])];
+        for (const k in (window.cart || {})) {
+            const cIt = window.cart[k];
+            if (!cIt || cIt.qty <= 0) continue;
+            updatedItems.push({
+                uid: `it_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+                dishId: cIt.id,
+                name: cIt.name,
+                price: Number(cIt.price) || 0,
+                variant: cIt.variant || '',
+                qty: Number(cIt.qty) || 1,
+                addedById: memberProf.id,
+                addedByName: memberProf.name
+            });
+        }
+
+        await updateDoc(gRef, {
+            members: updatedMembers,
+            items: updatedItems
+        });
+
+        window.groupCartJoined = true;
+        window.triggerHapticPop();
+        window.showToast(`Joined ${data.hostName}'s Group Cart! 🎉`);
+        window.renderCartModal();
+    } catch (e) {
+        console.error("Join Group Cart error:", e);
+        window.showToast("Failed to join Group Cart.");
+    }
+};
+
+window.shareGroupCartWhatsApp = () => {
+    const tKey = window.groupCartTableKey || window.getActiveTableForGroup();
+    const restId = window.currentRestaurantId || '';
+    const hotelName = localStorage.getItem(STORAGE_KEYS.hotelName) || 'Restaurant';
+    const me = window.getGroupMemberProfile();
+
+    const shareUrl = `${window.location.origin}${window.location.pathname}?rest=${encodeURIComponent(restId)}&table=${encodeURIComponent(tKey)}&group=join&scan=true`;
+    const msg = [
+        `🍽️ *Join my Group Cart at ${hotelName}!*`,
+        `📍 Table #${tKey} • Host: ${me.name}`,
+        `Tap the link below to add your dishes to our shared table cart:`,
+        shareUrl
+    ].join('\n');
+
+    window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank');
+};
+
+window.toggleGroupMemberReady = async () => {
+    if (!window.isGroupCartActive()) return;
+    const me = window.getGroupMemberProfile();
+    const gRef = getGroupDocRef(window.groupCartTableKey);
+    const members = { ...(window.groupCartDoc.members || {}) };
+    const curState = Boolean(members[me.id] && members[me.id].ready);
+
+    members[me.id] = {
+        ...(members[me.id] || { id: me.id, name: me.name, isHost: false }),
+        ready: !curState
+    };
+
+    try {
+        await updateDoc(gRef, { members });
+        window.triggerHapticPop();
+        window.showToast(!curState ? "Marked as Ready! ✅" : "Changed back to Ordering");
+    } catch (e) {
+        window.showToast("Could not update status");
+    }
+};
+
+window.leaveOrEndGroupCart = async () => {
+    if (!window.isGroupCartActive()) return;
+    const me = window.getGroupMemberProfile();
+    const isHost = window.groupCartDoc.hostId === me.id;
+    const gRef = getGroupDocRef(window.groupCartTableKey);
+
+    try {
+        if (isHost) {
+            await deleteDoc(gRef);
+            window.showToast("Group Cart closed");
+        } else {
+            const members = { ...(window.groupCartDoc.members || {}) };
+            delete members[me.id];
+            const remainingItems = (window.groupCartDoc.items || []).filter(it => it.addedById !== me.id);
+            await updateDoc(gRef, { members, items: remainingItems });
+            window.showToast("Left Group Cart");
+        }
+        window.groupCartJoined = false;
+        window.groupCartDoc = null;
+        window.cart = {};
+        window.saveCart();
+        window.updateGlobalCartUI();
+        window.renderCartModal();
+        window.applyFilters();
+    } catch (e) {
+        window.showToast("Action failed");
+    }
+};
+
+window.groupCartAddItem = async (dish, variantType = 'full', eventObj = null) => {
+    if (!dish || !window.isGroupCartActive()) return;
+    const me = window.getGroupMemberProfile();
+    const gRef = getGroupDocRef(window.groupCartTableKey);
+    const price = getPriceForVariant(dish, variantType);
+    const variantText = getVariantLabel(variantType);
+
+    const items = [...(window.groupCartDoc.items || [])];
+    const existingIdx = items.findIndex(it =>
+        it.dishId === dish.id &&
+        (it.variant || '') === variantText &&
+        it.addedById === me.id
+    );
+
+    if (existingIdx !== -1) {
+        items[existingIdx] = { ...items[existingIdx], qty: (Number(items[existingIdx].qty) || 1) + 1 };
+    } else {
+        items.push({
+            uid: `it_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+            dishId: dish.id,
+            name: dish.name,
+            price: Number(price) || 0,
+            variant: variantText,
+            qty: 1,
+            addedById: me.id,
+            addedByName: me.name
+        });
+    }
+
+    try {
+        await updateDoc(gRef, { items });
+        window.triggerHapticPop();
+        if (eventObj) window.createFlyingDot(eventObj);
+        window.showToast(`Added ${dish.name} to Group Cart! 👥`);
+    } catch (e) {
+        window.showToast("Failed to sync item to Group Cart");
+    }
+};
+
+window.groupCartChangeItemUid = async (uid, delta) => {
+    if (!window.isGroupCartActive()) return;
+    const me = window.getGroupMemberProfile();
+    const isHost = window.groupCartDoc.hostId === me.id;
+    const gRef = getGroupDocRef(window.groupCartTableKey);
+
+    const items = [...(window.groupCartDoc.items || [])];
+    const idx = items.findIndex(it => it.uid === uid);
+    if (idx === -1) return;
+
+    const target = items[idx];
+    if (delta < 0 && target.addedById !== me.id && !isHost) {
+        window.showToast(`Only ${target.addedByName} or Host can remove this item`);
+        return;
+    }
+
+    if (delta > 0 && target.addedById !== me.id) {
+        // Add +1 under current user's own name so split stays accurate
+        const dishObj = (window.allDishes || []).find(d => d.id === target.dishId);
+        if (dishObj) {
+            const vType = (target.variant || '').toLowerCase().includes('half') ? 'half' : ((target.variant || '').toLowerCase().includes('piece') ? 'piece' : 'full');
+            await window.groupCartAddItem(dishObj, vType);
+        }
+        return;
+    }
+
+    const nextQty = (Number(target.qty) || 1) + delta;
+    if (nextQty <= 0) items.splice(idx, 1);
+    else items[idx] = { ...target, qty: nextQty };
+
+    try {
+        await updateDoc(gRef, { items });
+        window.triggerHapticPop();
+    } catch (e) {
+        window.showToast("Update failed");
+    }
+};
+
+window.groupCartDeleteItemUid = async (uid) => {
+    if (!window.isGroupCartActive()) return;
+    const me = window.getGroupMemberProfile();
+    const isHost = window.groupCartDoc.hostId === me.id;
+    const gRef = getGroupDocRef(window.groupCartTableKey);
+
+    const items = [...(window.groupCartDoc.items || [])];
+    const target = items.find(it => it.uid === uid);
+    if (!target) return;
+
+    if (target.addedById !== me.id && !isHost) {
+        window.showToast(`Only ${target.addedByName} or Host can remove this item`);
+        return;
+    }
+
+    const filtered = items.filter(it => it.uid !== uid);
+    try {
+        await updateDoc(gRef, { items: filtered });
+        window.triggerHapticPop();
+    } catch (e) {
+        window.showToast("Delete failed");
+    }
+};
+
+window.groupCartChangeQtyByKey = async (key, delta) => {
+    if (!window.isGroupCartActive()) return;
+    const [dishId, varSuffix] = String(key || '').split('_');
+    const variantText = getVariantLabel(varSuffix || 'full');
+    const me = window.getGroupMemberProfile();
+    const isHost = window.groupCartDoc.hostId === me.id;
+    const items = window.groupCartDoc.items || [];
+
+    if (delta > 0) {
+        const dishObj = (window.allDishes || []).find(d => d.id === dishId);
+        if (dishObj) await window.groupCartAddItem(dishObj, varSuffix || 'full');
+        return;
+    }
+
+    // Prefer decrementing current user's own entry first
+    const mine = items.find(it => it.dishId === dishId && (it.variant || '') === variantText && it.addedById === me.id);
+    if (mine) {
+        await window.groupCartChangeItemUid(mine.uid, -1);
+        return;
+    }
+    if (isHost) {
+        const anyItem = items.find(it => it.dishId === dishId && (it.variant || '') === variantText);
+        if (anyItem) await window.groupCartChangeItemUid(anyItem.uid, -1);
+        return;
+    }
+    window.showToast("You can only reduce items added by you");
+};
+
+window.groupCartDeleteByKey = async (key) => {
+    if (!window.isGroupCartActive()) return;
+    const [dishId, varSuffix] = String(key || '').split('_');
+    const variantText = getVariantLabel(varSuffix || 'full');
+    const me = window.getGroupMemberProfile();
+    const isHost = window.groupCartDoc.hostId === me.id;
+    const items = window.groupCartDoc.items || [];
+
+    const mine = items.find(it => it.dishId === dishId && (it.variant || '') === variantText && it.addedById === me.id);
+    if (mine) {
+        await window.groupCartDeleteItemUid(mine.uid);
+        return;
+    }
+    if (isHost) {
+        const anyItem = items.find(it => it.dishId === dishId && (it.variant || '') === variantText);
+        if (anyItem) await window.groupCartDeleteItemUid(anyItem.uid);
+    }
+};
+
+window.finalizeGroupCartAfterOrder = async (orderId) => {
+    if (!window.groupCartTableKey) return;
+    try {
+        const gRef = getGroupDocRef(window.groupCartTableKey);
+        await updateDoc(gRef, {
+            status: 'ordered',
+            lastOrderId: orderId,
+            orderedAt: Date.now()
+        });
+    } catch (e) {}
+    window.groupCartJoined = false;
+    window.groupCartDoc = null;
+};
+
+window.renderGroupCartBannerHtml = () => {
+    if (window.currentOrderType !== 'Dine-in') return '';
+
+    if (!window.isGroupCartActive()) {
+        const hasPendingTableGroup = window.groupCartDoc && window.groupCartDoc.status === 'active';
+        if (hasPendingTableGroup) {
+            return `
+                <div style="background: linear-gradient(135deg, rgba(22,163,74,0.12), rgba(255,107,0,0.08)); border: 1.5px solid var(--green); border-radius: 15px; padding: 12px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; gap: 10px;">
+                    <div style="min-width: 0;">
+                        <strong style="font-size: 13px; font-weight: 800; color: var(--text-main); display: block;">👥 ${window.groupCartDoc.hostName}'s Group Cart is Active</strong>
+                        <span style="font-size: 11px; color: var(--text-sub); font-weight: 600;">Table #${window.groupCartDoc.tableNumber} • Tap to add items together</span>
+                    </div>
+                    <button type="button" onclick="openJoinGroupCartModal(window.groupCartDoc, '${window.groupCartDoc.tableNumber}_${window.groupCartDoc.createdAt}')" style="background: var(--green); color: #fff; border: none; padding: 8px 13px; border-radius: 10px; font-size: 12px; font-weight: 800; cursor: pointer; flex-shrink: 0;">Join Cart</button>
+                </div>`;
+        }
+
+        return `
+            <div style="background: linear-gradient(135deg, rgba(255,107,0,0.08), rgba(245,158,11,0.06)); border: 1px dashed rgba(255,107,0,0.35); border-radius: 14px; padding: 10px 12px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; gap: 10px;">
+                <div style="display: flex; align-items: center; gap: 9px; min-width: 0;">
+                    <div style="width: 34px; height: 34px; border-radius: 10px; background: var(--primary-soft); color: var(--primary); display: flex; align-items: center; justify-content: center; font-size: 18px; flex-shrink: 0;">
+                        <i class="ph-fill ph-users-three"></i>
+                    </div>
+                    <div style="min-width: 0;">
+                        <strong style="font-size: 12.5px; font-weight: 800; color: var(--text-main); display: block;">Ordering with friends?</strong>
+                        <span style="font-size: 10.5px; color: var(--text-sub); font-weight: 600;">Share 1 table cart & split bill item-wise</span>
+                    </div>
+                </div>
+                <button type="button" onclick="openStartGroupCartPrompt()" style="background: var(--primary); color: #fff; border: none; padding: 7px 12px; border-radius: 10px; font-size: 11.5px; font-weight: 800; cursor: pointer; flex-shrink: 0;">+ Group Cart</button>
+            </div>`;
+    }
+
+    const me = window.getGroupMemberProfile();
+    const isHost = window.groupCartDoc.hostId === me.id;
+    const membersArr = Object.values(window.groupCartDoc.members || {});
+    const readyCount = membersArr.filter(m => m.ready).length;
+
+    const memberChipsHtml = membersArr.map(m => {
+        const badgeText = m.isHost ? '👑 Host' : (m.ready ? '✅ Ready' : '🍽️ Ordering');
+        const chipBorder = m.ready ? 'var(--green)' : 'var(--border-light)';
+        return `
+            <div style="background: var(--white); border: 1px solid ${chipBorder}; border-radius: 10px; padding: 5px 9px; font-size: 11px; font-weight: 700; color: var(--text-main); display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0;">
+                <span>${m.name}${m.id === me.id ? ' (You)' : ''}</span>
+                <span style="font-size: 10px; color: ${m.ready ? 'var(--green)' : 'var(--text-sub)'}; font-weight: 800;">• ${badgeText}</span>
+            </div>`;
+    }).join('');
+
+    return `
+        <div style="background: linear-gradient(135deg, rgba(255,107,0,0.09), rgba(22,163,74,0.07)); border: 1.5px solid rgba(255,107,0,0.32); border-radius: 16px; padding: 12px; margin-bottom: 12px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px;">
+                <div>
+                    <span style="background: var(--primary); color: #fff; font-size: 10px; font-weight: 800; padding: 2px 8px; border-radius: 20px;">TABLE #${window.groupCartDoc.tableNumber} GROUP CART</span>
+                    <div style="font-size: 12px; font-weight: 800; color: var(--text-main); margin-top: 4px;">${membersArr.length} Joined • ${readyCount}/${membersArr.length} Ready</div>
+                </div>
+                <div style="display: flex; gap: 6px;">
+                    <button type="button" onclick="shareGroupCartWhatsApp()" title="Invite via WhatsApp" style="background: #25D366; color: #fff; border: none; padding: 6px 10px; border-radius: 9px; font-size: 11px; font-weight: 800; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;">
+                        <i class="ph-fill ph-whatsapp-logo"></i> Invite
+                    </button>
+                    <button type="button" onclick="leaveOrEndGroupCart()" title="${isHost ? 'End Group Cart' : 'Leave Group'}" style="background: rgba(239,68,68,0.12); color: var(--danger); border: none; padding: 6px 9px; border-radius: 9px; font-size: 11px; font-weight: 800; cursor: pointer;">
+                        ${isHost ? 'End' : 'Leave'}
+                    </button>
+                </div>
+            </div>
+            <div style="display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none;">
+                ${memberChipsHtml}
+            </div>
+        </div>`;
+};
+
+window.syncGroupCartFooterUI = (grandTotal) => {
+    const checkoutBtn = document.getElementById('checkoutBtn');
+    const existingMemberBar = document.getElementById('qrioGroupMemberReadyWrap');
+    if (existingMemberBar) existingMemberBar.remove();
+    if (!checkoutBtn) return;
+
+    if (!window.isGroupCartActive()) {
+        checkoutBtn.style.display = 'flex';
+        checkoutBtn.style.background = 'var(--primary-gradient)';
+        checkoutBtn.innerHTML = `${currentLang === 'hi' ? i18n.hi.place : i18n.en.place} <i class="ph-bold ph-arrow-right"></i>`;
+        return;
+    }
+
+    const me = window.getGroupMemberProfile();
+    const isHost = window.groupCartDoc.hostId === me.id;
+    const membersArr = Object.values(window.groupCartDoc.members || {});
+    const nonHostMembers = membersArr.filter(m => !m.isHost);
+    const allGuestsReady = nonHostMembers.length > 0 && nonHostMembers.every(m => m.ready);
+
+    if (isHost) {
+        checkoutBtn.style.display = 'flex';
+        checkoutBtn.style.background = allGuestsReady ? 'var(--green)' : 'var(--primary-gradient)';
+        const label = allGuestsReady
+            ? `All Ready! Place Group Order (₹${grandTotal})`
+            : `Place Group Order (₹${grandTotal})`;
+        checkoutBtn.innerHTML = `${label} <i class="ph-bold ph-arrow-right"></i>`;
+    } else {
+        const amIReady = Boolean(window.groupCartDoc.members?.[me.id]?.ready);
+        checkoutBtn.style.display = 'none';
+
+        const wrap = document.createElement('div');
+        wrap.id = 'qrioGroupMemberReadyWrap';
+        wrap.style.cssText = 'width:100%; margin-top:8px;';
+        wrap.innerHTML = `
+            <button type="button" onclick="toggleGroupMemberReady()" style="width:100%; background:${amIReady ? 'var(--green)' : 'var(--primary-gradient)'}; color:#fff; border:none; padding:15px; border-radius:16px; font-weight:800; font-size:15px; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:8px; box-shadow:0 8px 20px rgba(255,107,0,0.25);">
+                <i class="ph-bold ${amIReady ? 'ph-check-circle' : 'ph-hand-waving'}" style="font-size:19px;"></i>
+                ${amIReady ? "You're Ready! (Tap to Edit)" : "I'm Ready to Order ✅"}
+            </button>
+            <div style="text-align:center; font-size:11px; color:var(--text-sub); margin-top:7px; font-weight:600;">
+                Host (<b>${window.groupCartDoc.hostName}</b>) will send the combined order • <button type="button" onclick="placeOrder()" style="background:none; border:none; color:var(--primary); font-weight:800; text-decoration:underline; cursor:pointer; padding:0; font-size:11px;">Send Now</button>
+            </div>
+        `;
+        checkoutBtn.after(wrap);
+    }
+};
+
+window.openGroupSplitModal = () => {
+    if (!window.isGroupCartActive()) return;
+    const { subTotal, discountAmount, gstPercent, gstAmount, grandTotal } = window.calculateCartTotals();
+    if (subTotal <= 0) {
+        window.showToast("Group Cart is empty!");
+        return;
+    }
+
+    const items = window.groupCartDoc.items || [];
+    const membersMap = window.groupCartDoc.members || {};
+    const perMember = {};
+
+    Object.values(membersMap).forEach(m => {
+        perMember[m.id] = { name: m.name, rawSub: 0, dishes: [] };
+    });
+
+    items.forEach(it => {
+        const mid = it.addedById || 'unknown';
+        if (!perMember[mid]) perMember[mid] = { name: it.addedByName || 'Guest', rawSub: 0, dishes: [] };
+        const lineAmt = (Number(it.price) || 0) * (Number(it.qty) || 1);
+        perMember[mid].rawSub += lineAmt;
+        perMember[mid].dishes.push(`${it.qty}× ${it.name}`);
+    });
+
+    const memberEntries = Object.values(perMember);
+    const ratio = subTotal > 0 ? (grandTotal / subTotal) : 1;
+    const equalCount = Math.max(1, Object.keys(membersMap).length);
+    const equalShare = Math.round(grandTotal / equalCount);
+
+    const rowsHtml = memberEntries.map(m => {
+        const finalShare = Math.round(m.rawSub * ratio);
+        const dishSummary = m.dishes.length > 0 ? m.dishes.join(', ') : 'No personal items';
+        return `
+            <div style="display:flex; justify-content:space-between; align-items:center; padding:10px 12px; background:var(--bg-light); border-radius:12px; margin-bottom:8px; text-align:left; gap:10px;">
+                <div style="min-width:0;">
+                    <strong style="font-size:13.5px; font-weight:800; color:var(--text-main); display:block;">${m.name}</strong>
+                    <span style="font-size:11px; color:var(--text-sub); display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${dishSummary}</span>
+                </div>
+                <strong style="font-size:16px; font-weight:900; color:var(--green); flex-shrink:0;">₹${finalShare}</strong>
+            </div>`;
+    }).join('');
+
+    const existing = document.getElementById('qrioGroupSplitModal');
+    if (existing) existing.remove();
+
+    const modal = document.createElement('div');
+    modal.className = 'custom-alert show';
+    modal.id = 'qrioGroupSplitModal';
+    modal.style.zIndex = '999999';
+    modal.innerHTML = `
+        <div class="alert-box" style="padding: 22px; text-align: center; max-width: 370px; background: var(--white); border: 1px solid var(--border-light);">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; border-bottom:1px dashed var(--border-light); padding-bottom:10px;">
+                <h3 style="margin:0; font-size:17px; font-weight:800; color:var(--text-main);">Smart Group Bill Split</h3>
+                <button type="button" onclick="document.getElementById('qrioGroupSplitModal').remove()" style="background:transparent; border:none; font-size:20px; color:var(--text-sub); cursor:pointer;"><i class="ph-bold ph-x"></i></button>
+            </div>
+
+            <div style="font-size:12.5px; color:var(--text-sub); font-weight:700; margin-bottom:12px;">
+                Total Bill: <strong style="color:var(--text-main);">₹${grandTotal}</strong> ${gstAmount > 0 ? `(incl. ${gstPercent}% GST)` : ''} • Equal Split: <strong style="color:var(--primary);">₹${equalShare}/person</strong>
+            </div>
+
+            <div style="max-height:220px; overflow-y:auto; margin-bottom:12px;">
+                ${rowsHtml}
+            </div>
+
+            <button type="button" id="btnShareGroupSplitWa" style="width:100%; background:#25D366; color:#fff; border:none; padding:12px; border-radius:12px; font-weight:800; font-size:13.5px; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:6px;">
+                <i class="ph-fill ph-whatsapp-logo" style="font-size:18px;"></i> Share Split Hisab on WhatsApp
+            </button>
+        </div>
+    `;
+    document.body.appendChild(modal);
+
+    document.getElementById('btnShareGroupSplitWa').onclick = () => {
+        const hotelName = localStorage.getItem(STORAGE_KEYS.hotelName) || 'Restaurant';
+        const splitLines = memberEntries.map(m => `• ${m.name}: *₹${Math.round(m.rawSub * ratio)}* (${m.dishes.join(', ') || 'No items'})`);
+        const msg = [
+            `🧾 *${hotelName} — Table #${window.groupCartTableKey} Bill Split*`,
+            `💰 Grand Total: *₹${grandTotal}*`,
+            `━━━━━━━━━━━━━━━━━━`,
+            ...splitLines,
+            `━━━━━━━━━━━━━━━━━━`,
+            `Equal Split (${equalCount} people): *₹${equalShare} each*`
+        ].join('\n');
+        window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank');
+    };
+};
