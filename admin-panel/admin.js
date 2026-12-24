@@ -4726,3 +4726,350 @@ window.deleteCustomerReview = async (docId) => {
         alert("Failed to delete review: " + e.message);
     }
 };
+
+// =======================================================
+// 🧾 WALK-IN & COUNTER QUICK POS ORDER ENGINE
+// =======================================================
+window.posCart = {};
+window.posOrderType = 'Dine-in';
+window.posActiveCat = 'All';
+
+window.openQuickPosModal = () => {
+    const modal = document.getElementById('quickPosModal');
+    if (!modal) return;
+
+    window.posCart = {};
+    window.posOrderType = 'Dine-in';
+    window.posActiveCat = 'All';
+
+    const searchInp = document.getElementById('posDishSearchInput');
+    const nameInp = document.getElementById('posCustNameInput');
+    const phoneInp = document.getElementById('posCustPhoneInput');
+    const noteInp = document.getElementById('posChefNotesInput');
+    const paySel = document.getElementById('posPaymentStateSelect');
+    if (searchInp) searchInp.value = '';
+    if (nameInp) nameInp.value = '';
+    if (phoneInp) phoneInp.value = '';
+    if (noteInp) noteInp.value = '';
+    if (paySel) paySel.value = 'unpaid';
+
+    window.setPosOrderType('Dine-in');
+    window.populatePosTableDropdown();
+    window.renderPosDishGrid();
+    window.renderPosCart();
+    modal.classList.add('show');
+};
+
+window.closeQuickPosModal = () => {
+    const modal = document.getElementById('quickPosModal');
+    if (modal) modal.classList.remove('show');
+};
+
+window.populatePosTableDropdown = () => {
+    const sel = document.getElementById('posTableSelect');
+    if (!sel) return;
+
+    const sortedTables = [...(window.restaurantTables || [])].sort((a, b) => a.number - b.number);
+    if (sortedTables.length === 0) {
+        sel.innerHTML = `<option value="">No Tables Added (Add Table First)</option>`;
+        return;
+    }
+
+    sel.innerHTML = `<option value="">Select Table *</option>` + sortedTables.map(t => {
+        const isBusy = (window.allOrdersMaster || []).some(o =>
+            o.orderType !== 'Takeaway' &&
+            window.isSameAdminTable(o.tableNumber, t.number) &&
+            ['New', 'Accepted', 'Preparing', 'Ready', 'Served'].includes(o.status) &&
+            o.isPaid !== true
+        );
+        const tag = isBusy ? '🟠 Occupied' : '🟢 Free';
+        return `<option value="${t.number}">Table ${String(t.number).padStart(2, '0')} (${tag})</option>`;
+    }).join('');
+};
+
+window.setPosOrderType = (type) => {
+    window.posOrderType = type;
+    const btnDine = document.getElementById('posTypeDineIn');
+    const btnTake = document.getElementById('posTypeTakeaway');
+    const tblWrap = document.getElementById('posTableSelectWrap');
+    const nameInp = document.getElementById('posCustNameInput');
+
+    if (btnDine) {
+        btnDine.style.background = type === 'Dine-in' ? 'var(--primary)' : 'transparent';
+        btnDine.style.color = type === 'Dine-in' ? '#ffffff' : '#475569';
+    }
+    if (btnTake) {
+        btnTake.style.background = type === 'Takeaway' ? 'var(--primary)' : 'transparent';
+        btnTake.style.color = type === 'Takeaway' ? '#ffffff' : '#475569';
+    }
+    if (tblWrap) tblWrap.style.display = type === 'Dine-in' ? 'block' : 'none';
+    if (nameInp) {
+        nameInp.placeholder = type === 'Takeaway' ? 'Customer Name *' : 'Customer Name (Opt)';
+    }
+};
+
+window.setPosCategory = (cat, btnEl) => {
+    window.posActiveCat = cat;
+    document.querySelectorAll('.pos-cat-btn').forEach(b => {
+        const active = b === btnEl || b.getAttribute('data-cat') === cat;
+        b.style.background = active ? '#0f172a' : '#ffffff';
+        b.style.color = active ? '#ffffff' : '#334155';
+        b.style.border = active ? 'none' : '1px solid #cbd5e1';
+    });
+    window.renderPosDishGrid();
+};
+
+window.renderPosDishGrid = () => {
+    const grid = document.getElementById('posDishesGrid');
+    if (!grid) return;
+
+    const q = (document.getElementById('posDishSearchInput')?.value || '').trim().toLowerCase();
+    let list = allMenuData || [];
+
+    if (window.posActiveCat !== 'All') {
+        list = list.filter(d => (d.category || '') === window.posActiveCat);
+    }
+    if (q) {
+        list = list.filter(d =>
+            (d.name || '').toLowerCase().includes(q) ||
+            (d.category || '').toLowerCase().includes(q)
+        );
+    }
+
+    if (list.length === 0) {
+        grid.innerHTML = `<div style="grid-column: 1 / -1; text-align: center; padding: 35px 10px; color: #94a3b8; font-size: 12px; font-weight: 600;">No matching dishes found</div>`;
+        return;
+    }
+
+    grid.innerHTML = list.map(dish => {
+        const inStock = dish.inStock !== false;
+        const isNV = detectMenuDishIsNonVeg(dish);
+        const dotColor = isNV ? '#dc2626' : '#16a34a';
+        const fullP = Number(dish.price) || 0;
+        const halfP = Number(dish.priceHalf) || 0;
+        const pieceP = Number(dish.pricePiece) || 0;
+        const hasVariants = halfP > 0 || pieceP > 0;
+
+        if (!inStock) {
+            return `
+                <div style="background: #f1f5f9; border: 1px solid #e2e8f0; border-radius: 12px; padding: 10px; opacity: 0.6;">
+                    <div style="font-size: 12px; font-weight: 800; color: #475569; margin-bottom: 4px;">${dish.name}</div>
+                    <span style="font-size: 10px; font-weight: 800; color: #dc2626;">Out of Stock</span>
+                </div>`;
+        }
+
+        if (hasVariants) {
+            return `
+                <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 10px; display: flex; flex-direction: column; justify-content: space-between; box-shadow: 0 2px 6px rgba(0,0,0,0.03);">
+                    <div style="display: flex; align-items: flex-start; gap: 5px; margin-bottom: 8px;">
+                        <span style="width: 8px; height: 8px; border-radius: 50%; background: ${dotColor}; margin-top: 4px; flex-shrink: 0;"></span>
+                        <span style="font-size: 12px; font-weight: 800; color: #0f172a; line-height: 1.25;">${dish.name}</span>
+                    </div>
+                    <div style="display: flex; flex-wrap: wrap; gap: 4px;">
+                        <button type="button" onclick="addPosItem('${dish.id}', 'full')" style="flex: 1; background: #fff7ed; color: #c2410c; border: 1px solid #fed7aa; padding: 4px 6px; border-radius: 7px; font-size: 10.5px; font-weight: 800; cursor: pointer;">Full ₹${fullP}</button>
+                        ${halfP > 0 ? `<button type="button" onclick="addPosItem('${dish.id}', 'half')" style="flex: 1; background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; padding: 4px 6px; border-radius: 7px; font-size: 10.5px; font-weight: 800; cursor: pointer;">Half ₹${halfP}</button>` : ''}
+                        ${pieceP > 0 ? `<button type="button" onclick="addPosItem('${dish.id}', 'piece')" style="flex: 1; background: #f0fdf4; color: #15803d; border: 1px solid #bbf7d0; padding: 4px 6px; border-radius: 7px; font-size: 10.5px; font-weight: 800; cursor: pointer;">Pc ₹${pieceP}</button>` : ''}
+                    </div>
+                </div>`;
+        }
+
+        return `
+            <div onclick="addPosItem('${dish.id}', 'full')" style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 10px; cursor: pointer; display: flex; flex-direction: column; justify-content: space-between; box-shadow: 0 2px 6px rgba(0,0,0,0.03); transition: 0.15s;" onmouseover="this.style.borderColor='#FF6B00'" onmouseout="this.style.borderColor='#e2e8f0'">
+                <div style="display: flex; align-items: flex-start; gap: 5px; margin-bottom: 8px;">
+                    <span style="width: 8px; height: 8px; border-radius: 50%; background: ${dotColor}; margin-top: 4px; flex-shrink: 0;"></span>
+                    <span style="font-size: 12px; font-weight: 800; color: #0f172a; line-height: 1.25;">${dish.name}</span>
+                </div>
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <span style="font-size: 13px; font-weight: 900; color: #16a34a;">₹${fullP}</span>
+                    <span style="background: #FFF0E6; color: var(--primary); padding: 2px 8px; border-radius: 6px; font-size: 11px; font-weight: 800;">+ Add</span>
+                </div>
+            </div>`;
+    }).join('');
+};
+
+window.addPosItem = (dishId, variantType = 'full') => {
+    const dish = (allMenuData || []).find(d => d.id === dishId);
+    if (!dish) return;
+
+    let price = Number(dish.price) || 0;
+    let variantLabel = '';
+    if (variantType === 'half' && Number(dish.priceHalf) > 0) {
+        price = Number(dish.priceHalf);
+        variantLabel = '(Half)';
+    } else if (variantType === 'piece' && Number(dish.pricePiece) > 0) {
+        price = Number(dish.pricePiece);
+        variantLabel = '(Per Piece)';
+    }
+
+    const key = `${dish.id}_${variantType}`;
+    if (window.posCart[key]) {
+        window.posCart[key].qty += 1;
+    } else {
+        window.posCart[key] = {
+            id: dish.id,
+            name: dish.name,
+            price: price,
+            variant: variantLabel,
+            qty: 1
+        };
+    }
+    window.renderPosCart();
+};
+
+window.changePosItemQty = (key, delta) => {
+    if (!window.posCart[key]) return;
+    window.posCart[key].qty += delta;
+    if (window.posCart[key].qty <= 0) delete window.posCart[key];
+    window.renderPosCart();
+};
+
+window.clearPosCart = () => {
+    window.posCart = {};
+    window.renderPosCart();
+};
+
+window.renderPosCart = () => {
+    const listEl = document.getElementById('posCartItemsList');
+    const summaryEl = document.getElementById('posTotalsSummary');
+    if (!listEl || !summaryEl) return;
+
+    const keys = Object.keys(window.posCart);
+    if (keys.length === 0) {
+        listEl.innerHTML = `<div style="text-align: center; padding: 26px 10px; color: #94a3b8; font-size: 12px; font-weight: 600;">Tap dishes on left to add items</div>`;
+        summaryEl.innerHTML = `
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+                <span style="font-size: 13px; font-weight: 800; color: #0f172a;">Grand Total</span>
+                <span id="posGrandTotalText" style="font-size: 20px; font-weight: 900; color: #16a34a;">₹0</span>
+            </div>`;
+        return;
+    }
+
+    let subTotal = 0;
+    listEl.innerHTML = keys.map(k => {
+        const it = window.posCart[k];
+        const lineTotal = it.price * it.qty;
+        subTotal += lineTotal;
+        return `
+            <div style="display: flex; justify-content: space-between; align-items: center; padding: 6px 4px; border-bottom: 1px solid #f1f5f9; gap: 6px;">
+                <div style="min-width: 0; flex: 1;">
+                    <div style="font-size: 12px; font-weight: 800; color: #0f172a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${it.name} <span style="color: var(--primary); font-size: 10.5px;">${it.variant}</span></div>
+                    <div style="font-size: 11px; color: #64748b; font-weight: 600;">₹${it.price} × ${it.qty} = <b>₹${lineTotal}</b></div>
+                </div>
+                <div style="display: flex; align-items: center; gap: 5px; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 2px 5px;">
+                    <button type="button" onclick="changePosItemQty('${k}', -1)" style="width: 22px; height: 22px; border: none; background: #fee2e2; color: #dc2626; border-radius: 6px; font-weight: 900; cursor: pointer;">−</button>
+                    <span style="font-size: 12px; font-weight: 800; min-width: 16px; text-align: center;">${it.qty}</span>
+                    <button type="button" onclick="changePosItemQty('${k}', 1)" style="width: 22px; height: 22px; border: none; background: #dcfce7; color: #16a34a; border-radius: 6px; font-weight: 900; cursor: pointer;">+</button>
+                </div>
+            </div>`;
+    }).join('');
+
+    const gstPct = Number((window.merchantTaxSettings || {}).gstPercent) || 0;
+    const gstAmt = gstPct > 0 ? Math.round((subTotal * gstPct) / 100) : 0;
+    const grandTotal = subTotal + gstAmt;
+
+    summaryEl.innerHTML = gstAmt > 0 ? `
+        <div style="display: flex; justify-content: space-between; font-size: 11.5px; color: #64748b; font-weight: 600; margin-bottom: 3px;">
+            <span>Subtotal</span><span>₹${subTotal}</span>
+        </div>
+        <div style="display: flex; justify-content: space-between; font-size: 11.5px; color: #64748b; font-weight: 600; margin-bottom: 6px; padding-bottom: 5px; border-bottom: 1px dashed #cbd5e1;">
+            <span>GST (${gstPct}%)</span><span>+₹${gstAmt}</span>
+        </div>
+        <div style="display: flex; justify-content: space-between; align-items: center;">
+            <span style="font-size: 13px; font-weight: 800; color: #0f172a;">Grand Total</span>
+            <span id="posGrandTotalText" style="font-size: 20px; font-weight: 900; color: #16a34a;">₹${grandTotal}</span>
+        </div>
+    ` : `
+        <div style="display: flex; justify-content: space-between; align-items: center;">
+            <span style="font-size: 13px; font-weight: 800; color: #0f172a;">Grand Total</span>
+            <span id="posGrandTotalText" style="font-size: 20px; font-weight: 900; color: #16a34a;">₹${grandTotal}</span>
+        </div>`;
+};
+
+window.submitQuickPosOrder = async () => {
+    const keys = Object.keys(window.posCart);
+    if (keys.length === 0) {
+        alert("Please add at least one dish to create an order!");
+        return;
+    }
+
+    const tableNo = document.getElementById('posTableSelect')?.value || '';
+    const custName = (document.getElementById('posCustNameInput')?.value || '').trim();
+    const custPhone = (document.getElementById('posCustPhoneInput')?.value || '').trim();
+    const notes = (document.getElementById('posChefNotesInput')?.value || '').trim();
+    const payState = document.getElementById('posPaymentStateSelect')?.value || 'unpaid';
+    const autoKot = document.getElementById('posAutoKotCheck')?.checked === true;
+
+    if (window.posOrderType === 'Dine-in' && !tableNo) {
+        alert("Please select a Table Number for Dine-in order!");
+        return;
+    }
+    if (window.posOrderType === 'Takeaway' && !custName) {
+        alert("Please enter Customer Name for Parcel / Takeaway order!");
+        return;
+    }
+
+    const orderItems = [];
+    let subTotal = 0;
+    keys.forEach(k => {
+        const it = window.posCart[k];
+        orderItems.push({
+            id: it.id,
+            name: it.name,
+            price: Number(it.price),
+            variant: it.variant || '',
+            qty: Number(it.qty)
+        });
+        subTotal += it.price * it.qty;
+    });
+
+    const gstPct = Number((window.merchantTaxSettings || {}).gstPercent) || 0;
+    const gstAmt = gstPct > 0 ? Math.round((subTotal * gstPct) / 100) : 0;
+    const grandTotal = subTotal + gstAmt;
+
+    const isPaid = payState === 'cash' || payState === 'upi';
+    const paymentMethod = payState === 'upi' ? 'UPI' : 'Cash';
+
+    const btn = document.getElementById('btnSubmitPosOrder');
+    if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<i class="ph-bold ph-spinner ph-spin"></i> Creating Order...';
+    }
+
+    try {
+        const docRef = await addDoc(collection(db, "orders"), {
+            restaurantId: window.currentRestaurantId,
+            orderType: window.posOrderType,
+            tableNumber: window.posOrderType === 'Dine-in' ? String(tableNo) : 'N/A',
+            customerName: custName || 'Walk-in Guest',
+            customerPhone: custPhone || 'N/A',
+            chefNotes: notes || 'None',
+            items: orderItems,
+            subTotal: Number(subTotal),
+            gstPercent: Number(gstPct),
+            gstAmount: Number(gstAmt),
+            totalAmount: Number(grandTotal),
+            status: 'Accepted',
+            isPaid: isPaid,
+            paymentMethod: paymentMethod,
+            source: 'POS',
+            timestamp: new Date()
+        });
+
+        window.closeQuickPosModal();
+        if (typeof window.switchView === 'function') {
+            window.switchView('live-orders');
+            if (typeof window.switchLiveOrderTab === 'function') window.switchLiveOrderTab('kitchen');
+        }
+
+        if (autoKot && typeof window.printKOT === 'function') {
+            setTimeout(() => window.printKOT(docRef.id), 450);
+        }
+    } catch (e) {
+        alert("Failed to create POS order: " + e.message);
+    } finally {
+        if (btn) {
+            btn.disabled = false;
+            btn.innerHTML = '<i class="ph-bold ph-check-circle" style="font-size: 18px;"></i> Send to Kitchen & Save Order';
+        }
+    }
+};
