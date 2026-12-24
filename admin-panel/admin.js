@@ -6009,3 +6009,194 @@ setInterval(() => {
     injectAllTablesPrintToolbar();
     window.renderOwnerSetupChecklist();
 }, 1200);
+
+// =======================================================
+// 👨‍🍳 KITCHEN DISPLAY SCREEN (KDS) — CHEF-ONLY MODE
+// =======================================================
+window.kdsModeActive = false;
+
+window.getKdsPin = () => {
+    const restId = window.currentRestaurantId || 'default';
+    return localStorage.getItem(`qrio_kds_pin_${restId}`) || '1234';
+};
+
+window.enterKitchenKdsMode = () => {
+    window.kdsModeActive = true;
+    let overlay = document.getElementById('qrioKdsOverlay');
+    if (!overlay) {
+        overlay = document.createElement('div');
+        overlay.id = 'qrioKdsOverlay';
+        overlay.style.cssText = 'position:fixed; inset:0; background:#0b0f19; color:#ffffff; z-index:9999995; display:flex; flex-direction:column; font-family:"Poppins",sans-serif; overflow:hidden;';
+        document.body.appendChild(overlay);
+    }
+    overlay.style.display = 'flex';
+    window.renderKitchenKdsBoard();
+};
+
+window.exitKitchenKdsMode = () => {
+    const expectedPin = window.getKdsPin();
+    const entered = prompt(`Enter 4-Digit Kitchen Exit PIN (Default: ${expectedPin}):`);
+    if (entered === null) return;
+    if (entered.trim() !== expectedPin) {
+        alert("Incorrect Kitchen PIN!");
+        return;
+    }
+    window.kdsModeActive = false;
+    const overlay = document.getElementById('qrioKdsOverlay');
+    if (overlay) overlay.style.display = 'none';
+};
+
+window.changeKitchenKdsPin = () => {
+    const currentPin = window.getKdsPin();
+    const check = prompt("Enter current Kitchen PIN:");
+    if (check === null) return;
+    if (check.trim() !== currentPin) {
+        alert("Current PIN galat hai!");
+        return;
+    }
+    const nextPin = prompt("Enter new 4-digit Kitchen PIN:");
+    if (!nextPin || !/^\d{4}$/.test(nextPin.trim())) {
+        alert("Please enter a valid 4-digit number (e.g. 4321)!");
+        return;
+    }
+    const restId = window.currentRestaurantId || 'default';
+    localStorage.setItem(`qrio_kds_pin_${restId}`, nextPin.trim());
+    alert("Kitchen Exit PIN updated!");
+};
+
+window.updateKdsOrderStatus = async (orderId, nextStatus) => {
+    try {
+        await updateDoc(doc(db, "orders", orderId), { status: nextStatus });
+        setTimeout(() => window.renderKitchenKdsBoard(), 200);
+    } catch (e) {
+        alert("Status update failed: " + e.message);
+    }
+};
+
+window.renderKitchenKdsBoard = () => {
+    if (!window.kdsModeActive) return;
+    const overlay = document.getElementById('qrioKdsOverlay');
+    if (!overlay) return;
+
+    const hotelName = (window.getLoggedInRestaurantName ? window.getLoggedInRestaurantName() : '') ||
+        localStorage.getItem('crave_hotel_name_cache') || 'Kitchen Display';
+
+    const orders = (window.allOrdersMaster || []).filter(o =>
+        ['New', 'Accepted', 'Preparing'].includes(o.status)
+    ).sort((a, b) => {
+        const tA = a.timestamp && typeof a.timestamp.toMillis === 'function' ? a.timestamp.toMillis() : 0;
+        const tB = b.timestamp && typeof b.timestamp.toMillis === 'function' ? b.timestamp.toMillis() : 0;
+        return tA - tB; // Oldest order first (FIFO for kitchen)
+    });
+
+    const newCount = orders.filter(o => o.status === 'New').length;
+    const cookingCount = orders.filter(o => o.status === 'Accepted' || o.status === 'Preparing').length;
+
+    const cardsHtml = orders.length === 0
+        ? `<div style="grid-column:1 / -1; text-align:center; padding:80px 20px; color:#64748b;">
+               <i class="ph-duotone ph-cooking-pot" style="font-size:64px; color:#00d084; display:block; margin-bottom:12px;"></i>
+               <h2 style="margin:0 0 6px 0; font-size:22px; color:#f8fafc;">Kitchen Clear! No Pending Orders</h2>
+               <p style="margin:0; font-size:13px;">New customer & POS orders will appear here automatically with sound alert.</p>
+           </div>`
+        : orders.map(o => {
+            const isNew = o.status === 'New';
+            const shortId = (o.docId || '').slice(-4).toUpperCase();
+            const isTakeaway = (o.orderType || '').toLowerCase() === 'takeaway';
+            const badgeTitle = isTakeaway ? '🛍️ PARCEL / TAKEAWAY' : `🍽️ TABLE #${o.tableNumber || '?'}`;
+
+            const createdMs = o.timestamp && typeof o.timestamp.toMillis === 'function' ? o.timestamp.toMillis() : Date.now();
+            const minsAgo = Math.max(0, Math.floor((Date.now() - createdMs) / 60000));
+            const isLate = minsAgo >= 15;
+
+            const itemsListHtml = (o.items || []).map(it => {
+                const cleanVar = (it.variant || '').replace(/^\(|\)$/g, '').trim();
+                const varBadge = cleanVar ? `<span style="background:rgba(255,107,0,0.22); color:#fb923c; padding:2px 7px; border-radius:6px; font-size:12px; margin-left:6px;">${cleanVar}</span>` : '';
+                return `
+                    <div style="display:flex; align-items:center; gap:10px; padding:8px 0; border-bottom:1px solid rgba(255,255,255,0.08); font-size:16px; font-weight:700;">
+                        <span style="background:#FF6B00; color:#fff; min-width:30px; height:30px; border-radius:8px; display:inline-flex; align-items:center; justify-content:center; font-size:15px; font-weight:900;">${it.qty}×</span>
+                        <span style="color:#f8fafc; line-height:1.3;">${it.name}${varBadge}</span>
+                    </div>`;
+            }).join('');
+
+            const hasNotes = o.chefNotes && o.chefNotes !== 'None' && o.chefNotes.trim() !== '';
+            const notesHtml = hasNotes
+                ? `<div style="background:rgba(245,158,11,0.16); border:1px dashed #f59e0b; color:#fcd34d; padding:9px 11px; border-radius:10px; font-size:13px; font-weight:700; margin-top:10px;">
+                       ⚠️ Note: ${o.chefNotes}
+                   </div>`
+                : '';
+
+            const actionBtnHtml = isNew
+                ? `<div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:14px;">
+                       <button type="button" onclick="updateKdsOrderStatus('${o.docId}', 'Preparing')" style="background:#2563eb; color:#fff; border:none; padding:13px 10px; border-radius:12px; font-family:'Poppins',sans-serif; font-size:13.5px; font-weight:800; cursor:pointer;">🔥 Start Cooking</button>
+                       <button type="button" onclick="updateKdsOrderStatus('${o.docId}', 'Ready')" style="background:#16a34a; color:#fff; border:none; padding:13px 10px; border-radius:12px; font-family:'Poppins',sans-serif; font-size:13.5px; font-weight:800; cursor:pointer;">✅ Mark Ready</button>
+                   </div>`
+                : `<button type="button" onclick="updateKdsOrderStatus('${o.docId}', 'Ready')" style="width:100%; margin-top:14px; background:linear-gradient(135deg, #16a34a, #15803d); color:#fff; border:none; padding:14px; border-radius:12px; font-family:'Poppins',sans-serif; font-size:14.5px; font-weight:800; cursor:pointer; box-shadow:0 6px 18px rgba(22,163,74,0.35);">
+                       ✅ Food Ready to Serve
+                   </button>`;
+
+            return `
+                <div style="background:#131a2a; border:2px solid ${isNew ? '#FF6B00' : '#2563eb'}; border-radius:18px; padding:16px; display:flex; flex-direction:column; justify-content:space-between;">
+                    <div>
+                        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px;">
+                            <span style="background:${isNew ? '#FF6B00' : '#2563eb'}; color:#fff; font-size:13px; font-weight:900; padding:5px 12px; border-radius:9px;">${badgeTitle}</span>
+                            <span style="background:${isLate ? 'rgba(239,68,68,0.2)' : 'rgba(255,255,255,0.08)'}; color:${isLate ? '#f87171' : '#cbd5e1'}; font-size:12px; font-weight:800; padding:4px 10px; border-radius:8px;">
+                                #${shortId} • ${minsAgo}m ago
+                            </span>
+                        </div>
+                        <div>${itemsListHtml}</div>
+                        ${notesHtml}
+                    </div>
+                    ${actionBtnHtml}
+                </div>`;
+        }).join('');
+
+    overlay.innerHTML = `
+        <div style="background:#111827; border-bottom:1px solid rgba(255,255,255,0.1); padding:14px 20px; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px; flex-shrink:0;">
+            <div style="display:flex; align-items:center; gap:12px;">
+                <div style="width:40px; height:40px; border-radius:12px; background:rgba(255,107,0,0.2); color:#FF6B00; display:flex; align-items:center; justify-content:center; font-size:22px;">
+                    <i class="ph-fill ph-cooking-pot"></i>
+                </div>
+                <div>
+                    <h2 style="margin:0; font-size:17px; font-weight:800; color:#fff;">${hotelName} — Kitchen Display (KDS)</h2>
+                    <span style="font-size:12px; color:#94a3b8; font-weight:600;">
+                        🟠 New: <strong style="color:#fb923c;">${newCount}</strong> &nbsp;•&nbsp; 🔵 Cooking: <strong style="color:#60a5fa;">${cookingCount}</strong>
+                    </span>
+                </div>
+            </div>
+
+            <div style="display:flex; align-items:center; gap:8px;">
+                <button type="button" onclick="changeKitchenKdsPin()" style="background:rgba(255,255,255,0.08); color:#cbd5e1; border:1px solid rgba(255,255,255,0.15); padding:9px 12px; border-radius:10px; font-family:'Poppins',sans-serif; font-size:12px; font-weight:700; cursor:pointer;">🔑 Set PIN</button>
+                <button type="button" onclick="exitKitchenKdsMode()" style="background:#ef4444; color:#fff; border:none; padding:9px 15px; border-radius:10px; font-family:'Poppins',sans-serif; font-size:12.5px; font-weight:800; cursor:pointer; display:inline-flex; align-items:center; gap:6px;">
+                    <i class="ph-bold ph-lock-key-open"></i> Exit KDS
+                </button>
+            </div>
+        </div>
+
+        <div style="flex:1; overflow-y:auto; padding:18px; display:grid; grid-template-columns:repeat(auto-fill, minmax(300px, 1fr)); gap:16px; align-content:start;">
+            ${cardsHtml}
+        </div>
+    `;
+};
+
+function injectKitchenKdsHeaderButton() {
+    const posBtn = document.getElementById('quickPosHeaderBtn');
+    if (!posBtn || !posBtn.parentElement) return;
+    if (document.getElementById('kitchenKdsHeaderBtn')) return;
+
+    const kdsBtn = document.createElement('button');
+    kdsBtn.id = 'kitchenKdsHeaderBtn';
+    kdsBtn.type = 'button';
+    kdsBtn.onclick = () => window.enterKitchenKdsMode();
+    kdsBtn.style.cssText = 'background:#0f172a; color:#ffffff; border:none; padding:10px 14px; border-radius:10px; font-weight:800; cursor:pointer; display:inline-flex; align-items:center; gap:6px; font-size:13px; box-shadow:0 4px 12px rgba(15,23,42,0.22);';
+    kdsBtn.innerHTML = '<i class="ph-bold ph-cooking-pot" style="font-size:17px; color:#fb923c;"></i> <span class="hide-mobile">Kitchen KDS</span>';
+    posBtn.after(kdsBtn);
+}
+
+setInterval(() => {
+    injectKitchenKdsHeaderButton();
+    if (window.kdsModeActive) window.renderKitchenKdsBoard();
+}, 1500);
+
+if (new URLSearchParams(window.location.search).get('kds') === 'true') {
+    setTimeout(() => window.enterKitchenKdsMode(), 900);
+}
