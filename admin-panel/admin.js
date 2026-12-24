@@ -934,7 +934,8 @@ window.initAdminData = function() {
             if (!isPaid && data.paymentPending === true) {
                 paidBadgeHTML = `<span style="background:#fef3c7; color:#b45309; border:1px solid #f59e0b; padding:4px 10px; border-radius:20px; font-size:10.5px; font-weight:800; display:inline-flex; align-items:center; gap:4px;"><i class="ph-bold ph-spinner ph-spin"></i> VERIFY UPI</span>`;
             } else if (isPaid) {
-                paidBadgeHTML = `<button type="button" onclick="toggleOrderPayment('${data.docId}', true, event)" style="background:#16a34a; color:#ffffff; border:none; padding:4px 11px; border-radius:20px; font-size:10.5px; font-weight:800; cursor:pointer; display:inline-flex; align-items:center; gap:4px;"><i class="ph-fill ph-credit-card"></i> PAID</button>`;
+                const modeLabel = (data.paymentMethod || '').toUpperCase() === 'UPI' ? ' • UPI' : ' • CASH';
+                paidBadgeHTML = `<button type="button" onclick="toggleOrderPayment('${data.docId}', true, event)" style="background:#16a34a; color:#ffffff; border:none; padding:4px 11px; border-radius:20px; font-size:10.5px; font-weight:800; cursor:pointer; display:inline-flex; align-items:center; gap:4px;"><i class="ph-fill ph-credit-card"></i> PAID${modeLabel}</button>`;
             } else {
                 paidBadgeHTML = `<button type="button" onclick="toggleOrderPayment('${data.docId}', false, event)" style="background:#ef4444; color:#ffffff; border:none; padding:4px 11px; border-radius:20px; font-size:10.5px; font-weight:800; cursor:pointer; display:inline-flex; align-items:center; gap:4px;"><i class="ph-fill ph-credit-card"></i> UNPAID</button>`;
             }
@@ -1230,67 +1231,118 @@ window.initAdminData = function() {
     });
 };
 
+window.openPaymentModePicker = ({ title = 'Select Payment Mode', amountText = '', onSelect }) => {
+    const existing = document.getElementById('qrioPayModeOverlay');
+    if (existing) existing.remove();
+
+    const overlay = document.createElement('div');
+    overlay.id = 'qrioPayModeOverlay';
+    overlay.style.cssText = 'position:fixed; inset:0; background:rgba(15,23,42,0.62); backdrop-filter:blur(5px); z-index:9999999; display:flex; align-items:center; justify-content:center; padding:16px; animation:modalPop 0.2s ease-out;';
+    overlay.onclick = (e) => { if (e.target === overlay) overlay.remove(); };
+
+    overlay.innerHTML = `
+        <div style="background:#ffffff; width:360px; max-width:92vw; border-radius:22px; padding:24px 20px; text-align:center; box-shadow:0 25px 60px rgba(0,0,0,0.32); font-family:'Poppins',sans-serif;">
+            <div style="width:54px; height:54px; border-radius:50%; background:#dcfce7; color:#16a34a; display:flex; align-items:center; justify-content:center; font-size:28px; margin:0 auto 12px auto;">
+                <i class="ph-fill ph-wallet"></i>
+            </div>
+            <h3 style="margin:0 0 6px 0; font-size:18px; font-weight:800; color:#0f172a;">${title}</h3>
+            <p style="margin:0 0 18px 0; font-size:13px; font-weight:600; color:#475569;">${amountText ? `Amount: <strong style="color:#16a34a;">${amountText}</strong> • ` : ''}How did the customer pay?</p>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:12px;">
+                <button type="button" id="qrioPickCashBtn" style="padding:14px 10px; border-radius:14px; border:1.5px solid #a7f3d0; background:#ecfdf5; color:#047857; font-family:'Poppins',sans-serif; font-size:14px; font-weight:800; cursor:pointer; display:flex; flex-direction:column; align-items:center; gap:5px;">
+                    <i class="ph-fill ph-money" style="font-size:24px;"></i> Cash
+                </button>
+                <button type="button" id="qrioPickUpiBtn" style="padding:14px 10px; border-radius:14px; border:1.5px solid #bfdbfe; background:#eff6ff; color:#1d4ed8; font-family:'Poppins',sans-serif; font-size:14px; font-weight:800; cursor:pointer; display:flex; flex-direction:column; align-items:center; gap:5px;">
+                    <i class="ph-fill ph-qr-code" style="font-size:24px;"></i> UPI / Online
+                </button>
+            </div>
+            <button type="button" onclick="document.getElementById('qrioPayModeOverlay').remove()" style="width:100%; padding:10px; border-radius:10px; border:none; background:#f1f5f9; color:#475569; font-family:'Poppins',sans-serif; font-size:12.5px; font-weight:700; cursor:pointer;">Cancel</button>
+        </div>
+    `;
+
+    document.body.appendChild(overlay);
+    document.getElementById('qrioPickCashBtn').onclick = () => { overlay.remove(); onSelect('Cash'); };
+    document.getElementById('qrioPickUpiBtn').onclick = () => { overlay.remove(); onSelect('UPI'); };
+};
+
 window.markUnpaidCardPaid = (orderId, btn, event) => {
     if (event) event.stopPropagation();
+    const targetOrder = (window.allOrdersMaster || []).find(o => o.docId === orderId);
     const card = btn ? btn.closest('.order-card') : null;
 
-    if (btn) {
-        btn.disabled = true;
-        btn.style.background = '#15803d';
-        btn.style.transform = 'scale(1.03)';
-        btn.innerHTML = '✅ PAID! Clearing...';
-    }
-
-    if (card) {
-        card.style.setProperty('border-color', '#22c55e', 'important');
-        card.style.setProperty('background', 'linear-gradient(180deg, #dcfce7 0%, #f0fdf4 100%)', 'important');
-        setTimeout(() => {
-            card.style.setProperty('transition', 'opacity 0.45s ease, transform 0.45s cubic-bezier(0.4, 0, 0.2, 1)', 'important');
-            card.style.setProperty('opacity', '0', 'important');
-            card.style.setProperty('transform', 'scale(0.86) translateY(-18px)', 'important');
-            card.style.setProperty('pointer-events', 'none', 'important');
-        }, 180);
-    }
-
-    setTimeout(async () => {
-        try {
-            await updateDoc(doc(db, "orders", orderId), {
-                isPaid: true,
-                paymentPending: false
-            });
-        } catch (e) {
-            alert("Payment update failed: " + e.message);
+    const finalizePaid = async (chosenMethod) => {
+        if (btn) {
+            btn.disabled = true;
+            btn.style.background = '#15803d';
+            btn.innerHTML = `✅ PAID (${chosenMethod})!`;
         }
-    }, 620);
+        if (card) {
+            card.style.setProperty('border-color', '#22c55e', 'important');
+            card.style.setProperty('background', 'linear-gradient(180deg, #dcfce7 0%, #f0fdf4 100%)', 'important');
+            setTimeout(() => {
+                card.style.setProperty('transition', 'opacity 0.4s ease, transform 0.4s ease', 'important');
+                card.style.setProperty('opacity', '0', 'important');
+                card.style.setProperty('transform', 'scale(0.88) translateY(-14px)', 'important');
+            }, 150);
+        }
+        setTimeout(async () => {
+            try {
+                await updateDoc(doc(db, "orders", orderId), {
+                    isPaid: true,
+                    paymentPending: false,
+                    paymentMethod: chosenMethod
+                });
+            } catch (e) {
+                alert("Payment update failed: " + e.message);
+            }
+        }, 480);
+    };
+
+    if (targetOrder && targetOrder.paymentPending === true) {
+        finalizePaid('UPI');
+        return;
+    }
+
+    window.openPaymentModePicker({
+        title: 'Mark Bill Paid',
+        amountText: targetOrder ? `₹${targetOrder.totalAmount}` : '',
+        onSelect: finalizePaid
+    });
 };
 
 window.toggleOrderPayment = (orderId, isCurrentlyPaid, event) => {
-    // 1. INSTANT SMOOTH UI ANIMATION (Bina Database wait kiye)
-    if (event && event.currentTarget) {
-        const btn = event.currentTarget;
-        const card = btn.closest('.order-card');
-        
-        if (!isCurrentlyPaid) {
-            btn.classList.add('paid-active');
-            btn.innerHTML = 'PAID';
-            if(card) card.classList.add('card-paid-done');
-        } else {
-            btn.classList.remove('paid-active');
-            btn.innerHTML = 'UNPAID';
-            if(card) card.classList.remove('card-paid-done');
-        }
-    }
+    if (event) event.stopPropagation();
+    const targetOrder = (window.allOrdersMaster || []).find(o => o.docId === orderId);
 
-    // 2. DELAY FIREBASE UPDATE (Taaki 400ms tak makkhan jaisi animation chal sake)
-    setTimeout(async () => {
-        try {
-            await updateDoc(doc(db, "orders", orderId), {
-                isPaid: !isCurrentlyPaid
-            });
-        } catch(e) {
-            alert("Payment status update failed: " + e.message);
-        }
-    }, 400); // 400ms matches exact CSS animation timing!
+    if (!isCurrentlyPaid) {
+        window.openPaymentModePicker({
+            title: 'Confirm Payment Received',
+            amountText: targetOrder ? `₹${targetOrder.totalAmount}` : '',
+            onSelect: async (chosenMethod) => {
+                try {
+                    await updateDoc(doc(db, "orders", orderId), {
+                        isPaid: true,
+                        paymentPending: false,
+                        paymentMethod: chosenMethod
+                    });
+                } catch (e) {
+                    alert("Payment status update failed: " + e.message);
+                }
+            }
+        });
+    } else {
+        window.qrioConfirm({
+            title: 'Mark as Unpaid?',
+            message: 'Are you sure you want to revert this order back to <b>UNPAID</b>?',
+            confirmText: 'Yes, Mark Unpaid'
+        }).then(async (ok) => {
+            if (!ok) return;
+            try {
+                await updateDoc(doc(db, "orders", orderId), { isPaid: false });
+            } catch (e) {
+                alert("Payment status update failed: " + e.message);
+            }
+        });
+    }
 };
 
 window.adminDietFilter = 'All';
@@ -2052,9 +2104,11 @@ window.renderPastOrdersList = () => {
         });
     }
 
-    // 3. Compute EOD Hisab-Kitab Stats before Status Pill narrowing
+    // 3. Compute EOD Hisab-Kitab Stats (Cash vs UPI Split) before Status Pill narrowing
     let totalOrdersCount = dateMatched.length;
     let totalSaleAmt = 0;
+    let cashCollectedAmt = 0;
+    let upiCollectedAmt = 0;
     let unpaidPendingAmt = 0;
     let cancelledCount = 0;
 
@@ -2065,16 +2119,35 @@ window.renderPastOrdersList = () => {
             cancelledCount++;
         } else {
             totalSaleAmt += amt;
-            if (!o.isPaid) unpaidPendingAmt += amt;
+            if (o.isPaid) {
+                const pm = (o.paymentMethod || '').toLowerCase();
+                if (pm === 'upi') upiCollectedAmt += amt;
+                else cashCollectedAmt += amt;
+            } else {
+                unpaidPendingAmt += amt;
+            }
         }
     });
 
+    window.latestEodSummary = {
+        totalOrdersCount,
+        totalSaleAmt,
+        cashCollectedAmt,
+        upiCollectedAmt,
+        unpaidPendingAmt,
+        cancelledCount
+    };
+
     const elOrders = document.getElementById('hist-stat-orders');
     const elRev = document.getElementById('hist-stat-revenue');
+    const elCash = document.getElementById('hist-stat-cash');
+    const elUpi = document.getElementById('hist-stat-upi');
     const elUnpaid = document.getElementById('hist-stat-unpaid');
     const elCanc = document.getElementById('hist-stat-cancelled');
     if (elOrders) elOrders.innerText = totalOrdersCount;
     if (elRev) elRev.innerText = '₹' + totalSaleAmt.toLocaleString('en-IN');
+    if (elCash) elCash.innerText = '₹' + cashCollectedAmt.toLocaleString('en-IN');
+    if (elUpi) elUpi.innerText = '₹' + upiCollectedAmt.toLocaleString('en-IN');
     if (elUnpaid) elUnpaid.innerText = '₹' + unpaidPendingAmt.toLocaleString('en-IN');
     if (elCanc) elCanc.innerText = cancelledCount;
 
@@ -2135,10 +2208,11 @@ window.renderPastOrdersList = () => {
             ? `<span style="background:#dc2626; color:#ffffff; padding:4px 11px; border-radius:20px; font-size:10.5px; font-weight:800; display:inline-flex; align-items:center; gap:4px;"><i class="ph-bold ph-x-circle"></i> CANCELLED</span>`
             : `<span style="background:#16a34a; color:#ffffff; padding:4px 11px; border-radius:20px; font-size:10.5px; font-weight:800; display:inline-flex; align-items:center; gap:4px;"><i class="ph-fill ph-check-circle"></i> SERVED</span>`;
 
+        const paidModeText = (data.paymentMethod || '').toUpperCase() === 'UPI' ? 'PAID • UPI' : 'PAID • CASH';
         const paymentPill = isCancelled
             ? `<span style="background:#f1f5f9; color:#64748b; padding:3px 10px; border-radius:20px; font-size:10.5px; font-weight:800; display:inline-flex; align-items:center; gap:4px;">VOID ORDER</span>`
             : (isPaid
-                ? `<span style="background:#dcfce7; color:#15803d; border:1px solid #86efac; padding:3px 10px; border-radius:20px; font-size:10.5px; font-weight:800; display:inline-flex; align-items:center; gap:4px;"><i class="ph-fill ph-credit-card"></i> PAID</span>`
+                ? `<span style="background:#dcfce7; color:#15803d; border:1px solid #86efac; padding:3px 10px; border-radius:20px; font-size:10.5px; font-weight:800; display:inline-flex; align-items:center; gap:4px;"><i class="ph-fill ph-credit-card"></i> ${paidModeText}</span>`
                 : `<span style="background:#fee2e2; color:#dc2626; border:1px solid #fca5a5; padding:3px 10px; border-radius:20px; font-size:10.5px; font-weight:800; display:inline-flex; align-items:center; gap:4px;"><i class="ph-fill ph-warning-circle"></i> UNPAID</span>`);
 
         const bigTitle = data.orderType === 'Takeaway' ? 'PARCEL' : `T-${String(data.tableNumber || '0').padStart(2, '0')}`;
@@ -3279,34 +3353,13 @@ window.forceClearTable = async (docIdsString) => {
 };
 
 // =======================================================
-// 💸 1-CLICK BILL SETTLEMENT (WITH CUSTOM PREMIUM POPUP)
+// 💸 1-CLICK BILL SETTLEMENT (CASH VS UPI SPLIT)
 // =======================================================
-window.settleTablePayment = (tableNum, method) => {
-    const existingModal = document.getElementById('paymentConfirmModal');
-    if(existingModal) existingModal.remove();
-
-    let modal = document.createElement('div');
-    modal.className = 'modal-overlay show';
-    modal.style.alignItems = 'center';
-    modal.style.zIndex = '999999';
-    modal.id = 'paymentConfirmModal';
-    
-    modal.innerHTML = `
-        <div class="modal-card" style="transform: none; margin: auto; max-width: 340px; text-align: center; border-radius: 24px; padding: 30px 20px; background: var(--bg-card, #ffffff); box-shadow: 0 20px 50px rgba(0,0,0,0.2);">
-            <div style="background: rgba(36, 150, 63, 0.1); width: 65px; height: 65px; border-radius: 50%; display: flex; justify-content: center; align-items: center; margin: 0 auto 15px auto;">
-                <i class="ph-bold ph-wallet" style="font-size: 32px; color: var(--success, #24963F);"></i>
-            </div>
-            <h3 style="margin-bottom: 10px; color: var(--text-main, #1C1C1E); font-weight: 800; font-size: 20px; font-family: 'Okra', sans-serif;">Confirm Payment</h3>
-            <p style="font-size: 13px; color: var(--text-sub, #757575); margin-bottom: 25px; font-weight: 500;">
-                Are you sure you want to collect payment for <b>Table ${tableNum}</b> via <b>${method}</b>?
-            </p>
-            <div style="display: flex; gap: 10px;">
-                <button onclick="document.getElementById('paymentConfirmModal').remove()" style="flex: 1; padding: 14px; border-radius: 12px; font-weight: 700; border: none; cursor: pointer; background: var(--input-bg, #f5f5f5); color: var(--text-main, #333); transition: 0.2s;">Cancel</button>
-                <button onclick="executeTablePayment(${tableNum}, '${method}')" style="flex: 1; padding: 14px; border-radius: 12px; font-weight: 700; border: none; cursor: pointer; background: var(--success, #24963F); color: white; box-shadow: 0 8px 20px rgba(36, 150, 63, 0.3); transition: 0.2s;">Yes, Confirm</button>
-            </div>
-        </div>
-    `;
-    document.body.appendChild(modal);
+window.settleTablePayment = (tableNum) => {
+    window.openPaymentModePicker({
+        title: `Settle Table ${tableNum}`,
+        onSelect: (chosenMethod) => window.executeTablePayment(tableNum, chosenMethod)
+    });
 };
 
 // =======================================================
@@ -3572,9 +3625,12 @@ window.switchTab = async (tabId, element = null) => {
                 const gstBox = document.getElementById('adminGstInput');
                 const gstinBox = document.getElementById('adminGstinInput');
 
+                const waBox = document.getElementById('adminOwnerWaInput');
                 if (upiBox && !upiBox.value && mData.upiId) upiBox.value = mData.upiId;
+                if (waBox && !waBox.value && mData.ownerWhatsApp) waBox.value = mData.ownerWhatsApp;
                 if (gstBox && mData.gstPercent !== undefined) gstBox.value = mData.gstPercent;
                 if (gstinBox && mData.gstin) gstinBox.value = mData.gstin;
+                window.merchantOwnerWhatsApp = mData.ownerWhatsApp || '';
                 window.merchantTaxSettings = {
                     gstPercent: Number(mData.gstPercent) || 0,
                     gstin: mData.gstin || ''
@@ -5072,4 +5128,82 @@ window.submitQuickPosOrder = async () => {
             btn.innerHTML = '<i class="ph-bold ph-check-circle" style="font-size: 18px;"></i> Send to Kitchen & Save Order';
         }
     }
+};
+// =======================================================
+// 📲 OWNER WHATSAPP & DAILY CLOSING (EOD) REPORT
+// =======================================================
+window.saveOwnerWhatsApp = async () => {
+    const rawWa = (document.getElementById('adminOwnerWaInput')?.value || '').replace(/\D/g, '');
+    const btn = document.getElementById('btnSaveOwnerWa');
+
+    if (rawWa.length < 10) {
+        alert("Please enter a valid 10 or 12 digit WhatsApp number!");
+        return;
+    }
+
+    const formattedWa = rawWa.length === 10 ? `91${rawWa}` : rawWa;
+    const originalText = btn ? btn.innerHTML : 'Save WhatsApp Number';
+    if (btn) { btn.disabled = true; btn.innerText = 'Saving...'; }
+
+    try {
+        const profile = await findLoggedInRestaurantDoc();
+        if (!profile) {
+            alert("Restaurant profile not found!");
+            return;
+        }
+        await updateDoc(doc(db, profile.colName, profile.docId), {
+            ownerWhatsApp: formattedWa
+        });
+        window.merchantOwnerWhatsApp = formattedWa;
+        if (btn) {
+            btn.innerHTML = '✓ Saved!';
+            setTimeout(() => { btn.innerHTML = originalText; btn.disabled = false; }, 2200);
+        }
+    } catch (e) {
+        alert("Failed to save WhatsApp number: " + e.message);
+        if (btn) { btn.innerHTML = originalText; btn.disabled = false; }
+    }
+};
+
+window.sendEodWhatsAppReport = () => {
+    const stats = window.latestEodSummary || {
+        totalOrdersCount: 0,
+        totalSaleAmt: 0,
+        cashCollectedAmt: 0,
+        upiCollectedAmt: 0,
+        unpaidPendingAmt: 0,
+        cancelledCount: 0
+    };
+
+    const hotelName = window.getLoggedInRestaurantName ? window.getLoggedInRestaurantName() : 'Restaurant';
+    const filterMap = {
+        today: `Today (${new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })})`,
+        yesterday: 'Yesterday',
+        week: 'Last 7 Days',
+        all: 'All-Time',
+        custom: window.historyCustomDate || 'Selected Date'
+    };
+    const periodLabel = filterMap[window.historyFilterType] || 'Today';
+
+    const msgLines = [
+        `📊 *${hotelName.toUpperCase()} — CLOSING REPORT*`,
+        `📅 Period: ${periodLabel}`,
+        `━━━━━━━━━━━━━━━━━━`,
+        `🧾 Total Orders: *${stats.totalOrdersCount}*`,
+        `💰 Total Sale: *₹${stats.totalSaleAmt.toLocaleString('en-IN')}*`,
+        `💵 Cash in Drawer: *₹${stats.cashCollectedAmt.toLocaleString('en-IN')}*`,
+        `📱 UPI / Bank: *₹${stats.upiCollectedAmt.toLocaleString('en-IN')}*`,
+        `⏳ Unpaid Pending: *₹${stats.unpaidPendingAmt.toLocaleString('en-IN')}*`,
+        `❌ Cancelled: *${stats.cancelledCount}*`,
+        `━━━━━━━━━━━━━━━━━━`,
+        `Generated via Qrio Restaurant OS`
+    ];
+
+    const encodedMsg = encodeURIComponent(msgLines.join('\n'));
+    const targetWa = (window.merchantOwnerWhatsApp || document.getElementById('adminOwnerWaInput')?.value || '').replace(/\D/g, '');
+    const waUrl = targetWa.length >= 10
+        ? `https://wa.me/${targetWa.length === 10 ? '91' + targetWa : targetWa}?text=${encodedMsg}`
+        : `https://wa.me/?text=${encodedMsg}`;
+
+    window.open(waUrl, '_blank');
 };
