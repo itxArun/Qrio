@@ -442,23 +442,113 @@ window.toggleNotif = () => {
 };
 
 // ==========================================
-// ✏️ GOD MODE: EDIT & DELETE LOGIC
+// ✏️ GOD MODE: EDIT, PASSWORD RESET & PLAN CONTROL
 // ==========================================
 window.openEditModal = (dbId) => {
     const client = clientsData.find(c => c.dbId === dbId);
-    if(!client) return;
+    if (!client) return;
 
     document.getElementById('editClientId').value = client.dbId;
     document.getElementById('editName').value = client.name;
     document.getElementById('editCity').value = client.city;
     document.getElementById('editPlan').value = client.plan;
-    
+
+    const emailEl = document.getElementById('editOwnerEmailText');
+    if (emailEl) emailEl.innerText = client.email || 'No email saved';
+
+    const expEl = document.getElementById('editPlanExpiryText');
+    if (expEl) {
+        if (client.planExpiresAt) {
+            const expMs = typeof client.planExpiresAt.toMillis === 'function'
+                ? client.planExpiresAt.toMillis()
+                : new Date(client.planExpiresAt).getTime();
+            const daysLeft = Math.ceil((expMs - Date.now()) / (24 * 60 * 60 * 1000));
+            const dateStr = new Date(expMs).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+            expEl.innerText = daysLeft >= 0 ? `${daysLeft}d left (${dateStr})` : `Expired (${dateStr})`;
+            expEl.style.color = daysLeft >= 0 ? '#00d084' : '#ff3b30';
+        } else {
+            expEl.innerText = 'Standard Validity';
+            expEl.style.color = '#00d084';
+        }
+    }
+
     const statusSelect = document.getElementById('editStatus');
-    if(client.status === 'Active') statusSelect.value = 'Active';
-    else if(client.status === 'Trial Phase') statusSelect.value = 'Trial Phase';
+    if (client.status === 'Active') statusSelect.value = 'Active';
+    else if (client.status === 'Trial Phase') statusSelect.value = 'Trial Phase';
     else statusSelect.value = 'Deactivated';
 
     document.getElementById('editModal').style.display = 'flex';
+};
+
+window.copyEditedClientEmail = () => {
+    const emailTxt = (document.getElementById('editOwnerEmailText')?.innerText || '').trim();
+    if (!emailTxt || emailTxt === 'No email saved') {
+        showToast("Is client ki email saved nahi hai!", "error");
+        return;
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(emailTxt)
+            .then(() => showToast(`Copied: ${emailTxt} 📋`, "success"))
+            .catch(() => showToast(emailTxt, "success"));
+    }
+};
+
+window.sendClientPasswordReset = () => {
+    const dbId = document.getElementById('editClientId').value;
+    const client = clientsData.find(c => c.dbId === dbId);
+    if (!client || !client.email || !client.email.includes('@')) {
+        showToast("Valid owner email nahi mili!", "error");
+        return;
+    }
+
+    const btn = document.getElementById('btnSendClientPassReset');
+    if (btn) { btn.disabled = true; btn.innerText = "Sending Reset Link..."; }
+
+    auth.sendPasswordResetEmail(client.email.trim().toLowerCase())
+        .then(() => {
+            showToast(`Password reset link sent to ${client.email}! 🔑`, "success");
+        })
+        .catch((err) => {
+            showToast("Reset Error: " + err.message, "error");
+        })
+        .finally(() => {
+            if (btn) {
+                btn.disabled = false;
+                btn.innerHTML = '<i class="ph-bold ph-key"></i> Send Password Reset Link to Owner';
+            }
+        });
+};
+
+window.extendClientPlan = (daysToAdd) => {
+    const dbId = document.getElementById('editClientId').value;
+    const client = clientsData.find(c => c.dbId === dbId);
+    if (!client) return;
+
+    const nowMs = Date.now();
+    const currentExpMs = client.planExpiresAt
+        ? (typeof client.planExpiresAt.toMillis === 'function' ? client.planExpiresAt.toMillis() : new Date(client.planExpiresAt).getTime())
+        : nowMs;
+    const baseMs = Math.max(nowMs, currentExpMs);
+    const newExpiryDate = new Date(baseMs + daysToAdd * 24 * 60 * 60 * 1000);
+
+    const isTrial = daysToAdd === 14;
+    const newPlan = isTrial ? '14-Days Trial' : (daysToAdd >= 365 ? 'Premium (Yearly)' : 'Pro Plan (Monthly)');
+    const newStatus = isTrial ? 'Trial Phase' : 'Active';
+    const newBadge = isTrial ? 'trial-badge' : 'active-badge';
+
+    showToast(`Extending plan by +${daysToAdd} days... ⏳`, "success");
+
+    db.collection("merchants").doc(dbId).update({
+        plan: newPlan,
+        status: newStatus,
+        statusClass: newBadge,
+        planExpiresAt: firebase.firestore.Timestamp.fromDate(newExpiryDate)
+    }).then(() => {
+        showToast(`Plan extended by +${daysToAdd} days! 🚀`, "success");
+        closeEditModal();
+    }).catch((err) => {
+        showToast("Error: " + err.message, "error");
+    });
 };
 
 window.closeEditModal = () => {
@@ -532,7 +622,9 @@ const startClientsListener = () => {
                 id: data.restaurantId || data.id || 'QRIO-???',
                 name: data.restaurantName || data.name || 'Unknown',
                 ownerName: data.ownerName || '',
+                email: data.email || '',
                 phone: data.phone || '',
+                planExpiresAt: data.planExpiresAt || null,
                 city: data.city || 'N/A',
                 plan: data.plan || 'Free Tier',
                 status: statusVal,
@@ -756,6 +848,9 @@ window.saveNewClient = async () => {
             plan: planVal,
             status: initialStatus,
             statusClass: initialBadge,
+            planExpiresAt: firebase.firestore.Timestamp.fromDate(
+                new Date(Date.now() + (isTrial ? 14 : (planVal.toLowerCase().includes('year') ? 365 : 30)) * 24 * 60 * 60 * 1000)
+            ),
             createdAt: firebase.firestore.FieldValue.serverTimestamp()
         });
 
