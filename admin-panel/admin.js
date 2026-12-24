@@ -6467,22 +6467,31 @@ window.executeSmartAddTables = async () => {
 window.addNewTable = () => window.openSmartAddTableModal('bulk');
 
 // =======================================================
-// 🕒 PROFESSIONAL SMART RELATIVE & DATE-TIME FORMATTER
+// 🕒 UNIVERSAL SMART TIME ENGINE (ORDERS, TABLES & KDS)
 // =======================================================
-window.formatSmartOrderTime = (ts) => {
-    if (!ts) return 'Just now';
-    const d = typeof ts.toDate === 'function' ? ts.toDate() : new Date(ts);
-    const ms = d.getTime();
-    if (isNaN(ms)) return 'Just now';
+window.parseAnyTimestamp = (ts) => {
+    if (!ts) return null;
+    if (typeof ts.toDate === 'function') return ts.toDate();
+    if (typeof ts.seconds === 'number') return new Date(ts.seconds * 1000);
+    const d = new Date(ts);
+    return isNaN(d.getTime()) ? null : d;
+};
 
+window.formatSmartOrderTime = (ts, withAgoSuffix = true) => {
+    const d = window.parseAnyTimestamp(ts);
+    if (!d) return 'Just now';
+
+    const ms = d.getTime();
     const diffMins = Math.max(0, Math.floor((Date.now() - ms) / 60000));
+
     if (diffMins === 0) return 'Just now';
-    if (diffMins < 60) return `${diffMins}m ago`;
+    if (diffMins < 60) return withAgoSuffix ? `${diffMins}m ago` : `${diffMins}m`;
 
     if (diffMins < 1440) {
         const hrs = Math.floor(diffMins / 60);
         const rem = diffMins % 60;
-        return rem > 0 ? `${hrs}h ${rem}m ago` : `${hrs}h ago`;
+        const core = rem > 0 ? `${hrs}h ${rem}m` : `${hrs}h`;
+        return withAgoSuffix ? `${core} ago` : core;
     }
 
     const now = new Date();
@@ -6497,19 +6506,61 @@ window.formatSmartOrderTime = (ts) => {
     return `${dateStr}, ${timeStr}`;
 };
 
-function upgradeAllMinAgoBadges() {
+function normalizeDashboardTimeTextNodes() {
+    if (!document.body) return;
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null);
     let node;
-    while ((node = walker.nextNode())) {
-        const txt = node.nodeValue;
-        if (!txt || !/\b\d+\s*mins?\s*ago\b/i.test(txt)) continue;
 
-        node.nodeValue = txt.replace(/\b(\d+)\s*mins?\s*ago\b/gi, (_, rawMins) => {
-            const mins = parseInt(rawMins, 10);
-            if (isNaN(mins)) return `${rawMins}m ago`;
-            return window.formatSmartOrderTime(new Date(Date.now() - mins * 60000));
-        });
+    while ((node = walker.nextNode())) {
+        const parentTag = node.parentElement ? node.parentElement.tagName : '';
+        if (parentTag === 'SCRIPT' || parentTag === 'STYLE' || parentTag === 'INPUT' || parentTag === 'TEXTAREA') continue;
+
+        const txt = node.nodeValue;
+        if (!txt) continue;
+
+        let updated = txt;
+
+        // 1. Convert "28535 min ago" / "45 mins ago" / "0 min ago"
+        if (/\b\d+\s*(?:mins?|minutes?)\s*ago\b/i.test(updated)) {
+            updated = updated.replace(/\b(\d+)\s*(?:mins?|minutes?)\s*ago\b/gi, (_, rawMins) => {
+                const mins = parseInt(rawMins, 10);
+                if (isNaN(mins)) return _;
+                return window.formatSmartOrderTime(new Date(Date.now() - mins * 60000), true);
+            });
+        }
+
+        // 2. Convert Table duration "2775h 16m" / "475h 46m" / "0h 12m"
+        if (/\b\d+\s*h\s*\d+\s*m\b/i.test(updated)) {
+            updated = updated.replace(/\b(\d+)\s*h\s*(\d+)\s*m\b/gi, (_, rawHrs, rawMins) => {
+                const hrs = parseInt(rawHrs, 10);
+                const mins = parseInt(rawMins, 10);
+                if (isNaN(hrs) || isNaN(mins)) return _;
+                const totalMins = (hrs * 60) + mins;
+                if (totalMins === 0) return 'Just now';
+                if (hrs === 0) return `${mins}m`;
+                if (hrs < 24) return `${hrs}h ${mins}m`;
+                return window.formatSmartOrderTime(new Date(Date.now() - totalMins * 60000), false);
+            });
+        }
+
+        // 3. Convert "72 hrs ago" / "120 hours ago"
+        if (/\b\d+\s*(?:hrs?|hours?)\s*ago\b/i.test(updated)) {
+            updated = updated.replace(/\b(\d+)\s*(?:hrs?|hours?)\s*ago\b/gi, (_, rawHrs) => {
+                const hrs = parseInt(rawHrs, 10);
+                if (isNaN(hrs)) return _;
+                return window.formatSmartOrderTime(new Date(Date.now() - hrs * 3600000), true);
+            });
+        }
+
+        if (updated !== txt) {
+            node.nodeValue = updated;
+        }
     }
 }
 
-setInterval(upgradeAllMinAgoBadges, 600);
+// Instant DOM observer + periodic sync so no raw minutes or 2000h+ badges ever flicker
+const qrioTimeObserver = new MutationObserver(() => normalizeDashboardTimeTextNodes());
+if (document.body) {
+    qrioTimeObserver.observe(document.body, { childList: true, subtree: true, characterData: true });
+}
+setInterval(normalizeDashboardTimeTextNodes, 500);
