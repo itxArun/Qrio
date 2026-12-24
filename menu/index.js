@@ -1,7 +1,7 @@
 import { APIService } from './core/db-adapter.js';
 import { initSession, getSessionData } from './core/session.js';
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js";
-import { getFirestore, collection, onSnapshot, addDoc, getDocs, getDoc, query, orderBy, limit, doc, updateDoc, where } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
+import { getFirestore, collection, onSnapshot, addDoc, getDocs, getDoc, setDoc, deleteDoc, query, orderBy, limit, doc, updateDoc, where } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
 
 const firebaseConfig = {
     apiKey: "AIzaSyDHfU0QaryYKy7zfhFXQdMEqh1KdIApNXY",
@@ -50,6 +50,7 @@ const STORAGE_KEYS = {
     hotelName: `${REST_KEY}_hotel_name`,
     lockedTable: `${REST_KEY}_locked_table`,
     dinerProfile: `${REST_KEY}_diner_profile`,
+    groupMember: `${REST_KEY}_group_member`,
     favs: `${REST_KEY}_favs`,
     cart: `${REST_KEY}_cart`,
     orders: `${REST_KEY}_active_orders`,
@@ -421,17 +422,20 @@ window.loadDishFromFav = (id) => {
 
 window.quickAddFav = (id) => {
     const dish = window.allDishes.find(d => d.id === id);
-    if (dish) {
-        const key = `${dish.id}_full`;
-        if (window.cart[key]) window.cart[key].qty++;
-        else window.cart[key] = { id: dish.id, name: dish.name, price: Number(dish.price) || 0, variant: '', qty: 1 };
-        window.saveCart();
-        window.triggerHapticPop();
-        window.showToast("Added to Cart!");
-        window.updateGlobalCartUI();
-        window.applyFilters();
-        if (window.currentDish && window.currentDish.id === id) window.checkCartForCurrentDish();
+    if (!dish) return;
+    if (window.isGroupCartActive && window.isGroupCartActive()) {
+        window.groupCartAddItem(dish, 'full');
+        return;
     }
+    const key = `${dish.id}_full`;
+    if (window.cart[key]) window.cart[key].qty++;
+    else window.cart[key] = { id: dish.id, name: dish.name, price: Number(dish.price) || 0, variant: '', qty: 1 };
+    window.saveCart();
+    window.triggerHapticPop();
+    window.showToast("Added to Cart!");
+    window.updateGlobalCartUI();
+    window.applyFilters();
+    if (window.currentDish && window.currentDish.id === id) window.checkCartForCurrentDish();
 };
 
 // ==========================================
@@ -1110,6 +1114,10 @@ window.quickAddFromCard = (dishId, e) => {
     const dish = window.allDishes.find(d => d.id === dishId);
     if (!dish) return;
     const selectedVar = window.cardSelectedVariant[dishId] || 'full';
+    if (window.isGroupCartActive && window.isGroupCartActive()) {
+        window.groupCartAddItem(dish, selectedVar, e);
+        return;
+    }
     const price = getPriceForVariant(dish, selectedVar);
     const variantText = getVariantLabel(selectedVar);
     const key = `${dish.id}_${selectedVar}`;
@@ -1348,6 +1356,10 @@ window.checkCartForCurrentDish = () => {
 };
 
 window.addCurrentToCart = (e) => {
+    if (window.isGroupCartActive && window.isGroupCartActive()) {
+        window.groupCartAddItem(window.currentDish, window.currentVariant, e);
+        return;
+    }
     const key = window.getCartKey();
     const price = getPriceForVariant(window.currentDish, window.currentVariant);
     const variantText = getVariantLabel(window.currentVariant);
@@ -1367,6 +1379,10 @@ window.changeCurrentQty = (delta) => {
 };
 
 window.changeCartQty = (key, delta) => {
+    if (window.isGroupCartActive && window.isGroupCartActive()) {
+        window.groupCartChangeQtyByKey(key, delta);
+        return;
+    }
     if (window.cart[key]) {
         window.cart[key].qty += delta;
         if (window.cart[key].qty <= 0) delete window.cart[key];
@@ -1520,6 +1536,11 @@ window.renderCartModal = () => {
     if (!list) return;
     list.innerHTML = '';
 
+    const isGroupActive = Boolean(window.isGroupCartActive && window.isGroupCartActive());
+    if (typeof window.renderGroupCartBannerHtml === 'function') {
+        list.innerHTML += window.renderGroupCartBannerHtml();
+    }
+
     const roundCount = Number(window.todayValidOrdersCount) || 0;
     const lockedTbl = document.getElementById('tableNumber')?.value?.trim();
     if (roundCount > 0 && window.currentOrderType === 'Dine-in') {
@@ -1530,29 +1551,71 @@ window.renderCartModal = () => {
                 <span>Adding to ${tblTxt} Running Tab (Order #${roundCount + 1})</span>
             </div>`;
     }
+
     let isEmpty = true;
 
-    for (let key in window.cart) {
-        isEmpty = false;
-        const item = window.cart[key];
-        list.innerHTML += `
-        <div class="swipe-wrap">
-            <div class="swipe-content">
-                <div class="cart-item-info">
-                    <b style="color:var(--text-main); font-size:14px; font-weight:700; letter-spacing:-0.3px;">${item.name}</b>
-                    <span style="font-size:12px; color:var(--primary); font-weight:700;">${item.variant}</span>
-                    <div style="font-weight:600; color:var(--text-sub); margin-top:5px;">₹${item.price} x ${item.qty} = <strong style="color:var(--text-main);">₹${item.price * item.qty}</strong></div>
+    if (isGroupActive) {
+        const gItems = (window.groupCartDoc && Array.isArray(window.groupCartDoc.items)) ? window.groupCartDoc.items : [];
+        const me = window.getGroupMemberProfile();
+        const isHost = window.groupCartDoc && window.groupCartDoc.hostId === me.id;
+
+        gItems.forEach(item => {
+            isEmpty = false;
+            const isMine = item.addedById === me.id;
+            const canRemove = isMine || isHost;
+            const badgeBg = isMine ? 'rgba(22, 163, 74, 0.12)' : 'rgba(37, 99, 235, 0.12)';
+            const badgeColor = isMine ? 'var(--green)' : '#2563EB';
+            const whoTag = isMine ? `${item.addedByName} (You)` : item.addedByName;
+
+            list.innerHTML += `
+            <div class="swipe-wrap">
+                <div class="swipe-content">
+                    <div class="cart-item-info">
+                        <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:3px;">
+                            <b style="color:var(--text-main); font-size:14px; font-weight:700; letter-spacing:-0.3px;">${item.name}</b>
+                            <span style="font-size:11px; color:var(--primary); font-weight:700;">${item.variant || ''}</span>
+                        </div>
+                        <span style="display:inline-flex; align-items:center; gap:4px; background:${badgeBg}; color:${badgeColor}; padding:2px 8px; border-radius:20px; font-size:10.5px; font-weight:800;">
+                            <i class="ph-fill ph-user"></i> ${whoTag}
+                        </span>
+                        <div style="font-weight:600; color:var(--text-sub); margin-top:5px;">₹${item.price} x ${item.qty} = <strong style="color:var(--text-main);">₹${item.price * item.qty}</strong></div>
+                    </div>
+                    <div class="cart-item-qty">
+                        <button type="button" onclick="groupCartChangeItemUid('${item.uid}', -1)" style="opacity:${canRemove ? '1' : '0.4'};"><i class="ph-bold ph-minus"></i></button>
+                        <span style="min-width:15px; text-align:center;">${item.qty}</span>
+                        <button type="button" onclick="groupCartChangeItemUid('${item.uid}', 1)"><i class="ph-bold ph-plus"></i></button>
+                    </div>
                 </div>
-                <div class="cart-item-qty">
-                    <button type="button" onclick="changeCartQty('${key}', -1)"><i class="ph-bold ph-minus"></i></button>
-                    <span style="min-width:15px; text-align:center;">${item.qty}</span>
-                    <button type="button" onclick="changeCartQty('${key}', 1)"><i class="ph-bold ph-plus"></i></button>
+                <div class="swipe-action" onclick="groupCartDeleteItemUid('${item.uid}')"><i class="ph-bold ph-trash"></i></div>
+            </div>`;
+        });
+
+        if (isEmpty) {
+            list.innerHTML += '<div style="text-align:center; padding:24px 0;"><i class="ph-fill ph-users-three" style="font-size:40px; color:var(--primary); opacity:0.45; margin-bottom:8px;"></i><p style="color:var(--text-sub); font-weight:600; margin:0; font-size:13px;">Group Cart is ready! Anyone on this table can tap + on dishes.</p></div>';
+        }
+    } else {
+        for (let key in window.cart) {
+            isEmpty = false;
+            const item = window.cart[key];
+            list.innerHTML += `
+            <div class="swipe-wrap">
+                <div class="swipe-content">
+                    <div class="cart-item-info">
+                        <b style="color:var(--text-main); font-size:14px; font-weight:700; letter-spacing:-0.3px;">${item.name}</b>
+                        <span style="font-size:12px; color:var(--primary); font-weight:700;">${item.variant}</span>
+                        <div style="font-weight:600; color:var(--text-sub); margin-top:5px;">₹${item.price} x ${item.qty} = <strong style="color:var(--text-main);">₹${item.price * item.qty}</strong></div>
+                    </div>
+                    <div class="cart-item-qty">
+                        <button type="button" onclick="changeCartQty('${key}', -1)"><i class="ph-bold ph-minus"></i></button>
+                        <span style="min-width:15px; text-align:center;">${item.qty}</span>
+                        <button type="button" onclick="changeCartQty('${key}', 1)"><i class="ph-bold ph-plus"></i></button>
+                    </div>
                 </div>
-            </div>
-            <div class="swipe-action" onclick="deleteCartItem('${key}')"><i class="ph-bold ph-trash"></i></div>
-        </div>`;
+                <div class="swipe-action" onclick="deleteCartItem('${key}')"><i class="ph-bold ph-trash"></i></div>
+            </div>`;
+        }
+        if (isEmpty) list.innerHTML += '<div style="text-align:center; padding:30px 0;"><i class="ph-fill ph-shopping-cart" style="font-size:40px; color:var(--text-sub); opacity:0.3; margin-bottom:10px;"></i><p style="color:var(--text-sub); font-weight:600; margin:0;">Your cart is empty!</p></div>';
     }
-    if (isEmpty) list.innerHTML = '<div style="text-align:center; padding:30px 0;"><i class="ph-fill ph-shopping-cart" style="font-size:40px; color:var(--text-sub); opacity:0.3; margin-bottom:10px;"></i><p style="color:var(--text-sub); font-weight:600; margin:0;">Your cart is empty!</p></div>';
 
     const { subTotal, discountAmount, gstPercent, gstAmount, grandTotal, appliedOffer } = window.calculateCartTotals();
     if (typeof window.renderCartUpsellSection === 'function') window.renderCartUpsellSection();
@@ -1591,6 +1654,7 @@ window.renderCartModal = () => {
     }
 
     document.getElementById('bill-final').innerText = '₹' + grandTotal;
+    if (typeof window.syncGroupCartFooterUI === 'function') window.syncGroupCartFooterUI(grandTotal);
 };
 
 window.getSmartUpsellDishes = () => {
@@ -1698,6 +1762,10 @@ window.renderCartUpsellSection = () => {
 window.addUpsellItem = (dishId) => {
     const dish = (window.allDishes || []).find(d => d.id === dishId);
     if (!dish || isDishOutOfStock(dish)) return;
+    if (window.isGroupCartActive && window.isGroupCartActive()) {
+        window.groupCartAddItem(dish, 'full');
+        return;
+    }
 
     const key = `${dish.id}_full`;
     if (window.cart[key]) window.cart[key].qty += 1;
@@ -1710,7 +1778,12 @@ window.addUpsellItem = (dishId) => {
     window.renderCartModal();
     window.applyFilters();
 };
+
 window.deleteCartItem = (key) => {
+    if (window.isGroupCartActive && window.isGroupCartActive()) {
+        window.groupCartDeleteByKey(key);
+        return;
+    }
     delete window.cart[key];
     window.saveCart();
     window.triggerHapticPop();
@@ -1812,6 +1885,10 @@ function lockTableNumberUI(tableId) {
         waiterTableInput.style.background = 'rgba(22, 163, 74, 0.1)';
         waiterTableInput.style.color = 'var(--green)';
         waiterTableInput.style.fontWeight = '800';
+    }
+
+    if (typeof window.syncTableGroupCartListener === 'function') {
+        window.syncTableGroupCartListener(cleanTable);
     }
 }
 
@@ -1949,17 +2026,33 @@ window.placeOrder = async () => {
     const modalContent = document.querySelector('#cart-modal .cart-content');
     if (modalContent) modalContent.style.opacity = "0.55";
 
+    const isGroupOrder = Boolean(window.isGroupCartActive && window.isGroupCartActive());
     let orderItems = [];
     let subTotal = 0;
-    for (let k in window.cart) {
-        orderItems.push({
-            id: window.cart[k].id || "",
-            name: window.cart[k].name || "",
-            price: window.cart[k].price || 0,
-            variant: window.cart[k].variant || "",
-            qty: window.cart[k].qty || 1
+
+    if (isGroupOrder && window.groupCartDoc && Array.isArray(window.groupCartDoc.items)) {
+        window.groupCartDoc.items.forEach(it => {
+            orderItems.push({
+                id: it.dishId || "",
+                name: it.name || "",
+                price: Number(it.price) || 0,
+                variant: it.variant || "",
+                qty: Number(it.qty) || 1,
+                addedBy: it.addedByName || "Guest"
+            });
+            subTotal += (Number(it.price) || 0) * (Number(it.qty) || 1);
         });
-        subTotal += (window.cart[k].price * window.cart[k].qty);
+    } else {
+        for (let k in window.cart) {
+            orderItems.push({
+                id: window.cart[k].id || "",
+                name: window.cart[k].name || "",
+                price: window.cart[k].price || 0,
+                variant: window.cart[k].variant || "",
+                qty: window.cart[k].qty || 1
+            });
+            subTotal += (window.cart[k].price * window.cart[k].qty);
+        }
     }
 
     const totals = window.calculateCartTotals();
@@ -1969,12 +2062,19 @@ window.placeOrder = async () => {
     const gstAmount = totals.gstAmount;
     const grandTotal = totals.grandTotal;
 
+    const groupMemberNames = isGroupOrder && window.groupCartDoc && window.groupCartDoc.members
+        ? Object.values(window.groupCartDoc.members).map(m => m.name).filter(Boolean)
+        : [];
+    const finalCustName = (custName && custName.trim())
+        ? custName.trim()
+        : (isGroupOrder && groupMemberNames.length > 0 ? `${groupMemberNames[0]} (+${Math.max(0, groupMemberNames.length - 1)} Group)` : "N/A");
+
     try {
         const docRef = await addDoc(collection(db, "orders"), {
             restaurantId: window.currentRestaurantId,
             orderType: window.currentOrderType || "Dine-in",
             tableNumber: String(tableNo || "N/A"),
-            customerName: String(custName || "N/A"),
+            customerName: String(finalCustName),
             customerPhone: String(custPhone || "N/A"),
             chefNotes: String(notes || "None"),
             items: orderItems,
@@ -1984,6 +2084,8 @@ window.placeOrder = async () => {
             gstPercent: Number(gstPercent),
             gstAmount: Number(gstAmount),
             totalAmount: Number(grandTotal),
+            isGroupOrder: isGroupOrder,
+            groupMembers: groupMemberNames,
             status: 'New',
             paymentMethod: 'Cash',
             timestamp: new Date()
@@ -1995,7 +2097,7 @@ window.placeOrder = async () => {
         if (window.currentOrderType === 'Dine-in') {
             try {
                 localStorage.setItem(STORAGE_KEYS.dinerProfile, JSON.stringify({
-                    name: String(custName || '').trim(),
+                    name: String(finalCustName === 'N/A' ? '' : finalCustName).trim(),
                     phone: String(custPhone || '').trim(),
                     table: String(tableNo || '').trim(),
                     savedAt: Date.now()
@@ -2003,6 +2105,10 @@ window.placeOrder = async () => {
             } catch (e) {}
         }
         window.listenToLiveOrder(docRef.id);
+
+        if (isGroupOrder && typeof window.finalizeGroupCartAfterOrder === 'function') {
+            await window.finalizeGroupCartAfterOrder(docRef.id);
+        }
 
         window.cart = {};
         window.appliedOffer = null;
@@ -2103,9 +2209,13 @@ window.addEventListener('load', () => {
     }
 });
 
-// 🚀 SPLIT BILL LOGIC (WITH GST BREAKDOWN)
+// 🚀 SPLIT BILL LOGIC (SMART ITEM-WISE GROUP SPLIT + EQUAL SPLIT)
 window.calculateSplitBill = window.openSplitPrompt = function(e) {
     if (e) e.preventDefault();
+    if (window.isGroupCartActive && window.isGroupCartActive()) {
+        window.openGroupSplitModal();
+        return;
+    }
     let subTotal = 0;
     for (let key in window.cart) { subTotal += (window.cart[key].price * window.cart[key].qty); }
     if (subTotal === 0) { window.showToast("Your cart is empty!"); return; }
@@ -2495,6 +2605,7 @@ function bootCustomerMenuApp() {
     const tableFromUrl = extractUrlParam(['table', 'tableNo', 't']) || sessionStorage.getItem(STORAGE_KEYS.lockedTable);
     if (tableFromUrl) lockTableNumberUI(tableFromUrl);
     if (typeof window.restoreSavedDinerProfile === 'function') window.restoreSavedDinerProfile();
+    if (typeof window.initTableGroupCartBridge === 'function') window.initTableGroupCartBridge(tableFromUrl);
 
     loadDynamicMenu();
 }
