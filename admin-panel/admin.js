@@ -6186,9 +6186,11 @@ function injectKitchenKdsHeaderButton() {
     const kdsBtn = document.createElement('button');
     kdsBtn.id = 'kitchenKdsHeaderBtn';
     kdsBtn.type = 'button';
+    kdsBtn.className = 'icon-btn';
+    kdsBtn.title = 'Kitchen Display (KDS)';
     kdsBtn.onclick = () => window.enterKitchenKdsMode();
-    kdsBtn.style.cssText = 'background:#0f172a; color:#ffffff; border:none; padding:10px 14px; border-radius:10px; font-weight:800; cursor:pointer; display:inline-flex; align-items:center; gap:6px; font-size:13px; box-shadow:0 4px 12px rgba(15,23,42,0.22);';
-    kdsBtn.innerHTML = '<i class="ph-bold ph-cooking-pot" style="font-size:17px; color:#fb923c;"></i> <span class="hide-mobile">Kitchen KDS</span>';
+    kdsBtn.style.cssText = 'background:#e2e8f0; color:#0f172a; border:none; padding:0; flex-shrink:0;';
+    kdsBtn.innerHTML = '<i class="ph-bold ph-cooking-pot"></i>';
     posBtn.after(kdsBtn);
 }
 
