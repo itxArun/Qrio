@@ -5926,23 +5926,23 @@ function injectAllTablesPrintToolbar() {
 
     const bar = document.createElement('div');
     bar.id = 'qrioPrintAllTablesBar';
-    bar.style.cssText = 'display:flex; justify-content:space-between; align-items:center; gap:10px; background:linear-gradient(135deg, #fff7ed, #ffffff); border:1.5px solid #fed7aa; border-radius:16px; padding:12px 16px; margin-bottom:16px;';
+    bar.style.cssText = 'display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px; background:linear-gradient(135deg, #fff7ed, #ffffff); border:1.5px solid #fed7aa; border-radius:16px; padding:12px 16px; margin-bottom:16px;';
     bar.innerHTML = `
-        <div style="display:flex; align-items:center; gap:10px; min-width:0;">
+        <div style="display:flex; align-items:center; gap:10px;">
             <div style="width:38px; height:38px; border-radius:11px; background:#ffedd5; color:#ea580c; display:flex; align-items:center; justify-content:center; font-size:20px; flex-shrink:0;">
                 <i class="ph-fill ph-chair"></i>
             </div>
-            <div style="min-width:0;">
-                <strong style="font-size:13.5px; font-weight:800; color:#0f172a; display:block;">Bulk Tables & A4 QR Print</strong>
-                <span style="font-size:11.5px; color:#64748b; font-weight:600;">Add multiple tables or print A4 QR standees</span>
+            <div>
+                <strong style="font-size:13.5px; font-weight:800; color:#0f172a; display:block;">Bulk Tables & QR Standees</strong>
+                <span style="font-size:11.5px; color:#64748b; font-weight:600;">Add multiple tables in 1 click or print all table QR cards together</span>
             </div>
         </div>
-        <div style="display:flex; gap:8px; align-items:center; flex-shrink:0;">
-            <button type="button" onclick="openSmartAddTableModal('bulk')" title="Bulk Add Tables" style="width:40px; height:40px; background:#0f172a; color:#fb923c; border:none; border-radius:11px; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; font-size:19px;">
-                <i class="ph-bold ph-plus-circle"></i>
+        <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
+            <button type="button" onclick="openSmartAddTableModal('bulk')" style="background:#0f172a; color:#ffffff; border:none; padding:10px 15px; border-radius:11px; font-family:'Poppins',sans-serif; font-size:12.5px; font-weight:800; cursor:pointer; display:inline-flex; align-items:center; gap:6px;">
+                <i class="ph-bold ph-plus-circle" style="font-size:16px; color:#fb923c;"></i> Bulk Add Tables
             </button>
-            <button type="button" onclick="printAllTableQRs()" title="Print All Table QRs (A4)" style="width:40px; height:40px; background:linear-gradient(135deg, #FF6B00, #FF3B30); color:#ffffff; border:none; border-radius:11px; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; font-size:19px; box-shadow:0 4px 12px rgba(255,107,0,0.25);">
-                <i class="ph-bold ph-printer"></i>
+            <button type="button" onclick="printAllTableQRs()" style="background:linear-gradient(135deg, #FF6B00, #FF3B30); color:#ffffff; border:none; padding:10px 16px; border-radius:11px; font-family:'Poppins',sans-serif; font-size:12.5px; font-weight:800; cursor:pointer; display:inline-flex; align-items:center; gap:6px; box-shadow:0 4px 12px rgba(255,107,0,0.25);">
+                <i class="ph-bold ph-qr-code" style="font-size:16px;"></i> Print All Table QRs (A4)
             </button>
         </div>
     `;
@@ -6185,7 +6185,7 @@ window.renderKitchenKdsBoard = () => {
                         <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px;">
                             <span style="background:${isNew ? '#FF6B00' : '#2563eb'}; color:#fff; font-size:13px; font-weight:900; padding:5px 12px; border-radius:9px;">${badgeTitle}</span>
                             <span style="background:${isLate ? 'rgba(239,68,68,0.2)' : 'rgba(255,255,255,0.08)'}; color:${isLate ? '#f87171' : '#cbd5e1'}; font-size:12px; font-weight:800; padding:4px 10px; border-radius:8px;">
-                                #${shortId} • ${minsAgo}m ago
+                                #${shortId} • ${window.formatSmartOrderTime(o.timestamp)}
                             </span>
                         </div>
                         <div>${itemsListHtml}</div>
@@ -6465,3 +6465,51 @@ window.executeSmartAddTables = async () => {
 
 // Connect top orange '+' header icon directly to Single + Bulk Table Creator
 window.addNewTable = () => window.openSmartAddTableModal('bulk');
+
+// =======================================================
+// 🕒 PROFESSIONAL SMART RELATIVE & DATE-TIME FORMATTER
+// =======================================================
+window.formatSmartOrderTime = (ts) => {
+    if (!ts) return 'Just now';
+    const d = typeof ts.toDate === 'function' ? ts.toDate() : new Date(ts);
+    const ms = d.getTime();
+    if (isNaN(ms)) return 'Just now';
+
+    const diffMins = Math.max(0, Math.floor((Date.now() - ms) / 60000));
+    if (diffMins === 0) return 'Just now';
+    if (diffMins < 60) return `${diffMins}m ago`;
+
+    if (diffMins < 1440) {
+        const hrs = Math.floor(diffMins / 60);
+        const rem = diffMins % 60;
+        return rem > 0 ? `${hrs}h ${rem}m ago` : `${hrs}h ago`;
+    }
+
+    const now = new Date();
+    const startToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const startYesterday = startToday - 86400000;
+    const timeStr = d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true });
+
+    if (ms >= startYesterday && ms < startToday) {
+        return `Yesterday, ${timeStr}`;
+    }
+    const dateStr = d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' });
+    return `${dateStr}, ${timeStr}`;
+};
+
+function upgradeAllMinAgoBadges() {
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null);
+    let node;
+    while ((node = walker.nextNode())) {
+        const txt = node.nodeValue;
+        if (!txt || !/\b\d+\s*mins?\s*ago\b/i.test(txt)) continue;
+
+        node.nodeValue = txt.replace(/\b(\d+)\s*mins?\s*ago\b/gi, (_, rawMins) => {
+            const mins = parseInt(rawMins, 10);
+            if (isNaN(mins)) return `${rawMins}m ago`;
+            return window.formatSmartOrderTime(new Date(Date.now() - mins * 60000));
+        });
+    }
+}
+
+setInterval(upgradeAllMinAgoBadges, 600);
