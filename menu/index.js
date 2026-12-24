@@ -2755,7 +2755,6 @@ window.lastGroupStateSignature = '';
 
 const GROUP_CART_TTL_MS = 2 * 60 * 60 * 1000;
 
-// Ensure each browser tab gets its own unique Member ID (even if tab is duplicated)
 const IS_PAGE_RELOAD = (() => {
     try {
         const nav = performance.getEntriesByType && performance.getEntriesByType('navigation');
