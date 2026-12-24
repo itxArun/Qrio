@@ -3626,11 +3626,14 @@ window.switchTab = async (tabId, element = null) => {
                 const gstinBox = document.getElementById('adminGstinInput');
 
                 const waBox = document.getElementById('adminOwnerWaInput');
+                const revBox = document.getElementById('adminGoogleReviewInput');
                 if (upiBox && !upiBox.value && mData.upiId) upiBox.value = mData.upiId;
                 if (waBox && !waBox.value && mData.ownerWhatsApp) waBox.value = mData.ownerWhatsApp;
+                if (revBox && !revBox.value && mData.googleReviewLink) revBox.value = mData.googleReviewLink;
                 if (gstBox && mData.gstPercent !== undefined) gstBox.value = mData.gstPercent;
                 if (gstinBox && mData.gstin) gstinBox.value = mData.gstin;
                 window.merchantOwnerWhatsApp = mData.ownerWhatsApp || '';
+                window.merchantGoogleReviewLink = (mData.googleReviewLink || '').trim();
                 window.merchantTaxSettings = {
                     gstPercent: Number(mData.gstPercent) || 0,
                     gstin: mData.gstin || ''
@@ -5491,3 +5494,191 @@ window.executeBulkMenuImport = async () => {
         }
     }
 };
+
+// =======================================================
+// 📲 WHATSAPP DIGITAL RECEIPT & GOOGLE MAPS REVIEW BOOSTER
+// =======================================================
+window.saveGoogleReviewLink = async () => {
+    const rawLink = (document.getElementById('adminGoogleReviewInput')?.value || '').trim();
+    const btn = document.getElementById('btnSaveGoogleReview');
+
+    if (rawLink && !/^https?:\/\//i.test(rawLink)) {
+        alert("Please enter a valid URL starting with https:// (e.g. https://g.page/r/...)");
+        return;
+    }
+
+    const originalText = btn ? btn.innerHTML : 'Save Google Review Link';
+    if (btn) { btn.disabled = true; btn.innerText = 'Saving...'; }
+
+    try {
+        const profile = await findLoggedInRestaurantDoc();
+        if (!profile) {
+            alert("Restaurant profile not found!");
+            return;
+        }
+        await updateDoc(doc(db, profile.colName, profile.docId), {
+            googleReviewLink: rawLink
+        });
+        window.merchantGoogleReviewLink = rawLink;
+        if (btn) {
+            btn.innerHTML = '✓ Saved!';
+            setTimeout(() => { btn.innerHTML = originalText; btn.disabled = false; }, 2200);
+        }
+    } catch (e) {
+        alert("Failed to save review link: " + e.message);
+        if (btn) { btn.innerHTML = originalText; btn.disabled = false; }
+    }
+};
+
+function buildWhatsAppReceiptMessage(order) {
+    const hotelName = window.getLoggedInRestaurantName ? window.getLoggedInRestaurantName() : 'Restaurant';
+    const shortId = (order.docId || '').slice(-4).toUpperCase();
+    const isTakeaway = (order.orderType || '').toLowerCase() === 'takeaway';
+    const whereTxt = isTakeaway ? 'Takeaway / Parcel' : `Dine-in (Table #${order.tableNumber || '?'})`;
+    const guestTxt = (order.customerName && order.customerName !== 'N/A') ? order.customerName : 'Valued Guest';
+
+    const dt = order.timestamp && typeof order.timestamp.toDate === 'function'
+        ? order.timestamp.toDate()
+        : new Date();
+    const dateLine = dt.toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+
+    let computedSub = 0;
+    const itemLines = (order.items || []).map(it => {
+        const cleanVar = (it.variant || '').replace(/^\(|\)$/g, '').trim();
+        const varSuffix = cleanVar ? ` (${cleanVar})` : '';
+        const qty = Number(it.qty) || 1;
+        const lineTotal = (Number(it.price) || 0) * qty;
+        computedSub += lineTotal;
+        return `• ${qty}× ${it.name}${varSuffix} — *₹${lineTotal}*`;
+    });
+
+    const subTotal = Number(order.subTotal) || computedSub;
+    const discAmt = Number(order.discountAmount) || 0;
+    const promoCode = (order.promoCode || '').trim();
+    const gstAmt = Number(order.gstAmount) || 0;
+    const gstPct = Number(order.gstPercent) || 0;
+    const grandTotal = Number(order.totalAmount) || Math.max(0, subTotal - discAmt + gstAmt);
+
+    const statusLine = order.isPaid
+        ? `✅ Status: *PAID (${(order.paymentMethod || 'Cash').toUpperCase()})*`
+        : `⏳ Status: *Payment Pending (₹${grandTotal})*`;
+
+    const lines = [
+        `🧾 *${hotelName.toUpperCase()} — DIGITAL BILL*`,
+        `Bill #${shortId} • ${dateLine}`,
+        `👤 ${guestTxt} | ${whereTxt}`,
+        `━━━━━━━━━━━━━━━━━━`,
+        ...itemLines,
+        `━━━━━━━━━━━━━━━━━━`
+    ];
+
+    if (discAmt > 0 || gstAmt > 0) {
+        lines.push(`Subtotal: ₹${subTotal}`);
+        if (discAmt > 0) lines.push(`🎟️ Discount${promoCode ? ` (${promoCode})` : ''}: -₹${discAmt}`);
+        if (gstAmt > 0) lines.push(`GST (${gstPct || 'Tax'}%): +₹${gstAmt}`);
+    }
+
+    lines.push(`💰 *Grand Total: ₹${grandTotal}*`);
+    lines.push(statusLine);
+
+    const reviewUrl = (window.merchantGoogleReviewLink || '').trim();
+    if (reviewUrl) {
+        lines.push(`━━━━━━━━━━━━━━━━━━`);
+        lines.push(`⭐ *Loved our food & service?*`);
+        lines.push(`Tap below to rate us 5 stars on Google:`);
+        lines.push(reviewUrl);
+    }
+
+    lines.push(`\nThank you for visiting *${hotelName}*! 🙏`);
+    return lines.join('\n');
+}
+
+window.sendWhatsAppCustomerReceipt = (orderId) => {
+    const targetOrder = (window.allOrdersMaster || []).find(o => o.docId === orderId);
+    if (!targetOrder) {
+        alert("Order details not found!");
+        return;
+    }
+
+    const messageText = buildWhatsAppReceiptMessage(targetOrder);
+    const encoded = encodeURIComponent(messageText);
+    const rawDigits = String(targetOrder.customerPhone || '').replace(/\D/g, '');
+
+    if (rawDigits.length >= 10) {
+        const waNum = rawDigits.length === 10 ? `91${rawDigits}` : rawDigits;
+        window.open(`https://wa.me/${waNum}?text=${encoded}`, '_blank');
+        return;
+    }
+
+    // If customer didn't enter phone during order, prompt cashier for 10-digit WhatsApp number
+    const existing = document.getElementById('qrioWaReceiptPrompt');
+    if (existing) existing.remove();
+
+    const modal = document.createElement('div');
+    modal.id = 'qrioWaReceiptPrompt';
+    modal.style.cssText = 'position:fixed; inset:0; background:rgba(15,23,42,0.6); backdrop-filter:blur(4px); z-index:9999999; display:flex; align-items:center; justify-content:center; padding:16px;';
+    modal.onclick = (e) => { if (e.target === modal) modal.remove(); };
+
+    modal.innerHTML = `
+        <div style="background:#ffffff; width:360px; max-width:92vw; border-radius:22px; padding:22px; text-align:center; box-shadow:0 25px 55px rgba(0,0,0,0.3); font-family:'Poppins',sans-serif;">
+            <div style="width:52px; height:52px; border-radius:50%; background:#dcfce7; color:#16a34a; display:flex; align-items:center; justify-content:center; font-size:28px; margin:0 auto 10px auto;">
+                <i class="ph-fill ph-whatsapp-logo"></i>
+            </div>
+            <h3 style="margin:0 0 6px 0; font-size:17px; font-weight:800; color:#0f172a;">Send WhatsApp Receipt</h3>
+            <p style="margin:0 0 14px 0; font-size:12px; color:#64748b; font-weight:600;">Enter customer's WhatsApp number to send Digital Bill${window.merchantGoogleReviewLink ? ' + Google Review Link' : ''}</p>
+            <input type="tel" id="qrioWaPromptInput" placeholder="Enter 10-digit mobile number" maxlength="13" style="width:100%; box-sizing:border-box; padding:12px; border-radius:12px; border:1.5px solid #cbd5e1; font-family:'Poppins',sans-serif; font-size:14px; font-weight:700; text-align:center; margin-bottom:12px; outline:none;">
+            <button type="button" id="qrioWaSendDirectBtn" style="width:100%; background:linear-gradient(135deg, #25D366, #128C7E); color:#ffffff; border:none; padding:12px; border-radius:12px; font-family:'Poppins',sans-serif; font-size:13.5px; font-weight:800; cursor:pointer; margin-bottom:8px;">
+                Send on WhatsApp
+            </button>
+            <button type="button" id="qrioWaPickContactBtn" style="width:100%; background:#f1f5f9; color:#334155; border:none; padding:10px; border-radius:10px; font-family:'Poppins',sans-serif; font-size:12px; font-weight:700; cursor:pointer;">
+                Open WhatsApp & Pick Contact
+            </button>
+        </div>
+    `;
+    document.body.appendChild(modal);
+
+    const inp = document.getElementById('qrioWaPromptInput');
+    if (inp) inp.focus();
+
+    document.getElementById('qrioWaSendDirectBtn').onclick = () => {
+        const digits = (inp?.value || '').replace(/\D/g, '');
+        if (digits.length < 10) {
+            alert("Please enter a valid 10-digit WhatsApp number!");
+            return;
+        }
+        const target = digits.length === 10 ? `91${digits}` : digits;
+        modal.remove();
+        window.open(`https://wa.me/${target}?text=${encoded}`, '_blank');
+    };
+
+    document.getElementById('qrioWaPickContactBtn').onclick = () => {
+        modal.remove();
+        window.open(`https://wa.me/?text=${encoded}`, '_blank');
+    };
+};
+
+// Automatically attach 1-Click WhatsApp Receipt button next to every Bill button
+function injectWhatsAppReceiptButtons() {
+    document.querySelectorAll('button[onclick*="printBill("]').forEach(billBtn => {
+        if (billBtn.dataset.waInjected === 'true') return;
+        const rawAttr = billBtn.getAttribute('onclick') || '';
+        const match = rawAttr.match(/printBill\(\s*['"]([^'"]+)['"]\s*\)/);
+        if (!match || !match[1]) return;
+
+        billBtn.dataset.waInjected = 'true';
+        const orderId = match[1];
+
+        const waBtn = document.createElement('button');
+        waBtn.type = 'button';
+        waBtn.title = 'Send Digital Receipt & Google Review on WhatsApp';
+        waBtn.style.cssText = 'background:#dcfce7; color:#15803d; border:1px solid #86efac; padding:6px 10px; border-radius:9px; font-family:"Poppins",sans-serif; font-size:11.5px; font-weight:800; cursor:pointer; display:inline-flex; align-items:center; gap:4px; margin-left:5px;';
+        waBtn.innerHTML = '<i class="ph-fill ph-whatsapp-logo" style="font-size:14px;"></i> WA';
+        waBtn.onclick = (e) => {
+            e.stopPropagation();
+            window.sendWhatsAppCustomerReceipt(orderId);
+        };
+        billBtn.after(waBtn);
+    });
+}
+
+setInterval(injectWhatsAppReceiptButtons, 900);
