@@ -1459,6 +1459,7 @@ window.renderCartModal = () => {
     if (isEmpty) list.innerHTML = '<div style="text-align:center; padding:30px 0;"><i class="ph-fill ph-shopping-cart" style="font-size:40px; color:var(--text-sub); opacity:0.3; margin-bottom:10px;"></i><p style="color:var(--text-sub); font-weight:600; margin:0;">Your cart is empty!</p></div>';
 
     const { subTotal, discountAmount, gstPercent, gstAmount, grandTotal, appliedOffer } = window.calculateCartTotals();
+    if (typeof window.renderCartUpsellSection === 'function') window.renderCartUpsellSection();
     window.renderCartOffersStrip();
 
     const billDetailsBox = document.querySelector('.bill-details');
@@ -1496,6 +1497,123 @@ window.renderCartModal = () => {
     document.getElementById('bill-final').innerText = '₹' + grandTotal;
 };
 
+window.getSmartUpsellDishes = () => {
+    const cartKeys = Object.keys(window.cart || {});
+    if (cartKeys.length === 0) return [];
+
+    const inCartDishIds = new Set();
+    const cartCategories = new Set();
+    let hasNonVegInCart = false;
+
+    cartKeys.forEach(k => {
+        const item = window.cart[k];
+        if (!item) return;
+        inCartDishIds.add(item.id);
+        const dishObj = (window.allDishes || []).find(d => d.id === item.id);
+        if (dishObj) {
+            cartCategories.add((dishObj.category || '').toLowerCase());
+            const isNV = dishObj.foodType === 'Non-Veg' || dishObj.category === 'Non-Veg' || (dishObj.emoji && dishObj.emoji.includes('🔴'));
+            if (isNV) hasNonVegInCart = true;
+        }
+    });
+
+    // Determine complementary categories based on current cart items
+    let preferredCats = ['drinks', 'desserts', 'breads', 'starters'];
+    if (cartCategories.has('main course') || cartCategories.has('rice')) {
+        preferredCats = ['breads', 'drinks', 'desserts', 'starters'];
+    } else if (cartCategories.has('starters')) {
+        preferredCats = ['drinks', 'main course', 'breads', 'desserts'];
+    } else if (cartCategories.has('breads')) {
+        preferredCats = ['main course', 'drinks', 'desserts'];
+    }
+
+    const candidates = (window.allDishes || []).filter(d => {
+        if (!d || !d.id || inCartDishIds.has(d.id)) return false;
+        if (isDishOutOfStock(d)) return false;
+        if ((Number(d.price) || 0) <= 0) return false;
+
+        // Strict Pure-Veg protection: never suggest Non-Veg if cart has only Veg items
+        if (!hasNonVegInCart) {
+            const isDishNV = d.foodType === 'Non-Veg' || d.category === 'Non-Veg' || (d.emoji && d.emoji.includes('🔴'));
+            if (isDishNV) return false;
+        }
+        return true;
+    });
+
+    candidates.sort((a, b) => {
+        const catA = (a.category || '').toLowerCase();
+        const catB = (b.category || '').toLowerCase();
+        const rankA = preferredCats.indexOf(catA);
+        const rankB = preferredCats.indexOf(catB);
+        const scoreA = rankA === -1 ? 99 : rankA;
+        const scoreB = rankB === -1 ? 99 : rankB;
+        if (scoreA !== scoreB) return scoreA - scoreB;
+
+        const trendA = window.trendingIds.includes(a.id) ? 0 : 1;
+        const trendB = window.trendingIds.includes(b.id) ? 0 : 1;
+        if (trendA !== trendB) return trendA - trendB;
+
+        return (Number(a.price) || 0) - (Number(b.price) || 0);
+    });
+
+    return candidates.slice(0, 5);
+};
+
+window.renderCartUpsellSection = () => {
+    const section = document.getElementById('cart-upsell-section');
+    const list = document.getElementById('cart-upsell-list');
+    if (!section || !list) return;
+
+    const suggestions = window.getSmartUpsellDishes();
+    if (suggestions.length === 0) {
+        section.style.display = 'none';
+        list.innerHTML = '';
+        return;
+    }
+
+    section.style.display = 'block';
+    list.innerHTML = suggestions.map(dish => {
+        const imgUrl = getDishPrimaryImage(dish);
+        const isNV = dish.foodType === 'Non-Veg' || dish.category === 'Non-Veg' || (dish.emoji && dish.emoji.includes('🔴'));
+        const dotHtml = isNV
+            ? `<i class="ph-fill ph-triangle" style="color: var(--danger); font-size: 10px;"></i>`
+            : `<i class="ph-fill ph-circle" style="color: var(--green); font-size: 10px;"></i>`;
+
+        return `
+            <div style="min-width: 158px; max-width: 158px; background: var(--white); border: 1px solid var(--border-light); border-radius: 13px; padding: 8px; display: flex; flex-direction: column; justify-content: space-between; flex-shrink: 0; box-shadow: 0 3px 10px rgba(0,0,0,0.03);">
+                <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 7px;">
+                    <img src="${imgUrl}" alt="${dish.name}" style="width: 38px; height: 38px; border-radius: 9px; object-fit: cover; flex-shrink: 0; background: #f1f5f9;">
+                    <div style="min-width: 0; flex: 1;">
+                        <div style="display: flex; align-items: center; gap: 3px;">
+                            ${dotHtml}
+                            <span style="font-size: 11.5px; font-weight: 800; color: var(--text-main); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${dish.name}</span>
+                        </div>
+                        <div style="font-size: 10px; font-weight: 600; color: var(--text-sub);">${dish.category || 'Side'}</div>
+                    </div>
+                </div>
+                <div style="display: flex; justify-content: space-between; align-items: center; border-top: 1px dashed var(--border-light); padding-top: 6px;">
+                    <span style="font-size: 12.5px; font-weight: 900; color: var(--text-main);">₹${dish.price}</span>
+                    <button type="button" onclick="addUpsellItem('${dish.id}')" style="background: var(--primary-soft); color: var(--primary); border: 1px solid rgba(255,107,0,0.28); padding: 4px 10px; border-radius: 8px; font-size: 11px; font-weight: 800; cursor: pointer;">+ Add</button>
+                </div>
+            </div>`;
+    }).join('');
+};
+
+window.addUpsellItem = (dishId) => {
+    const dish = (window.allDishes || []).find(d => d.id === dishId);
+    if (!dish || isDishOutOfStock(dish)) return;
+
+    const key = `${dish.id}_full`;
+    if (window.cart[key]) window.cart[key].qty += 1;
+    else window.cart[key] = { id: dish.id, name: dish.name, price: Number(dish.price) || 0, variant: '', qty: 1 };
+
+    window.saveCart();
+    window.triggerHapticPop();
+    window.showToast(`Added ${dish.name} to your meal! ✨`);
+    window.updateGlobalCartUI();
+    window.renderCartModal();
+    window.applyFilters();
+};
 window.deleteCartItem = (key) => {
     delete window.cart[key];
     window.saveCart();
