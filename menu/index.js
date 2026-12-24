@@ -175,7 +175,7 @@ window.validRestaurantTables = new Set();
 window.restaurantTablesLoaded = false;
 
 function normalizeTableKey(val) {
-    const cleaned = String(val || '').trim().replace(/^table\s*#?-?/i, '').trim();
+    const cleaned = String(val || '').trim().replace(/^(?:table|tbl|t)\s*#?-?\s*/i, '').trim();
     if (!cleaned) return '';
     if (/^\d+$/.test(cleaned)) return String(parseInt(cleaned, 10));
     return cleaned.toLowerCase();
