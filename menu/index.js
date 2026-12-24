@@ -49,11 +49,33 @@ const REST_KEY = `qrio_${window.currentRestaurantId || 'unassigned'}`;
 const STORAGE_KEYS = {
     hotelName: `${REST_KEY}_hotel_name`,
     lockedTable: `${REST_KEY}_locked_table`,
+    dinerProfile: `${REST_KEY}_diner_profile`,
     favs: `${REST_KEY}_favs`,
     cart: `${REST_KEY}_cart`,
     orders: `${REST_KEY}_active_orders`,
     menuCache: `${REST_KEY}_menu_cache`,
     sessionStart: `${REST_KEY}_session_start`
+};
+
+window.restoreSavedDinerProfile = () => {
+    try {
+        const raw = localStorage.getItem(STORAGE_KEYS.dinerProfile);
+        if (!raw) return;
+        const prof = JSON.parse(raw);
+        // Expire saved diner profile after 2 hours
+        if (prof.savedAt && (Date.now() - prof.savedAt) > 2 * 60 * 60 * 1000) {
+            localStorage.removeItem(STORAGE_KEYS.dinerProfile);
+            return;
+        }
+        const nameEl = document.getElementById('customerName');
+        const phoneEl = document.getElementById('customerPhone');
+        if (nameEl && !nameEl.value.trim() && prof.name && prof.name !== 'N/A') {
+            nameEl.value = prof.name;
+        }
+        if (phoneEl && !phoneEl.value.trim() && prof.phone && prof.phone !== 'N/A') {
+            phoneEl.value = prof.phone;
+        }
+    } catch (e) {}
 };
 
 window.applyRestaurantBranding = (name) => {
@@ -679,6 +701,8 @@ window.renderMultiTracker = function() {
     try { activeOrdersList = JSON.parse(localStorage.getItem(STORAGE_KEYS.orders) || '[]'); } catch (e) { activeOrdersList = []; }
     let newActiveList = [];
     let highestStatusLevel = -1;
+    let todayValidOrders = [];
+    let todayUnpaidOrders = [];
 
     activeOrdersList.forEach(id => {
         const data = activeOrderData[id];
@@ -712,6 +736,13 @@ window.renderMultiTracker = function() {
             isToday = d.getDate() === t.getDate() && d.getMonth() === t.getMonth() && d.getFullYear() === t.getFullYear();
         } else {
             isToday = true;
+        }
+
+        if (isToday && !isCanc) {
+            todayValidOrders.push({ id, ...data });
+            if (data.isPaid !== true) {
+                todayUnpaidOrders.push({ id, ...data });
+            }
         }
 
         let itemsList = (data.items || []).map(i => `<span style="display:block; padding:4px 0; border-bottom:1px solid var(--border-light);"><b>${i.qty}x</b> ${i.name} ${i.variant || ''}</span>`).join('');
@@ -795,6 +826,102 @@ window.renderMultiTracker = function() {
             if (isToday) liveContainer.innerHTML = cardHtml + liveContainer.innerHTML;
             else pastContainer.innerHTML = cardHtml + pastContainer.innerHTML;
         }
+    });
+
+    // 🍽️ RUNNING TABLE TAB SUMMARY CARD (ADD MORE ITEMS + CONSOLIDATED BILL)
+    window.todayUnpaidOrdersCache = todayUnpaidOrders;
+    window.todayValidOrdersCount = todayValidOrders.length;
+
+    if (liveContainer && todayValidOrders.length > 0) {
+        const latestOrder = todayValidOrders[todayValidOrders.length - 1];
+        const tableLabel = (latestOrder.tableNumber && latestOrder.tableNumber !== 'N/A')
+            ? `Table #${latestOrder.tableNumber}`
+            : 'Your Session';
+        const combinedRunningTotal = todayValidOrders.reduce((sum, o) => sum + (Number(o.totalAmount) || 0), 0);
+        const unpaidOrdersNotPending = todayUnpaidOrders.filter(o => o.paymentPending !== true);
+        const combinedUnpaidTotal = unpaidOrdersNotPending.reduce((sum, o) => sum + (Number(o.totalAmount) || 0), 0);
+
+        const payAllBtnHtml = (unpaidOrdersNotPending.length > 1 && combinedUnpaidTotal > 0)
+            ? `<button type="button" onclick="payCombinedTableBillViaUPI()" style="flex: 1; background: var(--green); color: #ffffff; border: none; padding: 11px 12px; border-radius: 12px; font-weight: 800; font-size: 12.5px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; box-shadow: 0 4px 12px rgba(22,163,74,0.28);">
+                   <i class="ph-bold ph-wallet" style="font-size: 16px;"></i> Pay Full Tab (₹${combinedUnpaidTotal})
+               </button>`
+            : '';
+
+        const runningTabHtml = `
+            <div style="grid-column: 1 / -1; background: linear-gradient(135deg, rgba(255,107,0,0.09), rgba(245,158,11,0.07)); border: 1.5px solid rgba(255,107,0,0.3); border-radius: 20px; padding: 16px; text-align: left; box-shadow: var(--shadow-soft);">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+                    <div>
+                        <span style="background: var(--primary); color: #ffffff; font-size: 10px; font-weight: 800; padding: 3px 9px; border-radius: 20px; letter-spacing: 0.3px;">RUNNING TABLE TAB</span>
+                        <h4 style="margin: 6px 0 0 0; font-size: 16px; font-weight: 800; color: var(--text-main);">${tableLabel} • ${todayValidOrders.length} ${todayValidOrders.length === 1 ? 'Order' : 'Orders'}</h4>
+                    </div>
+                    <div style="text-align: right;">
+                        <span style="font-size: 10.5px; font-weight: 700; color: var(--text-sub); display: block;">Total Tab</span>
+                        <strong style="font-size: 20px; font-weight: 900; color: var(--primary);">₹${combinedRunningTotal}</strong>
+                    </div>
+                </div>
+                <div style="display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px;">
+                    <button type="button" onclick="startAddMoreItems()" style="flex: 1; background: var(--white); color: var(--primary); border: 1.5px solid var(--primary); padding: 11px 12px; border-radius: 12px; font-weight: 800; font-size: 12.5px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px;">
+                        <i class="ph-bold ph-plus-circle" style="font-size: 16px;"></i> Add More Items
+                    </button>
+                    ${payAllBtnHtml}
+                </div>
+            </div>
+        `;
+
+        liveContainer.innerHTML = runningTabHtml + liveContainer.innerHTML;
+    }
+
+    localStorage.setItem(STORAGE_KEYS.orders, JSON.stringify(newActiveList));
+
+    if (trackBtn && pulse) {
+        if (showTrackBtn && activeOrdersList.length > 0) {
+            trackBtn.style.display = 'inline-flex';
+            pulse.style.display = showPulse ? 'block' : 'none';
+
+            if (highestStatusLevel !== -1 && trackBtnText) {
+                const previousStatus = trackBtn.getAttribute('data-status') || '-1';
+                const currentStatusStr = highestStatusLevel.toString();
+
+                let statusText = "Orders";
+                let statusIcon = "ph-package";
+                let expandClass = "expand";
+
+                if (highestStatusLevel === 0) { statusText = "Placed!"; statusIcon = "ph-receipt"; expandClass = "expand"; }
+                else if (highestStatusLevel === 1) { statusText = "Accepted"; statusIcon = "ph-thumbs-up"; expandClass = "expand-blue"; }
+                else if (highestStatusLevel === 2) { statusText = "Cooking..."; statusIcon = "ph-cooking-pot"; expandClass = "expand"; }
+                else if (highestStatusLevel === 3) { statusText = "Ready!"; statusIcon = "ph-bell-ringing"; expandClass = "expand-green"; }
+
+                if (previousStatus !== currentStatusStr) {
+                    trackBtn.setAttribute('data-status', currentStatusStr);
+                    trackBtnText.innerHTML = `<i class="ph-fill ${statusIcon}"></i> ${statusText}`;
+                    trackBtn.classList.remove('expand', 'expand-blue', 'expand-green');
+                    trackBtn.classList.add(expandClass);
+
+                    setTimeout(() => {
+                        trackBtn.classList.remove('expand', 'expand-blue', 'expand-green');
+                        setTimeout(() => { trackBtnText.innerHTML = `<i class="ph-fill ph-package"></i> Orders`; }, 300);
+                    }, 3000);
+                }
+            }
+        } else {
+            trackBtn.style.display = 'none';
+            if (trackBtnText) trackBtnText.innerHTML = `<i class="ph-fill ph-package"></i> Orders`;
+            trackBtn.setAttribute('data-status', '-1');
+        }
+    }
+
+    if (liveContainer && liveContainer.innerHTML === '') liveContainer.innerHTML = `<div style="grid-column: 1 / -1; text-align:center; padding: 40px 0; color:var(--text-sub);"><i class="ph-fill ph-receipt" style="font-size:40px; opacity:0.3; margin-bottom:10px;"></i><p style="font-size:13px; font-weight:600; margin:0;">No orders placed today.</p></div>`;
+    if (pastContainer && pastContainer.innerHTML === '') pastContainer.innerHTML = `<div style="grid-column: 1 / -1; text-align:center; padding: 40px 0; color:var(--text-sub);"><i class="ph-fill ph-clock-counter-clockwise" style="font-size:40px; opacity:0.3; margin-bottom:10px;"></i><p style="font-size:13px; font-weight:600; margin:0;">No past orders found.</p></div>`;
+};
+
+window.startAddMoreItems = () => {
+    const tracker = document.getElementById('tracker-modal');
+    if (tracker) tracker.classList.remove('show');
+    window.restoreSavedDinerProfile();
+    window.triggerHapticPop();
+    window.showToast("Tap + on any dish to add to your Table Tab! 🍽️");
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+};
     });
 
     localStorage.setItem(STORAGE_KEYS.orders, JSON.stringify(newActiveList));
@@ -1431,9 +1558,21 @@ window.removePromoCode = () => {
 };
 
 window.renderCartModal = () => {
+    if (typeof window.restoreSavedDinerProfile === 'function') window.restoreSavedDinerProfile();
     const list = document.getElementById('cart-items-list');
     if (!list) return;
     list.innerHTML = '';
+
+    const roundCount = Number(window.todayValidOrdersCount) || 0;
+    const lockedTbl = document.getElementById('tableNumber')?.value?.trim();
+    if (roundCount > 0 && window.currentOrderType === 'Dine-in') {
+        const tblTxt = lockedTbl ? `Table #${lockedTbl}` : 'Your Table';
+        list.innerHTML += `
+            <div style="background: rgba(22, 163, 74, 0.1); border: 1px dashed var(--green); color: var(--green); padding: 9px 12px; border-radius: 12px; font-size: 12px; font-weight: 800; margin-bottom: 10px; display: flex; align-items: center; gap: 7px;">
+                <i class="ph-fill ph-check-circle" style="font-size: 16px;"></i>
+                <span>Adding to ${tblTxt} Running Tab (Order #${roundCount + 1})</span>
+            </div>`;
+    }
     let isEmpty = true;
 
     for (let key in window.cart) {
@@ -1896,6 +2035,16 @@ window.placeOrder = async () => {
         try { activeOrdersList = JSON.parse(localStorage.getItem(STORAGE_KEYS.orders) || '[]'); } catch (e) {}
         activeOrdersList.push(docRef.id);
         localStorage.setItem(STORAGE_KEYS.orders, JSON.stringify(activeOrdersList));
+        if (window.currentOrderType === 'Dine-in') {
+            try {
+                localStorage.setItem(STORAGE_KEYS.dinerProfile, JSON.stringify({
+                    name: String(custName || '').trim(),
+                    phone: String(custPhone || '').trim(),
+                    table: String(tableNo || '').trim(),
+                    savedAt: Date.now()
+                }));
+            } catch (e) {}
+        }
         window.listenToLiveOrder(docRef.id);
 
         window.cart = {};
@@ -2388,6 +2537,7 @@ function bootCustomerMenuApp() {
 
     const tableFromUrl = extractUrlParam(['table', 'tableNo', 't']) || sessionStorage.getItem(STORAGE_KEYS.lockedTable);
     if (tableFromUrl) lockTableNumberUI(tableFromUrl);
+    if (typeof window.restoreSavedDinerProfile === 'function') window.restoreSavedDinerProfile();
 
     loadDynamicMenu();
 }
@@ -2491,10 +2641,13 @@ window.markOrderAsPaid = async (orderId) => {
     }
 
     try {
-        await updateDoc(doc(db, "orders", orderId), {
-            paymentPending: true,
-            paymentMethod: "UPI"
-        });
+        const orderIds = String(orderId || '').split(',').map(s => s.trim()).filter(Boolean);
+        await Promise.all(orderIds.map(oid =>
+            updateDoc(doc(db, "orders", oid), {
+                paymentPending: true,
+                paymentMethod: "UPI"
+            })
+        ));
 
         const modal = document.getElementById('digitalBillModal');
         if (modal) modal.remove();
@@ -2509,4 +2662,15 @@ window.markOrderAsPaid = async (orderId) => {
             btn.innerText = "✓ I Have Paid Successfully";
         }
     }
+};
+
+window.payCombinedTableBillViaUPI = () => {
+    const unpaidList = (window.todayUnpaidOrdersCache || []).filter(o => o.paymentPending !== true);
+    if (unpaidList.length === 0) {
+        window.showToast("All table orders are already paid or pending verification!");
+        return;
+    }
+    const combinedAmt = unpaidList.reduce((sum, o) => sum + (Number(o.totalAmount) || 0), 0);
+    const idsCsv = unpaidList.map(o => o.id).join(',');
+    window.payBillViaUPI(idsCsv, combinedAmt);
 };
