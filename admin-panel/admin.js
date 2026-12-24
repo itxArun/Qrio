@@ -5890,16 +5890,21 @@ function injectAllTablesPrintToolbar() {
     bar.innerHTML = `
         <div style="display:flex; align-items:center; gap:10px;">
             <div style="width:38px; height:38px; border-radius:11px; background:#ffedd5; color:#ea580c; display:flex; align-items:center; justify-content:center; font-size:20px; flex-shrink:0;">
-                <i class="ph-fill ph-printer"></i>
+                <i class="ph-fill ph-chair"></i>
             </div>
             <div>
-                <strong style="font-size:13.5px; font-weight:800; color:#0f172a; display:block;">A4 Table Standee Print Sheet</strong>
-                <span style="font-size:11.5px; color:#64748b; font-weight:600;">Download or print all table QR cards together in 1 click</span>
+                <strong style="font-size:13.5px; font-weight:800; color:#0f172a; display:block;">Bulk Tables & A4 QR Standees</strong>
+                <span style="font-size:11.5px; color:#64748b; font-weight:600;">Add multiple tables in 1 click or print all table QR cards together</span>
             </div>
         </div>
-        <button type="button" onclick="printAllTableQRs()" style="background:linear-gradient(135deg, #FF6B00, #FF3B30); color:#ffffff; border:none; padding:10px 16px; border-radius:11px; font-family:'Poppins',sans-serif; font-size:12.5px; font-weight:800; cursor:pointer; display:inline-flex; align-items:center; gap:6px; box-shadow:0 4px 12px rgba(255,107,0,0.25);">
-            <i class="ph-bold ph-qr-code" style="font-size:16px;"></i> Print All Table QRs (A4)
-        </button>
+        <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
+            <button type="button" onclick="openSmartAddTableModal('bulk')" style="background:#0f172a; color:#ffffff; border:none; padding:10px 15px; border-radius:11px; font-family:'Poppins',sans-serif; font-size:12.5px; font-weight:800; cursor:pointer; display:inline-flex; align-items:center; gap:6px;">
+                <i class="ph-bold ph-plus-circle" style="font-size:16px; color:#fb923c;"></i> Bulk Add Tables
+            </button>
+            <button type="button" onclick="printAllTableQRs()" style="background:linear-gradient(135deg, #FF6B00, #FF3B30); color:#ffffff; border:none; padding:10px 16px; border-radius:11px; font-family:'Poppins',sans-serif; font-size:12.5px; font-weight:800; cursor:pointer; display:inline-flex; align-items:center; gap:6px; box-shadow:0 4px 12px rgba(255,107,0,0.25);">
+                <i class="ph-bold ph-qr-code" style="font-size:16px;"></i> Print All Table QRs (A4)
+            </button>
+        </div>
     `;
     grid.parentElement.insertBefore(bar, grid);
 }
@@ -6202,3 +6207,221 @@ setInterval(() => {
 if (new URLSearchParams(window.location.search).get('kds') === 'true') {
     setTimeout(() => window.enterKitchenKdsMode(), 900);
 }
+
+// =======================================================
+// 🪑 SMART SINGLE + BULK TABLE CREATOR (CONNECTED TO TOP +)
+// =======================================================
+window.smartTableModalMode = 'bulk';
+
+window.openSmartAddTableModal = (defaultMode = 'bulk') => {
+    window.smartTableModalMode = defaultMode;
+
+    const existingNums = (window.restaurantTables || []).map(t => Number(t.number)).filter(n => !isNaN(n));
+    const maxNum = existingNums.length > 0 ? Math.max(...existingNums) : 0;
+    const nextStart = maxNum + 1;
+    const nextEnd = nextStart + 9;
+
+    let overlay = document.getElementById('qrioSmartAddTableOverlay');
+    if (!overlay) {
+        overlay = document.createElement('div');
+        overlay.id = 'qrioSmartAddTableOverlay';
+        overlay.style.cssText = 'position:fixed; inset:0; background:rgba(15,23,42,0.62); backdrop-filter:blur(5px); z-index:9999996; display:flex; align-items:center; justify-content:center; padding:16px; font-family:"Poppins",sans-serif;';
+        overlay.onclick = (e) => { if (e.target === overlay) overlay.remove(); };
+        document.body.appendChild(overlay);
+    }
+
+    overlay.innerHTML = `
+        <div style="background:#ffffff; width:470px; max-width:95vw; border-radius:24px; padding:22px; box-shadow:0 25px 60px rgba(0,0,0,0.3); text-align:left;">
+            <div style="display:flex; justify-content:space-between; align-items:center; padding-bottom:12px; border-bottom:1px dashed #e2e8f0; margin-bottom:14px;">
+                <div style="display:flex; align-items:center; gap:10px;">
+                    <div style="width:38px; height:38px; border-radius:11px; background:#ffedd5; color:#ea580c; display:flex; align-items:center; justify-content:center; font-size:20px;">
+                        <i class="ph-fill ph-chair"></i>
+                    </div>
+                    <div>
+                        <h3 style="margin:0; font-size:17px; font-weight:800; color:#0f172a;">Add Dining Tables</h3>
+                        <span style="font-size:11.5px; color:#64748b; font-weight:600;">Create 1 table or generate a full range in seconds</span>
+                    </div>
+                </div>
+                <button type="button" onclick="document.getElementById('qrioSmartAddTableOverlay').remove()" style="width:34px; height:34px; border-radius:50%; border:1px solid #e2e8f0; background:#f8fafc; color:#1e293b; font-size:16px; font-weight:800; cursor:pointer; display:flex; align-items:center; justify-content:center;">✕</button>
+            </div>
+
+            <!-- Mode Toggle Pills -->
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; background:#f1f5f9; padding:4px; border-radius:12px; margin-bottom:14px;">
+                <button type="button" id="qrioTblTabBulk" onclick="switchSmartTableMode('bulk')" style="padding:9px; border-radius:9px; border:none; font-family:'Poppins',sans-serif; font-size:12.5px; font-weight:800; cursor:pointer;">⚡ Bulk Range (1 to 20)</button>
+                <button type="button" id="qrioTblTabSingle" onclick="switchSmartTableMode('single')" style="padding:9px; border-radius:9px; border:none; font-family:'Poppins',sans-serif; font-size:12.5px; font-weight:800; cursor:pointer;">1️⃣ Single Table</button>
+            </div>
+
+            <!-- BULK MODE PANEL -->
+            <div id="qrioTblPanelBulk">
+                <div style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:12px;">
+                    <button type="button" onclick="applyBulkTablePreset(1, 10)" style="background:#fff7ed; color:#c2410c; border:1px solid #fed7aa; padding:5px 10px; border-radius:8px; font-size:11px; font-weight:800; cursor:pointer;">1 to 10</button>
+                    <button type="button" onclick="applyBulkTablePreset(1, 15)" style="background:#fff7ed; color:#c2410c; border:1px solid #fed7aa; padding:5px 10px; border-radius:8px; font-size:11px; font-weight:800; cursor:pointer;">1 to 15</button>
+                    <button type="button" onclick="applyBulkTablePreset(1, 20)" style="background:#fff7ed; color:#c2410c; border:1px solid #fed7aa; padding:5px 10px; border-radius:8px; font-size:11px; font-weight:800; cursor:pointer;">1 to 20</button>
+                    <button type="button" onclick="applyBulkTablePreset(${nextStart}, ${nextStart + 4})" style="background:#eff6ff; color:#1d4ed8; border:1px solid #bfdbfe; padding:5px 10px; border-radius:8px; font-size:11px; font-weight:800; cursor:pointer;">+${5} Next (${nextStart}–${nextStart + 4})</button>
+                </div>
+
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:12px;">
+                    <div>
+                        <label style="font-size:11.5px; font-weight:700; color:#475569; display:block; margin-bottom:4px;">From Table #</label>
+                        <input type="number" id="qrioBulkTableStart" min="1" max="200" value="${nextStart}" oninput="updateBulkTablePreview()" style="width:100%; box-sizing:border-box; padding:10px 12px; border-radius:11px; border:1.5px solid #cbd5e1; font-family:'Poppins',sans-serif; font-size:14px; font-weight:800; outline:none;">
+                    </div>
+                    <div>
+                        <label style="font-size:11.5px; font-weight:700; color:#475569; display:block; margin-bottom:4px;">To Table #</label>
+                        <input type="number" id="qrioBulkTableEnd" min="1" max="200" value="${nextEnd}" oninput="updateBulkTablePreview()" style="width:100%; box-sizing:border-box; padding:10px 12px; border-radius:11px; border:1.5px solid #cbd5e1; font-family:'Poppins',sans-serif; font-size:14px; font-weight:800; outline:none;">
+                    </div>
+                </div>
+
+                <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:12px; padding:10px 12px; margin-bottom:14px;">
+                    <div id="qrioBulkTableSummary" style="font-size:11.5px; font-weight:800; color:#0f172a; margin-bottom:7px;">Preview</div>
+                    <div id="qrioBulkTableChips" style="display:flex; flex-wrap:wrap; gap:5px; max-height:110px; overflow-y:auto;"></div>
+                </div>
+            </div>
+
+            <!-- SINGLE MODE PANEL -->
+            <div id="qrioTblPanelSingle" style="display:none; margin-bottom:14px;">
+                <label style="font-size:12px; font-weight:700; color:#475569; display:block; margin-bottom:5px;">Enter Table Number</label>
+                <input type="number" id="qrioSingleTableNum" min="1" max="500" value="${nextStart}" placeholder="e.g. 5" style="width:100%; box-sizing:border-box; padding:12px; border-radius:12px; border:1.5px solid #cbd5e1; font-family:'Poppins',sans-serif; font-size:16px; font-weight:800; outline:none;">
+            </div>
+
+            <button type="button" id="btnConfirmSmartAddTables" onclick="executeSmartAddTables()" style="width:100%; background:linear-gradient(135deg, #FF6B00, #FF3B30); color:#ffffff; border:none; padding:13px; border-radius:12px; font-family:'Poppins',sans-serif; font-size:14px; font-weight:800; cursor:pointer; box-shadow:0 6px 18px rgba(255,107,0,0.28);">
+                Create Tables Now
+            </button>
+        </div>
+    `;
+
+    window.switchSmartTableMode(defaultMode);
+    window.updateBulkTablePreview();
+};
+
+window.switchSmartTableMode = (mode) => {
+    window.smartTableModalMode = mode;
+    const bTab = document.getElementById('qrioTblTabBulk');
+    const sTab = document.getElementById('qrioTblTabSingle');
+    const bPanel = document.getElementById('qrioTblPanelBulk');
+    const sPanel = document.getElementById('qrioTblPanelSingle');
+
+    if (bPanel) bPanel.style.display = mode === 'bulk' ? 'block' : 'none';
+    if (sPanel) sPanel.style.display = mode === 'single' ? 'block' : 'none';
+
+    if (bTab) {
+        bTab.style.background = mode === 'bulk' ? 'var(--primary)' : 'transparent';
+        bTab.style.color = mode === 'bulk' ? '#ffffff' : '#475569';
+    }
+    if (sTab) {
+        sTab.style.background = mode === 'single' ? 'var(--primary)' : 'transparent';
+        sTab.style.color = mode === 'single' ? '#ffffff' : '#475569';
+    }
+};
+
+window.applyBulkTablePreset = (startNum, endNum) => {
+    const sInp = document.getElementById('qrioBulkTableStart');
+    const eInp = document.getElementById('qrioBulkTableEnd');
+    if (sInp) sInp.value = startNum;
+    if (eInp) eInp.value = endNum;
+    window.updateBulkTablePreview();
+};
+
+window.updateBulkTablePreview = () => {
+    const sVal = parseInt(document.getElementById('qrioBulkTableStart')?.value, 10);
+    const eVal = parseInt(document.getElementById('qrioBulkTableEnd')?.value, 10);
+    const sumEl = document.getElementById('qrioBulkTableSummary');
+    const chipsEl = document.getElementById('qrioBulkTableChips');
+    if (!sumEl || !chipsEl) return;
+
+    if (isNaN(sVal) || isNaN(eVal) || sVal < 1 || eVal < sVal) {
+        sumEl.innerText = 'Please enter a valid range (From ≤ To)';
+        chipsEl.innerHTML = '';
+        return;
+    }
+
+    const cappedEnd = Math.min(eVal, sVal + 49);
+    const existingSet = new Set((window.restaurantTables || []).map(t => Number(t.number)));
+    const nums = [];
+    for (let n = sVal; n <= cappedEnd; n++) nums.push(n);
+
+    const newCount = nums.filter(n => !existingSet.has(n)).length;
+    sumEl.innerText = `${nums.length} Selected (${newCount} New • ${nums.length - newCount} Already Exist)`;
+
+    chipsEl.innerHTML = nums.map(n => {
+        const exists = existingSet.has(n);
+        const pad = String(n).padStart(2, '0');
+        return `<span style="background:${exists ? '#fef3c7' : '#dcfce7'}; color:${exists ? '#b45309' : '#15803d'}; border:1px solid ${exists ? '#fde68a' : '#86efac'}; padding:3px 8px; border-radius:7px; font-size:11px; font-weight:800;">
+            T-${pad}${exists ? ' (Exists)' : ''}
+        </span>`;
+    }).join('');
+};
+
+window.executeSmartAddTables = async () => {
+    if (!window.currentRestaurantId) {
+        alert("Restaurant profile load ho raha hai, 2 second baad try karein.");
+        return;
+    }
+
+    const existingSet = new Set((window.restaurantTables || []).map(t => Number(t.number)));
+    let targetNums = [];
+
+    if (window.smartTableModalMode === 'single') {
+        const singleNum = parseInt(document.getElementById('qrioSingleTableNum')?.value, 10);
+        if (isNaN(singleNum) || singleNum < 1) {
+            alert("Please enter a valid table number!");
+            return;
+        }
+        if (existingSet.has(singleNum)) {
+            alert(`Table #${singleNum} pehle se maujood hai!`);
+            return;
+        }
+        targetNums = [singleNum];
+    } else {
+        const sVal = parseInt(document.getElementById('qrioBulkTableStart')?.value, 10);
+        const eVal = parseInt(document.getElementById('qrioBulkTableEnd')?.value, 10);
+        if (isNaN(sVal) || isNaN(eVal) || sVal < 1 || eVal < sVal) {
+            alert("Please enter a valid table range (e.g. 1 to 15)!");
+            return;
+        }
+        const cappedEnd = Math.min(eVal, sVal + 49);
+        for (let n = sVal; n <= cappedEnd; n++) {
+            if (!existingSet.has(n)) targetNums.push(n);
+        }
+        if (targetNums.length === 0) {
+            alert("Is range ke saare tables pehle se maujood hain!");
+            return;
+        }
+    }
+
+    const btn = document.getElementById('btnConfirmSmartAddTables');
+    if (btn) {
+        btn.disabled = true;
+        btn.innerText = `Creating ${targetNums.length} Table${targetNums.length > 1 ? 's' : ''}...`;
+    }
+
+    try {
+        for (const num of targetNums) {
+            await addDoc(collection(db, "tables"), {
+                restaurantId: window.currentRestaurantId,
+                number: Number(num),
+                tableNumber: Number(num),
+                status: 'Available',
+                createdAt: new Date()
+            });
+        }
+
+        const overlay = document.getElementById('qrioSmartAddTableOverlay');
+        if (overlay) overlay.remove();
+
+        if (typeof window.renderOwnerSetupChecklist === 'function') {
+            setTimeout(() => window.renderOwnerSetupChecklist(), 400);
+        }
+        if (typeof window.showQrioPopup === 'function') {
+            window.showQrioPopup(`${targetNums.length} naye table${targetNums.length > 1 ? 's' : ''} add ho gaye hain!`, 'Tables Added 🎉', 'success');
+        }
+    } catch (e) {
+        alert("Failed to create tables: " + e.message);
+        if (btn) {
+            btn.disabled = false;
+            btn.innerText = 'Create Tables Now';
+        }
+    }
+};
+
+// Connect top orange '+' header icon directly to Single + Bulk Table Creator
+window.addNewTable = () => window.openSmartAddTableModal('bulk');
