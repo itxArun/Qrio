@@ -274,14 +274,14 @@
                 <!-- Right Side: Action Icons, Add Table & Profile -->
                 <div class="header-right">
                     
-                    <!-- Walk-In / Counter Quick POS Button -->
-                    <button id="quickPosHeaderBtn" onclick="openQuickPosModal()" style="background: linear-gradient(135deg, #16a34a, #15803d); color: white; border: none; padding: 10px 16px; border-radius: 10px; font-weight: 800; cursor: pointer; display: flex; align-items: center; gap: 7px; font-size: 13px; box-shadow: 0 4px 12px rgba(22, 163, 74, 0.28); transition: 0.2s;">
-                        <i class="ph-bold ph-cash-register" style="font-size: 18px;"></i> <span class="hide-mobile">New Order (POS)</span>
+                    <!-- Walk-In / Counter Quick POS Icon Button -->
+                    <button id="quickPosHeaderBtn" type="button" class="icon-btn" onclick="openQuickPosModal()" title="New Order (POS)" style="background: #dcfce7; color: #16a34a; border: none; padding: 0; flex-shrink: 0;">
+                        <i class="ph-bold ph-cash-register"></i>
                     </button>
 
-                    <!-- Add Table Button (Connected to Firebase Modal) -->
-                    <button id="addTableBtn" onclick="switchView('tables'); addNewTable();" style="background: var(--primary); color: white; border: none; padding: 10px 16px; border-radius: 10px; font-weight: 700; cursor: pointer; display: flex; align-items: center; gap: 7px; font-size: 13px; box-shadow: 0 4px 12px rgba(255, 107, 0, 0.28); transition: 0.2s;">
-                        <i class="ph-bold ph-plus-circle" style="font-size: 18px;"></i> <span class="hide-mobile">Add Table</span>
+                    <!-- Add Table Icon Button -->
+                    <button id="addTableBtn" type="button" class="icon-btn" onclick="switchView('tables'); addNewTable();" title="Add Table" style="background: #ffedd5; color: #ea580c; border: none; padding: 0; flex-shrink: 0;">
+                        <i class="ph-bold ph-plus-circle"></i>
                     </button>
 
                     <div class="action-icons">
