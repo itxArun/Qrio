@@ -5657,8 +5657,18 @@ window.sendWhatsAppCustomerReceipt = (orderId) => {
     };
 };
 
-// Automatically attach 1-Click WhatsApp Receipt button next to every Bill button
+// Convert KOT, Bill, WA & Delete into compact square icon buttons so action buttons never overflow
 function injectWhatsAppReceiptButtons() {
+    const iconBoxCss = 'width:36px; height:36px; min-width:36px; padding:0; border-radius:10px; display:inline-flex; align-items:center; justify-content:center; cursor:pointer; flex-shrink:0;';
+
+    document.querySelectorAll('button[onclick*="printKOT("]').forEach(kotBtn => {
+        if (kotBtn.dataset.iconified === 'true') return;
+        kotBtn.dataset.iconified = 'true';
+        kotBtn.title = 'Print KOT';
+        kotBtn.style.cssText = `${iconBoxCss} background:#f8fafc; color:#334155; border:1px solid #cbd5e1;`;
+        kotBtn.innerHTML = '<i class="ph-bold ph-printer" style="font-size:16px;"></i>';
+    });
+
     document.querySelectorAll('button[onclick*="printBill("]').forEach(billBtn => {
         if (billBtn.dataset.waInjected === 'true') return;
         const rawAttr = billBtn.getAttribute('onclick') || '';
@@ -5668,20 +5678,50 @@ function injectWhatsAppReceiptButtons() {
         billBtn.dataset.waInjected = 'true';
         const orderId = match[1];
 
+        billBtn.title = 'Print Customer Bill';
+        billBtn.style.cssText = `${iconBoxCss} background:#f8fafc; color:#0f172a; border:1px solid #cbd5e1;`;
+        billBtn.innerHTML = '<i class="ph-bold ph-receipt" style="font-size:16px;"></i>';
+
         const waBtn = document.createElement('button');
         waBtn.type = 'button';
-        waBtn.title = 'Send Digital Receipt & Google Review on WhatsApp';
-        waBtn.style.cssText = 'background:#dcfce7; color:#15803d; border:1px solid #86efac; padding:6px 10px; border-radius:9px; font-family:"Poppins",sans-serif; font-size:11.5px; font-weight:800; cursor:pointer; display:inline-flex; align-items:center; gap:4px; margin-left:5px;';
-        waBtn.innerHTML = '<i class="ph-fill ph-whatsapp-logo" style="font-size:14px;"></i> WA';
+        waBtn.title = 'Send WhatsApp Bill & Review Link';
+        waBtn.style.cssText = `${iconBoxCss} background:#dcfce7; color:#15803d; border:1px solid #86efac;`;
+        waBtn.innerHTML = '<i class="ph-fill ph-whatsapp-logo" style="font-size:17px;"></i>';
         waBtn.onclick = (e) => {
             e.stopPropagation();
             window.sendWhatsAppCustomerReceipt(orderId);
         };
         billBtn.after(waBtn);
+
+        const row = billBtn.parentElement;
+        if (row) {
+            row.style.display = 'flex';
+            row.style.alignItems = 'center';
+            row.style.gap = '6px';
+            row.style.width = '100%';
+
+            row.querySelectorAll('button').forEach(b => {
+                const oc = b.getAttribute('onclick') || '';
+                if (b === billBtn || b === waBtn || oc.includes('printKOT(')) return;
+                if (oc.toLowerCase().includes('delete')) {
+                    b.title = 'Delete Order';
+                    b.style.cssText = `${iconBoxCss} background:#fee2e2; color:#dc2626; border:1px solid #fecaca;`;
+                    b.innerHTML = '<i class="ph-bold ph-trash" style="font-size:16px;"></i>';
+                } else {
+                    b.style.flex = '1';
+                    b.style.minWidth = '0';
+                    b.style.height = '36px';
+                    b.style.padding = '0 10px';
+                    b.style.fontSize = '12.5px';
+                    b.style.whiteSpace = 'nowrap';
+                    b.style.justifyContent = 'center';
+                }
+            });
+        }
     });
 }
 
-setInterval(injectWhatsAppReceiptButtons, 900);
+setInterval(injectWhatsAppReceiptButtons, 700);
 
 // =======================================================
 // 🖨️ ALL-TABLES QR A4 PRINT SHEET & OWNER SETUP CHECKLIST
@@ -5886,23 +5926,23 @@ function injectAllTablesPrintToolbar() {
 
     const bar = document.createElement('div');
     bar.id = 'qrioPrintAllTablesBar';
-    bar.style.cssText = 'display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px; background:linear-gradient(135deg, #fff7ed, #ffffff); border:1.5px solid #fed7aa; border-radius:16px; padding:12px 16px; margin-bottom:16px;';
+    bar.style.cssText = 'display:flex; justify-content:space-between; align-items:center; gap:10px; background:linear-gradient(135deg, #fff7ed, #ffffff); border:1.5px solid #fed7aa; border-radius:16px; padding:12px 16px; margin-bottom:16px;';
     bar.innerHTML = `
-        <div style="display:flex; align-items:center; gap:10px;">
+        <div style="display:flex; align-items:center; gap:10px; min-width:0;">
             <div style="width:38px; height:38px; border-radius:11px; background:#ffedd5; color:#ea580c; display:flex; align-items:center; justify-content:center; font-size:20px; flex-shrink:0;">
                 <i class="ph-fill ph-chair"></i>
             </div>
-            <div>
-                <strong style="font-size:13.5px; font-weight:800; color:#0f172a; display:block;">Bulk Tables & QR Standees</strong>
-                <span style="font-size:11.5px; color:#64748b; font-weight:600;">Add multiple tables in 1 click or print all table QR cards together</span>
+            <div style="min-width:0;">
+                <strong style="font-size:13.5px; font-weight:800; color:#0f172a; display:block;">Bulk Tables & A4 QR Print</strong>
+                <span style="font-size:11.5px; color:#64748b; font-weight:600;">Add multiple tables or print A4 QR standees</span>
             </div>
         </div>
-        <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
-            <button type="button" onclick="openSmartAddTableModal('bulk')" style="background:#0f172a; color:#ffffff; border:none; padding:10px 15px; border-radius:11px; font-family:'Poppins',sans-serif; font-size:12.5px; font-weight:800; cursor:pointer; display:inline-flex; align-items:center; gap:6px;">
-                <i class="ph-bold ph-plus-circle" style="font-size:16px; color:#fb923c;"></i> Bulk Add Tables
+        <div style="display:flex; gap:8px; align-items:center; flex-shrink:0;">
+            <button type="button" onclick="openSmartAddTableModal('bulk')" title="Bulk Add Tables" style="width:40px; height:40px; background:#0f172a; color:#fb923c; border:none; border-radius:11px; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; font-size:19px;">
+                <i class="ph-bold ph-plus-circle"></i>
             </button>
-            <button type="button" onclick="printAllTableQRs()" style="background:linear-gradient(135deg, #FF6B00, #FF3B30); color:#ffffff; border:none; padding:10px 16px; border-radius:11px; font-family:'Poppins',sans-serif; font-size:12.5px; font-weight:800; cursor:pointer; display:inline-flex; align-items:center; gap:6px; box-shadow:0 4px 12px rgba(255,107,0,0.25);">
-                <i class="ph-bold ph-qr-code" style="font-size:16px;"></i> Print All Table QRs (A4)
+            <button type="button" onclick="printAllTableQRs()" title="Print All Table QRs (A4)" style="width:40px; height:40px; background:linear-gradient(135deg, #FF6B00, #FF3B30); color:#ffffff; border:none; border-radius:11px; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; font-size:19px; box-shadow:0 4px 12px rgba(255,107,0,0.25);">
+                <i class="ph-bold ph-printer"></i>
             </button>
         </div>
     `;
