@@ -5682,3 +5682,330 @@ function injectWhatsAppReceiptButtons() {
 }
 
 setInterval(injectWhatsAppReceiptButtons, 900);
+
+// =======================================================
+// 🖨️ ALL-TABLES QR A4 PRINT SHEET & OWNER SETUP CHECKLIST
+// =======================================================
+function buildTableMenuQrLink(tableNumber) {
+    const restId = window.currentRestaurantId || '';
+    const origin = window.location.origin;
+    const path = window.location.pathname || '';
+    const idx = path.toLowerCase().search(/\/admin-panel/);
+    const rootPath = idx !== -1 ? path.substring(0, idx) : '';
+    return `${origin}${rootPath}/menu/index.html?rest=${encodeURIComponent(restId)}&table=${encodeURIComponent(tableNumber)}&scan=true`;
+}
+
+window.printAllTableQRs = () => {
+    const tables = [...(window.restaurantTables || [])].sort((a, b) => a.number - b.number);
+    if (tables.length === 0) {
+        alert("Pehle kam se kam 1 table add karein, phir sabhi QRs print karein!");
+        return;
+    }
+
+    const restId = window.currentRestaurantId || 'default';
+    try { localStorage.setItem(`qrio_qr_printed_${restId}`, 'true'); } catch (e) {}
+    if (typeof window.renderOwnerSetupChecklist === 'function') window.renderOwnerSetupChecklist();
+
+    const hotelName = (window.getLoggedInRestaurantName ? window.getLoggedInRestaurantName() : '') ||
+        localStorage.getItem('crave_hotel_name_cache') || 'Restaurant';
+
+    const cardsHtml = tables.map(t => {
+        const paddedNum = String(t.number).padStart(2, '0');
+        const targetUrl = buildTableMenuQrLink(t.number);
+        const qrImgUrl = `https://api.qrserver.com/v1/create-qr-code/?size=260x260&margin=8&data=${encodeURIComponent(targetUrl)}`;
+
+        return `
+            <div class="qr-tent-card">
+                <div class="tent-top-badge">SCAN TO ORDER • 3D AR MENU</div>
+                <div class="tent-hotel">${hotelName}</div>
+                <div class="tent-table-pill">TABLE ${paddedNum}</div>
+                <div class="tent-qr-box">
+                    <img src="${qrImgUrl}" alt="Table ${paddedNum} QR" onload="window.__qrioQrLoaded && window.__qrioQrLoaded()">
+                </div>
+                <div class="tent-steps">1. Scan with Camera &nbsp;•&nbsp; 2. View 3D & Order &nbsp;•&nbsp; 3. Pay UPI / Cash</div>
+                <div class="tent-brand">Powered by <strong>Qrio</strong></div>
+            </div>
+        `;
+    }).join('');
+
+    const printWin = window.open('', '_blank', 'width=940,height=780');
+    if (!printWin) {
+        alert("Pop-up blocked! Browser mein pop-ups allow karke dobara click karein.");
+        return;
+    }
+
+    printWin.document.write(`
+        <!DOCTYPE html>
+        <html>
+        <head>
+            <meta charset="UTF-8">
+            <title>${hotelName} - All Table QR Standees (A4)</title>
+            <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700;800;900&display=swap" rel="stylesheet">
+            <style>
+                * { box-sizing: border-box; }
+                body {
+                    margin: 0;
+                    padding: 18px;
+                    font-family: 'Poppins', sans-serif;
+                    background: #f1f5f9;
+                    color: #0f172a;
+                }
+                .toolbar {
+                    max-width: 820px;
+                    margin: 0 auto 16px auto;
+                    background: #0f172a;
+                    color: #ffffff;
+                    padding: 14px 20px;
+                    border-radius: 14px;
+                    display: flex;
+                    justify-content: space-between;
+                    align-items: center;
+                    gap: 12px;
+                }
+                .toolbar button {
+                    background: linear-gradient(135deg, #FF6B00, #FF3B30);
+                    color: #ffffff;
+                    border: none;
+                    padding: 10px 18px;
+                    border-radius: 10px;
+                    font-family: 'Poppins', sans-serif;
+                    font-size: 13px;
+                    font-weight: 800;
+                    cursor: pointer;
+                }
+                .a4-sheet {
+                    max-width: 820px;
+                    margin: 0 auto;
+                    display: grid;
+                    grid-template-columns: repeat(2, 1fr);
+                    gap: 16px;
+                }
+                .qr-tent-card {
+                    background: #ffffff;
+                    border: 2px dashed #cbd5e1;
+                    border-radius: 20px;
+                    padding: 18px 16px;
+                    text-align: center;
+                    page-break-inside: avoid;
+                    break-inside: avoid;
+                }
+                .tent-top-badge {
+                    display: inline-block;
+                    background: #fff7ed;
+                    color: #ea580c;
+                    border: 1px solid #fed7aa;
+                    font-size: 10px;
+                    font-weight: 800;
+                    padding: 4px 11px;
+                    border-radius: 20px;
+                    letter-spacing: 0.4px;
+                }
+                .tent-hotel {
+                    font-size: 17px;
+                    font-weight: 900;
+                    color: #0f172a;
+                    margin: 8px 0 6px 0;
+                    white-space: nowrap;
+                    overflow: hidden;
+                    text-overflow: ellipsis;
+                }
+                .tent-table-pill {
+                    display: inline-block;
+                    background: #0f172a;
+                    color: #ffffff;
+                    font-size: 15px;
+                    font-weight: 900;
+                    padding: 5px 18px;
+                    border-radius: 10px;
+                    letter-spacing: 1px;
+                    margin-bottom: 12px;
+                }
+                .tent-qr-box {
+                    width: 176px;
+                    height: 176px;
+                    margin: 0 auto 10px auto;
+                    padding: 8px;
+                    border: 2px solid #0f172a;
+                    border-radius: 16px;
+                    background: #ffffff;
+                }
+                .tent-qr-box img {
+                    width: 100%;
+                    height: 100%;
+                    display: block;
+                }
+                .tent-steps {
+                    font-size: 10px;
+                    font-weight: 700;
+                    color: #475569;
+                    margin-bottom: 6px;
+                }
+                .tent-brand {
+                    font-size: 10.5px;
+                    color: #94a3b8;
+                    font-weight: 600;
+                }
+                .tent-brand strong { color: #FF6B00; }
+                @media print {
+                    body { background: #ffffff; padding: 0; }
+                    .no-print { display: none !important; }
+                    .a4-sheet { max-width: 100%; gap: 12px; }
+                    .qr-tent-card { border: 1.5px dashed #94a3b8; }
+                }
+            </style>
+        </head>
+        <body>
+            <div class="toolbar no-print">
+                <div>
+                    <strong style="font-size: 15px; display: block;">${hotelName} • ${tables.length} Table QR Cards Ready</strong>
+                    <span style="font-size: 11.5px; color: #cbd5e1;">A4 Sheet Layout (6 Tent Cards per page)</span>
+                </div>
+                <button type="button" onclick="window.print()">🖨️ Print All QRs (A4)</button>
+            </div>
+            <div class="a4-sheet">${cardsHtml}</div>
+            <script>
+                let loadedCount = 0;
+                const totalImgs = ${tables.length};
+                window.__qrioQrLoaded = function() {
+                    loadedCount++;
+                    if (loadedCount >= totalImgs) {
+                        setTimeout(function() { window.print(); }, 350);
+                    }
+                };
+            </script>
+        </body>
+        </html>
+    `);
+    printWin.document.close();
+};
+
+function injectAllTablesPrintToolbar() {
+    const grid = document.getElementById('tables-grid');
+    if (!grid || !grid.parentElement) return;
+    if (document.getElementById('qrioPrintAllTablesBar')) return;
+
+    const bar = document.createElement('div');
+    bar.id = 'qrioPrintAllTablesBar';
+    bar.style.cssText = 'display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px; background:linear-gradient(135deg, #fff7ed, #ffffff); border:1.5px solid #fed7aa; border-radius:16px; padding:12px 16px; margin-bottom:16px;';
+    bar.innerHTML = `
+        <div style="display:flex; align-items:center; gap:10px;">
+            <div style="width:38px; height:38px; border-radius:11px; background:#ffedd5; color:#ea580c; display:flex; align-items:center; justify-content:center; font-size:20px; flex-shrink:0;">
+                <i class="ph-fill ph-printer"></i>
+            </div>
+            <div>
+                <strong style="font-size:13.5px; font-weight:800; color:#0f172a; display:block;">A4 Table Standee Print Sheet</strong>
+                <span style="font-size:11.5px; color:#64748b; font-weight:600;">Download or print all table QR cards together in 1 click</span>
+            </div>
+        </div>
+        <button type="button" onclick="printAllTableQRs()" style="background:linear-gradient(135deg, #FF6B00, #FF3B30); color:#ffffff; border:none; padding:10px 16px; border-radius:11px; font-family:'Poppins',sans-serif; font-size:12.5px; font-weight:800; cursor:pointer; display:inline-flex; align-items:center; gap:6px; box-shadow:0 4px 12px rgba(255,107,0,0.25);">
+            <i class="ph-bold ph-qr-code" style="font-size:16px;"></i> Print All Table QRs (A4)
+        </button>
+    `;
+    grid.parentElement.insertBefore(bar, grid);
+}
+
+window.dismissOwnerSetupChecklist = () => {
+    const restId = window.currentRestaurantId || 'default';
+    try { localStorage.setItem(`qrio_hide_setup_guide_${restId}`, 'true'); } catch (e) {}
+    const box = document.getElementById('qrioOwnerSetupChecklist');
+    if (box) box.remove();
+};
+
+window.renderOwnerSetupChecklist = () => {
+    const restId = window.currentRestaurantId;
+    if (!restId) return;
+    if (localStorage.getItem(`qrio_hide_setup_guide_${restId}`) === 'true') return;
+
+    const upiVal = (document.getElementById('adminUpiInput')?.value || '').trim();
+    const hasUpi = upiVal.includes('@');
+    const hasMenu = (allMenuData || []).length > 0;
+    const hasTables = (window.restaurantTables || []).length > 0;
+    const hasPrintedQr = localStorage.getItem(`qrio_qr_printed_${restId}`) === 'true';
+
+    const steps = [
+        {
+            done: hasUpi,
+            title: '1. Add UPI ID',
+            sub: hasUpi ? upiVal : 'Enable direct UPI payments',
+            btnText: hasUpi ? 'Done' : 'Set UPI',
+            action: "switchView('settings')"
+        },
+        {
+            done: hasMenu,
+            title: '2. Upload Menu',
+            sub: hasMenu ? `${allMenuData.length} dishes live` : 'Load starter pack or CSV',
+            btnText: hasMenu ? 'Done' : 'Add Menu',
+            action: 'openBulkMenuModal()'
+        },
+        {
+            done: hasTables,
+            title: '3. Add Tables',
+            sub: hasTables ? `${window.restaurantTables.length} tables active` : 'Create table numbers',
+            btnText: hasTables ? 'Done' : 'Add Table',
+            action: "switchView('tables'); if (typeof addNewTable === 'function') addNewTable();"
+        },
+        {
+            done: hasPrintedQr,
+            title: '4. Print Table QRs',
+            sub: hasPrintedQr ? 'A4 QR sheet generated' : 'Print A4 table standees',
+            btnText: hasPrintedQr ? 'Re-Print' : 'Print QRs',
+            action: 'printAllTableQRs()'
+        }
+    ];
+
+    const completedCount = steps.filter(s => s.done).length;
+    const pct = Math.round((completedCount / steps.length) * 100);
+
+    let card = document.getElementById('qrioOwnerSetupChecklist');
+    if (!card) {
+        card = document.createElement('div');
+        card.id = 'qrioOwnerSetupChecklist';
+        card.style.cssText = 'background:#ffffff; border:1.5px solid #e2e8f0; border-radius:18px; padding:16px 18px; margin:14px 18px 6px 18px; box-shadow:0 6px 20px rgba(15,23,42,0.05); font-family:"Poppins",sans-serif;';
+
+        const headerBtn = document.getElementById('quickPosHeaderBtn');
+        const topHeader = headerBtn ? (headerBtn.closest('header, .top-header, .topbar') || headerBtn.parentElement?.parentElement) : null;
+        if (topHeader && topHeader.parentElement) {
+            topHeader.after(card);
+        } else {
+            const tablesGrid = document.getElementById('tables-grid');
+            if (tablesGrid && tablesGrid.parentElement) {
+                tablesGrid.parentElement.prepend(card);
+            } else {
+                return;
+            }
+        }
+    }
+
+    card.innerHTML = `
+        <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px;">
+            <div style="display:flex; align-items:center; gap:8px;">
+                <span style="background:${completedCount === 4 ? '#dcfce7' : '#fff7ed'}; color:${completedCount === 4 ? '#15803d' : '#ea580c'}; font-size:11px; font-weight:800; padding:3px 10px; border-radius:20px;">
+                    ${completedCount === 4 ? '🎉 100% LAUNCH READY' : `🚀 QUICK SETUP (${completedCount}/4)`}
+                </span>
+                <strong style="font-size:14px; font-weight:800; color:#0f172a;">Restaurant Launch Checklist</strong>
+            </div>
+            <button type="button" onclick="dismissOwnerSetupChecklist()" title="Hide Checklist" style="background:#f1f5f9; border:none; color:#64748b; width:26px; height:26px; border-radius:50%; font-size:13px; font-weight:800; cursor:pointer; display:flex; align-items:center; justify-content:center;">✕</button>
+        </div>
+
+        <div style="width:100%; height:6px; background:#f1f5f9; border-radius:99px; overflow:hidden; margin-bottom:12px;">
+            <div style="width:${pct}%; height:100%; background:linear-gradient(90deg, #FF6B00, #16a34a); border-radius:99px; transition:width 0.35s ease;"></div>
+        </div>
+
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(195px, 1fr)); gap:10px;">
+            ${steps.map(s => `
+                <div style="background:${s.done ? '#f0fdf4' : '#f8fafc'}; border:1px solid ${s.done ? '#bbf7d0' : '#e2e8f0'}; border-radius:12px; padding:10px 12px; display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                    <div style="min-width:0;">
+                        <div style="font-size:12px; font-weight:800; color:${s.done ? '#15803d' : '#0f172a'};">${s.done ? '✅ ' : ''}${s.title}</div>
+                        <div style="font-size:10.5px; color:#64748b; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${s.sub}</div>
+                    </div>
+                    <button type="button" onclick="${s.action}" style="background:${s.done ? '#dcfce7' : 'var(--primary)'}; color:${s.done ? '#15803d' : '#ffffff'}; border:none; padding:6px 10px; border-radius:8px; font-size:11px; font-weight:800; cursor:pointer; white-space:nowrap; flex-shrink:0;">${s.btnText}</button>
+                </div>
+            `).join('')}
+        </div>
+    `;
+};
+
+setInterval(() => {
+    injectAllTablesPrintToolbar();
+    window.renderOwnerSetupChecklist();
+}, 1200);
