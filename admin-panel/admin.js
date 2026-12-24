@@ -5207,3 +5207,287 @@ window.sendEodWhatsAppReport = () => {
 
     window.open(waUrl, '_blank');
 };
+
+// =======================================================
+// 📦 1-CLICK BULK MENU UPLOAD & STARTER TEMPLATES ENGINE
+// =======================================================
+window.bulkMenuDraftItems = [];
+
+const QRIO_STARTER_MENUS = {
+    north_indian: [
+        { name: 'Paneer Tikka', category: 'Starters', foodType: 'Veg', price: 220, priceHalf: 130, emoji: '🍢' },
+        { name: 'Tandoori Chicken', category: 'Starters', foodType: 'Non-Veg', price: 320, priceHalf: 180, emoji: '🍗' },
+        { name: 'Hara Bhara Kabab', category: 'Starters', foodType: 'Veg', price: 180, priceHalf: null, emoji: '🥬' },
+        { name: 'Dal Makhani', category: 'Main Course', foodType: 'Veg', price: 210, priceHalf: 120, emoji: '🍲' },
+        { name: 'Paneer Butter Masala', category: 'Main Course', foodType: 'Veg', price: 250, priceHalf: 145, emoji: '🍛' },
+        { name: 'Butter Chicken', category: 'Main Course', foodType: 'Non-Veg', price: 340, priceHalf: 190, emoji: '🍗' },
+        { name: 'Butter Tandoori Roti', category: 'Breads', foodType: 'Veg', price: 25, priceHalf: null, emoji: '🫓' },
+        { name: 'Garlic Naan', category: 'Breads', foodType: 'Veg', price: 55, priceHalf: null, emoji: '🥖' },
+        { name: 'Jeera Rice', category: 'Rice', foodType: 'Veg', price: 130, priceHalf: 80, emoji: '🍚' },
+        { name: 'Hyderabadi Chicken Biryani', category: 'Rice', foodType: 'Non-Veg', price: 280, priceHalf: 160, emoji: '🍛' },
+        { name: 'Masala Chaas', category: 'Drinks', foodType: 'Veg', price: 45, priceHalf: null, emoji: '🥛' },
+        { name: 'Hot Gulab Jamun (2 Pcs)', category: 'Desserts', foodType: 'Veg', price: 70, priceHalf: null, emoji: '🍨' }
+    ],
+    cafe_fastfood: [
+        { name: 'Peri Peri French Fries', category: 'Starters', foodType: 'Veg', price: 120, priceHalf: null, emoji: '🍟' },
+        { name: 'Cheese Garlic Bread', category: 'Starters', foodType: 'Veg', price: 140, priceHalf: null, emoji: '🥖' },
+        { name: 'Crispy Veg Supreme Burger', category: 'Main Course', foodType: 'Veg', price: 130, priceHalf: null, emoji: '🍔' },
+        { name: 'Spicy Chicken Zinger Burger', category: 'Main Course', foodType: 'Non-Veg', price: 170, priceHalf: null, emoji: '🍔' },
+        { name: 'Margherita Cheese Pizza', category: 'Main Course', foodType: 'Veg', price: 220, priceHalf: 140, emoji: '🍕' },
+        { name: 'Alfredo White Sauce Pasta', category: 'Main Course', foodType: 'Veg', price: 210, priceHalf: null, emoji: '🍝' },
+        { name: 'Classic Cold Coffee', category: 'Drinks', foodType: 'Veg', price: 110, priceHalf: null, emoji: '🥤' },
+        { name: 'Oreo Chocolate Shake', category: 'Drinks', foodType: 'Veg', price: 140, priceHalf: null, emoji: '🥤' },
+        { name: 'Virgin Mint Mojito', category: 'Drinks', foodType: 'Veg', price: 100, priceHalf: null, emoji: '🍹' },
+        { name: 'Sizzling Brownie with Ice Cream', category: 'Desserts', foodType: 'Veg', price: 160, priceHalf: null, emoji: '🍨' }
+    ],
+    chinese: [
+        { name: 'Veg Manchurian Dry', category: 'Starters', foodType: 'Veg', price: 170, priceHalf: 100, emoji: '🥡' },
+        { name: 'Crispy Chilli Paneer', category: 'Starters', foodType: 'Veg', price: 210, priceHalf: 120, emoji: '🌶️' },
+        { name: 'Chilli Chicken Dry', category: 'Starters', foodType: 'Non-Veg', price: 240, priceHalf: 140, emoji: '🍗' },
+        { name: 'Honey Chilli Potato', category: 'Starters', foodType: 'Veg', price: 160, priceHalf: 95, emoji: '🍟' },
+        { name: 'Veg Steamed Momos (8 Pcs)', category: 'Starters', foodType: 'Veg', price: 110, priceHalf: 65, emoji: '🥟' },
+        { name: 'Veg Hakka Noodles', category: 'Main Course', foodType: 'Veg', price: 160, priceHalf: 95, emoji: '🍜' },
+        { name: 'Chicken Schezwan Noodles', category: 'Main Course', foodType: 'Non-Veg', price: 200, priceHalf: 115, emoji: '🍜' },
+        { name: 'Veg Fried Rice', category: 'Rice', foodType: 'Veg', price: 150, priceHalf: 90, emoji: '🍚' },
+        { name: 'Chicken Triple Schezwan Rice', category: 'Rice', foodType: 'Non-Veg', price: 230, priceHalf: 135, emoji: '🍚' },
+        { name: 'Fresh Lime Soda', category: 'Drinks', foodType: 'Veg', price: 60, priceHalf: null, emoji: '🍋' }
+    ]
+};
+
+window.openBulkMenuModal = () => {
+    const modal = document.getElementById('bulkMenuModal');
+    if (!modal) return;
+    window.bulkMenuDraftItems = [];
+    const pasteBox = document.getElementById('bulkMenuPasteInput');
+    if (pasteBox) pasteBox.value = '';
+    window.switchBulkMenuTab('templates');
+    window.renderBulkPreview();
+    modal.classList.add('show');
+};
+
+window.closeBulkMenuModal = () => {
+    const modal = document.getElementById('bulkMenuModal');
+    if (modal) modal.classList.remove('show');
+};
+
+window.switchBulkMenuTab = (tab) => {
+    const tBtn = document.getElementById('bulkTabTemplates');
+    const cBtn = document.getElementById('bulkTabCsv');
+    const tPanel = document.getElementById('bulkPanelTemplates');
+    const cPanel = document.getElementById('bulkPanelCsv');
+
+    if (tPanel) tPanel.style.display = tab === 'templates' ? 'block' : 'none';
+    if (cPanel) cPanel.style.display = tab === 'csv' ? 'block' : 'none';
+
+    if (tBtn) {
+        tBtn.style.background = tab === 'templates' ? 'var(--primary)' : '#f8fafc';
+        tBtn.style.color = tab === 'templates' ? '#ffffff' : '#334155';
+        tBtn.style.border = tab === 'templates' ? 'none' : '1px solid #e2e8f0';
+    }
+    if (cBtn) {
+        cBtn.style.background = tab === 'csv' ? 'var(--primary)' : '#f8fafc';
+        cBtn.style.color = tab === 'csv' ? '#ffffff' : '#334155';
+        cBtn.style.border = tab === 'csv' ? 'none' : '1px solid #e2e8f0';
+    }
+};
+
+window.loadStarterTemplate = (packKey) => {
+    const items = QRIO_STARTER_MENUS[packKey] || [];
+    window.bulkMenuDraftItems = items.map(it => ({ ...it }));
+    window.renderBulkPreview();
+};
+
+function normalizeBulkCategory(rawCat) {
+    const c = (rawCat || '').trim().toLowerCase();
+    if (c.includes('starter') || c.includes('snack')) return 'Starters';
+    if (c.includes('bread') || c.includes('roti') || c.includes('naan')) return 'Breads';
+    if (c.includes('rice') || c.includes('biryani')) return 'Rice';
+    if (c.includes('drink') || c.includes('shake') || c.includes('beverage')) return 'Drinks';
+    if (c.includes('dessert') || c.includes('sweet')) return 'Desserts';
+    return 'Main Course';
+}
+
+function splitCsvLineSafe(line) {
+    const out = [];
+    let cur = '';
+    let inQuotes = false;
+    for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (ch === '"') {
+            inQuotes = !inQuotes;
+        } else if (ch === ',' && !inQuotes) {
+            out.push(cur.trim());
+            cur = '';
+        } else {
+            cur += ch;
+        }
+    }
+    out.push(cur.trim());
+    return out;
+}
+
+window.parseBulkMenuText = (rawText) => {
+    const lines = String(rawText || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+    const parsed = [];
+
+    lines.forEach((line, idx) => {
+        const cols = splitCsvLineSafe(line);
+        if (cols.length < 2) return;
+        if (idx === 0 && cols[0].toLowerCase().includes('dish') && cols[1].toLowerCase().includes('cat')) return;
+
+        const name = cols[0].replace(/^["']|["']$/g, '').trim();
+        const category = normalizeBulkCategory(cols[1]);
+        const rawType = (cols[2] || 'Veg').toLowerCase();
+        const foodType = (rawType.includes('non') || rawType === 'nv') ? 'Non-Veg' : 'Veg';
+        const price = parseFloat(cols[3]);
+        const halfVal = parseFloat(cols[4]);
+
+        if (!name || isNaN(price) || price <= 0) return;
+
+        parsed.push({
+            name,
+            category,
+            foodType,
+            price,
+            priceHalf: (!isNaN(halfVal) && halfVal > 0) ? halfVal : null,
+            emoji: foodType === 'Non-Veg' ? '🍗' : '🍲'
+        });
+    });
+
+    window.bulkMenuDraftItems = parsed;
+    window.renderBulkPreview();
+};
+
+window.handleBulkCsvUpload = (fileInput) => {
+    const file = fileInput.files && fileInput.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (e) => {
+        const text = e.target.result || '';
+        const pasteBox = document.getElementById('bulkMenuPasteInput');
+        if (pasteBox) pasteBox.value = text;
+        window.parseBulkMenuText(text);
+    };
+    reader.readAsText(file);
+    fileInput.value = '';
+};
+
+window.downloadSampleMenuCsv = () => {
+    const sampleRows = [
+        'Dish Name,Category,Food Type,Full Price,Half Price',
+        'Paneer Butter Masala,Main Course,Veg,240,140',
+        'Butter Chicken,Main Course,Non-Veg,320,180',
+        'Paneer Tikka,Starters,Veg,210,120',
+        'Butter Garlic Naan,Breads,Veg,55,0',
+        'Chicken Biryani,Rice,Non-Veg,260,150',
+        'Cold Coffee,Drinks,Veg,110,0',
+        'Gulab Jamun,Desserts,Veg,70,0'
+    ].join('\n');
+
+    const blob = new Blob([sampleRows], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'Qrio_Menu_Template.csv';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+};
+
+window.clearBulkPreview = () => {
+    window.bulkMenuDraftItems = [];
+    const pasteBox = document.getElementById('bulkMenuPasteInput');
+    if (pasteBox) pasteBox.value = '';
+    window.renderBulkPreview();
+};
+
+window.renderBulkPreview = () => {
+    const wrap = document.getElementById('bulkPreviewWrap');
+    const tbody = document.getElementById('bulkPreviewTableBody');
+    const label = document.getElementById('bulkPreviewCountLabel');
+    const btn = document.getElementById('btnConfirmBulkImport');
+    if (!wrap || !tbody) return;
+
+    const existingNames = new Set((allMenuData || []).map(d => (d.name || '').trim().toLowerCase()));
+    const items = window.bulkMenuDraftItems || [];
+
+    if (items.length === 0) {
+        wrap.style.display = 'none';
+        if (btn) { btn.disabled = true; btn.style.opacity = '0.5'; }
+        return;
+    }
+
+    wrap.style.display = 'block';
+    const newCount = items.filter(it => !existingNames.has(it.name.toLowerCase())).length;
+    if (label) {
+        label.innerText = `${items.length} Dishes Listed (${newCount} New • ${items.length - newCount} Already in Menu)`;
+    }
+    if (btn) {
+        btn.disabled = newCount === 0;
+        btn.style.opacity = newCount === 0 ? '0.5' : '1';
+    }
+
+    tbody.innerHTML = items.map(it => {
+        const isDup = existingNames.has(it.name.toLowerCase());
+        const typeBadge = it.foodType === 'Non-Veg'
+            ? `<span style="color:#dc2626; font-weight:800;">🔴 Non-Veg</span>`
+            : `<span style="color:#16a34a; font-weight:800;">🟢 Veg</span>`;
+        return `
+            <tr style="border-bottom: 1px solid #f1f5f9; opacity: ${isDup ? '0.5' : '1'};">
+                <td style="padding: 8px 12px; font-weight: 700; color: #0f172a;">${it.name} ${isDup ? '<span style="font-size:10px; color:#d97706;">(Exists)</span>' : ''}</td>
+                <td style="padding: 8px 10px; color: #475569;">${it.category}</td>
+                <td style="padding: 8px 10px;">${typeBadge}</td>
+                <td style="padding: 8px 10px; font-weight: 800; color: #0f172a;">₹${it.price}</td>
+                <td style="padding: 8px 10px; color: #64748b;">${it.priceHalf ? '₹' + it.priceHalf : '—'}</td>
+            </tr>`;
+    }).join('');
+};
+
+window.executeBulkMenuImport = async () => {
+    if (!window.currentRestaurantId) {
+        alert("Restaurant profile abhi load ho raha hai, 2 second baad try karein.");
+        return;
+    }
+
+    const existingNames = new Set((allMenuData || []).map(d => (d.name || '').trim().toLowerCase()));
+    const toInsert = (window.bulkMenuDraftItems || []).filter(it => !existingNames.has(it.name.toLowerCase()));
+
+    if (toInsert.length === 0) {
+        alert("Saari dishes pehle se aapke menu mein maujood hain!");
+        return;
+    }
+
+    const btn = document.getElementById('btnConfirmBulkImport');
+    if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = `<i class="ph-bold ph-spinner ph-spin"></i> Importing ${toInsert.length} Dishes...`;
+    }
+
+    try {
+        for (const item of toInsert) {
+            await addDoc(collection(db, "menu_items"), {
+                emoji: item.emoji || '🍲',
+                name: item.name,
+                category: item.category,
+                foodType: item.foodType,
+                price: Number(item.price),
+                priceHalf: item.priceHalf ? Number(item.priceHalf) : null,
+                pricePiece: null,
+                modelUrl: '',
+                images: [],
+                inStock: true,
+                restaurantId: window.currentRestaurantId
+            });
+        }
+
+        window.closeBulkMenuModal();
+        window.showQrioPopup(`${toInsert.length} dishes aapke live menu mein add ho gayi hain!`, 'Menu Imported 🎉', 'success');
+    } catch (e) {
+        alert("Bulk import failed: " + e.message);
+    } finally {
+        if (btn) {
+            btn.disabled = false;
+            btn.innerHTML = '<i class="ph-bold ph-check-circle"></i> Import All to Live Menu';
+        }
+    }
+};
