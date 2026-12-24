@@ -5893,7 +5893,7 @@ function injectAllTablesPrintToolbar() {
                 <i class="ph-fill ph-chair"></i>
             </div>
             <div>
-                <strong style="font-size:13.5px; font-weight:800; color:#0f172a; display:block;">Bulk Tables & A4 QR Standees</strong>
+                <strong style="font-size:13.5px; font-weight:800; color:#0f172a; display:block;">Bulk Tables & QR Standees</strong>
                 <span style="font-size:11.5px; color:#64748b; font-weight:600;">Add multiple tables in 1 click or print all table QR cards together</span>
             </div>
         </div>
