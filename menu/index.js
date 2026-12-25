@@ -714,6 +714,222 @@ function getDishPrimaryImage(dish) {
     return "https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=700&q=80";
 }
 
+function getDishAllImages(dish) {
+    let list = [];
+    if (Array.isArray(dish.images) && dish.images.length > 0) {
+        list = dish.images.filter(u => u && typeof u === 'string' && u.trim() !== '');
+    } else {
+        list = [dish.photo1, dish.photo2, dish.photo3, dish.photo4, dish.image, dish.imageUrl]
+            .filter(u => u && typeof u === 'string' && u.trim() !== '');
+    }
+    const unique = [...new Set(list.map(u => u.trim()))];
+    if (unique.length === 0) return [getDishPrimaryImage(dish)];
+    return unique.slice(0, 4);
+}
+
+// ==========================================
+// 🎞️ SMART VIEWPORT LEFT-TO-RIGHT CARD PHOTO SLIDER
+// ==========================================
+(function initSmartCardPhotoSlider() {
+    if (window._qrioCardSliderReady) return;
+    window._qrioCardSliderReady = true;
+
+    if (!document.getElementById('qrio-card-slider-css')) {
+        const st = document.createElement('style');
+        st.id = 'qrio-card-slider-css';
+        st.textContent = `
+            .qrio-slide-stage {
+                position: relative;
+                width: 100%;
+                height: 100%;
+                overflow: hidden;
+            }
+            .qrio-slide-stage img.qrio-slide-img {
+                position: absolute;
+                inset: 0;
+                width: 100%;
+                height: 100%;
+                object-fit: cover;
+                will-change: transform;
+                transition: transform 0.46s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease;
+            }
+            .qrio-slide-dots {
+                position: absolute;
+                bottom: 8px;
+                left: 50%;
+                transform: translateX(-50%);
+                display: inline-flex;
+                align-items: center;
+                gap: 4px;
+                padding: 3px 7px;
+                border-radius: 999px;
+                background: rgba(15, 23, 42, 0.42);
+                backdrop-filter: blur(6px);
+                -webkit-backdrop-filter: blur(6px);
+                z-index: 4;
+                pointer-events: none;
+            }
+            .qrio-slide-dot {
+                width: 4px;
+                height: 4px;
+                border-radius: 999px;
+                background: rgba(255, 255, 255, 0.55);
+                transition: width 0.28s cubic-bezier(0.22, 1, 0.36, 1), background 0.28s ease;
+            }
+            .qrio-slide-dot.active {
+                width: 12px;
+                background: #ffffff;
+            }
+        `;
+        document.head.appendChild(st);
+    }
+
+    window._visibleSliderCards = new Set();
+    window._failedImageUrls = window._failedImageUrls || new Set();
+    window._sliderBusy = false;
+
+    const io = ('IntersectionObserver' in window)
+        ? new IntersectionObserver((entries) => {
+            entries.forEach(entry => {
+                if (entry.isIntersecting) {
+                    window._visibleSliderCards.add(entry.target);
+                } else {
+                    window._visibleSliderCards.delete(entry.target);
+                }
+            });
+        }, { threshold: 0.45 })
+        : null;
+
+    window.slideCardPhotoTo = function(card, step = 1) {
+        if (!card || !card.isConnected || card.dataset.sliding === '1') return;
+        const imgs = card._sliderImages;
+        if (!Array.isArray(imgs) || imgs.length <= 1) return;
+
+        const total = imgs.length;
+        const curIdx = Number(card.dataset.slideIdx || 0);
+        let nextIdx = (curIdx + step + total) % total;
+
+        // Skip any broken image URL
+        let attempts = 0;
+        while (window._failedImageUrls.has(imgs[nextIdx]) && attempts < total) {
+            nextIdx = (nextIdx + (step >= 0 ? 1 : -1) + total) % total;
+            attempts++;
+        }
+        if (nextIdx === curIdx || window._failedImageUrls.has(imgs[nextIdx])) return;
+
+        const nextUrl = imgs[nextIdx];
+        const stage = card.querySelector('.qrio-slide-stage');
+        const currentImg = stage ? stage.querySelector('img.qrio-slide-img') : null;
+        if (!stage || !currentImg) return;
+
+        card.dataset.sliding = '1';
+
+        const runTransition = () => {
+            if (!card.isConnected) return;
+            window._loadedImageUrls.add(nextUrl);
+
+            const incoming = document.createElement('img');
+            incoming.src = nextUrl;
+            incoming.alt = currentImg.alt || '';
+            incoming.className = 'qrio-slide-img img-loaded';
+            incoming.style.transition = 'none';
+            incoming.style.transform = step >= 0 ? 'translate3d(100%, 0, 0)' : 'translate3d(-100%, 0, 0)';
+            stage.appendChild(incoming);
+
+            // Force reflow before starting GPU slide
+            void incoming.offsetWidth;
+
+            incoming.style.transition = 'transform 0.46s cubic-bezier(0.22, 1, 0.36, 1)';
+            currentImg.style.transition = 'transform 0.46s cubic-bezier(0.22, 1, 0.36, 1)';
+
+            incoming.style.transform = 'translate3d(0, 0, 0)';
+            currentImg.style.transform = step >= 0 ? 'translate3d(-100%, 0, 0)' : 'translate3d(100%, 0, 0)';
+
+            card.dataset.slideIdx = String(nextIdx);
+            card.dataset.lastSlideAt = String(Date.now());
+
+            card.querySelectorAll('.qrio-slide-dot').forEach((d, i) => {
+                d.classList.toggle('active', i === nextIdx);
+            });
+
+            setTimeout(() => {
+                if (currentImg && currentImg.parentNode === stage) currentImg.remove();
+                if (card.isConnected) delete card.dataset.sliding;
+            }, 490);
+        };
+
+        if (window._loadedImageUrls.has(nextUrl)) {
+            runTransition();
+        } else {
+            const preloader = new Image();
+            preloader.onload = () => runTransition();
+            preloader.onerror = () => {
+                window._failedImageUrls.add(nextUrl);
+                if (card.isConnected) delete card.dataset.sliding;
+            };
+            preloader.src = nextUrl;
+        }
+    };
+
+    window.registerCardPhotoSlider = function(card, imagesList) {
+        if (!card || !Array.isArray(imagesList) || imagesList.length <= 1) return;
+        card._sliderImages = imagesList;
+        card.dataset.slideIdx = '0';
+        card.dataset.lastSlideAt = String(Date.now() - Math.floor(Math.random() * 1800));
+
+        if (io) io.observe(card);
+        else window._visibleSliderCards.add(card);
+
+        // Optional manual touch swipe on multi-photo card
+        const imgWrap = card.querySelector('.dish-card-img-wrap');
+        if (imgWrap && !imgWrap.dataset.swipeBound) {
+            imgWrap.dataset.swipeBound = 'true';
+            let sx = 0, sy = 0;
+            imgWrap.addEventListener('touchstart', (e) => {
+                if (!e.touches || !e.touches[0]) return;
+                sx = e.touches[0].clientX;
+                sy = e.touches[0].clientY;
+            }, { passive: true });
+
+            imgWrap.addEventListener('touchend', (e) => {
+                if (!e.changedTouches || !e.changedTouches[0]) return;
+                const dx = e.changedTouches[0].clientX - sx;
+                const dy = e.changedTouches[0].clientY - sy;
+                if (Math.abs(dx) > 28 && Math.abs(dx) > Math.abs(dy)) {
+                    card.dataset.justSwiped = '1';
+                    setTimeout(() => { delete card.dataset.justSwiped; }, 260);
+                    window.slideCardPhotoTo(card, dx < 0 ? 1 : -1);
+                }
+            }, { passive: true });
+        }
+    };
+
+    // Gentle round-robin scheduler: slides ONLY 1 visible card every 1.8s
+    setInterval(() => {
+        if (document.hidden) return;
+        if (document.body && document.body.classList.contains('qrio-modal-open')) return;
+
+        const now = Date.now();
+        const candidates = [];
+        window._visibleSliderCards.forEach(card => {
+            if (!card || !card.isConnected) {
+                window._visibleSliderCards.delete(card);
+                return;
+            }
+            if (card.dataset.sliding === '1') return;
+            const lastAt = Number(card.dataset.lastSlideAt || 0);
+            if (now - lastAt >= 3600) {
+                candidates.push(card);
+            }
+        });
+
+        if (candidates.length === 0) return;
+        // Pick the card that has waited longest so cards rotate one-by-one calmly
+        candidates.sort((a, b) => Number(a.dataset.lastSlideAt || 0) - Number(b.dataset.lastSlideAt || 0));
+        window.slideCardPhotoTo(candidates[0], 1);
+    }, 1800);
+})();
+
 function isDishOutOfStock(d) {
     return d.status === 'out_of_stock' || d.isAvailable === false || d.inStock === false || d.available === false;
 }
@@ -1433,7 +1649,9 @@ window.renderDishGrid = function(dishesToRender) {
 
     dishesToRender.forEach((data, idx) => {
         const outOfStock = isDishOutOfStock(data);
-        const imgUrl = getDishPrimaryImage(data);
+        const allImgs = getDishAllImages(data);
+        const imgUrl = allImgs[0];
+        const hasMultiImgs = allImgs.length > 1 && !outOfStock;
         const isImgCached = window._loadedImageUrls && window._loadedImageUrls.has(imgUrl);
 
         const isNonVeg = data.foodType === 'Non-Veg' || data.category === 'Non-Veg' || (data.emoji && data.emoji.includes('🔴'));
@@ -1467,6 +1685,10 @@ window.renderDishGrid = function(dishesToRender) {
                 </div>`;
         }
 
+        const dotsHtml = hasMultiImgs
+            ? `<div class="qrio-slide-dots">${allImgs.map((_, i) => `<span class="qrio-slide-dot ${i === 0 ? 'active' : ''}"></span>`).join('')}</div>`
+            : '';
+
         const actionHtml = window.buildCardActionHtml(data, selectedVar);
 
         const card = document.createElement('div');
@@ -1474,6 +1696,7 @@ window.renderDishGrid = function(dishesToRender) {
         card.className = `dish-card ${useCascade ? 'qrio-card-enter' : ''} ${outOfStock ? 'out-of-stock' : ''}`;
         if (useCascade) card.style.setProperty('--stagger-i', Math.min(idx, 12));
         card.onclick = () => {
+            if (card.dataset.justSwiped === '1') return;
             if (outOfStock) {
                 window.showToast("This item is currently Out of Stock");
                 return;
@@ -1483,7 +1706,10 @@ window.renderDishGrid = function(dishesToRender) {
 
         card.innerHTML = `
             <div class="dish-card-img-wrap ${isImgCached ? '' : 'is-loading'}">
-                <img src="${imgUrl}" alt="${data.name}" loading="lazy" class="${isImgCached ? 'img-loaded' : ''}" onload="window._loadedImageUrls.add(this.src); this.classList.add('img-loaded'); this.parentElement.classList.remove('is-loading');" onerror="this.classList.add('img-loaded'); this.parentElement.classList.remove('is-loading');">
+                <div class="qrio-slide-stage">
+                    <img src="${imgUrl}" alt="${data.name}" loading="lazy" class="qrio-slide-img ${isImgCached ? 'img-loaded' : ''}" onload="window._loadedImageUrls.add(this.src); this.classList.add('img-loaded'); this.closest('.dish-card-img-wrap')?.classList.remove('is-loading');" onerror="this.classList.add('img-loaded'); this.closest('.dish-card-img-wrap')?.classList.remove('is-loading');">
+                </div>
+                ${dotsHtml}
                 ${has3D ? `<span class="card-3d-pill">3D AR</span>` : ''}
                 ${ratingBadge}
                 ${outOfStock ? `<div class="sold-out-ribbon">Sold Out</div>` : ''}
@@ -1501,6 +1727,10 @@ window.renderDishGrid = function(dishesToRender) {
             </div>
         `;
         grid.appendChild(card);
+
+        if (hasMultiImgs && typeof window.registerCardPhotoSlider === 'function') {
+            window.registerCardPhotoSlider(card, allImgs);
+        }
     });
 };
 
