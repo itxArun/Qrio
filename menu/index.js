@@ -231,26 +231,301 @@ window.triggerHapticPop = () => {
     } catch (err) {}
 };
 
-window.createFlyingDot = (e) => {
-    if (!e || !e.clientX) return;
+// ==========================================
+// ✨ 60FPS GPU MOTION SYSTEM & GLASS AR PILL CSS
+// ==========================================
+(function injectQrioMotionStyles() {
+    if (document.getElementById('qrio-motion-system-css')) return;
+    const style = document.createElement('style');
+    style.id = 'qrio-motion-system-css';
+    style.textContent = `
+        @keyframes qrioCardCascade {
+            0% { opacity: 0; transform: translateY(16px) scale(0.97); }
+            100% { opacity: 1; transform: translateY(0) scale(1); }
+        }
+        @keyframes qrioImgShimmer {
+            0% { background-position: -200% 0; }
+            100% { background-position: 200% 0; }
+        }
+        @keyframes qrioBadgeShine {
+            0%, 72% { transform: translateX(-140%) skewX(-22deg); }
+            100% { transform: translateX(240%) skewX(-22deg); }
+        }
+        @keyframes qrioStepperPop {
+            0% { transform: scale(0.84); opacity: 0.6; }
+            65% { transform: scale(1.06); opacity: 1; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        @keyframes qrioCartBounce {
+            0% { transform: scale(1); }
+            35% { transform: scale(1.22) translateY(-3px); }
+            68% { transform: scale(0.93); }
+            100% { transform: scale(1); }
+        }
+        @keyframes qrioPricePop {
+            0% { transform: translateY(6px) scale(0.9); opacity: 0.5; }
+            60% { transform: translateY(-2px) scale(1.08); opacity: 1; }
+            100% { transform: translateY(0) scale(1); opacity: 1; }
+        }
+        @keyframes qrioRadarPulse {
+            0% { box-shadow: 0 0 0 0 rgba(255, 107, 0, 0.45); }
+            70% { box-shadow: 0 0 0 11px rgba(255, 107, 0, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(255, 107, 0, 0); }
+        }
+        @keyframes qrioGreenPulse {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(22, 163, 74, 0.25); }
+            50% { box-shadow: 0 0 0 5px rgba(22, 163, 74, 0.08); }
+        }
+        @keyframes qrioCheckDraw {
+            to { stroke-dashoffset: 0; }
+        }
+        @keyframes qrioSonarRing {
+            0% { transform: scale(0.85); opacity: 0.75; }
+            100% { transform: scale(1.85); opacity: 0; }
+        }
+        @keyframes qrioSuccessCardIn {
+            0% { opacity: 0; transform: translateY(24px) scale(0.94); }
+            100% { opacity: 1; transform: translateY(0) scale(1); }
+        }
+
+        /* 1. Staggered Cascade & Tactile Spring Press */
+        .dish-card {
+            transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease;
+            will-change: transform, opacity;
+        }
+        .dish-card.qrio-card-enter {
+            animation: qrioCardCascade 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
+            animation-delay: calc(var(--stagger-i, 0) * 26ms);
+        }
+        .dish-card:active {
+            transform: scale(0.965) !important;
+        }
+
+        /* 2. Image Shimmer & Smooth Fade Reveal */
+        .dish-card-img-wrap {
+            background: linear-gradient(110deg, #f1f5f9 25%, #e2e8f0 37%, #f1f5f9 63%);
+            background-size: 200% 100%;
+            animation: qrioImgShimmer 1.4s linear infinite;
+            overflow: hidden;
+        }
+        .dish-card-img-wrap img {
+            opacity: 0;
+            transition: opacity 0.35s ease, transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+        .dish-card-img-wrap img.img-loaded {
+            opacity: 1;
+        }
+        .dish-card:active .dish-card-img-wrap img.img-loaded {
+            transform: scale(1.04);
+        }
+
+        /* 3. Periodic Glass Shine on 3D AR & Top Badges */
+        .card-3d-pill, .card-rating-pill {
+            overflow: hidden;
+        }
+        .card-3d-pill::after, .card-rating-pill::after {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 45%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255,255,255,0.55), transparent);
+            animation: qrioBadgeShine 3.8s ease-in-out infinite;
+            pointer-events: none;
+        }
+
+        /* 4. Stepper Morph & Sliding Pills + Search Glow */
+        .mini-card-stepper {
+            animation: qrioStepperPop 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+        .quick-add-btn {
+            transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), background 0.2s ease;
+        }
+        .quick-add-btn:active {
+            transform: scale(0.86);
+        }
+        .filter-pill, .card-vpill, .var-btn {
+            transition: all 0.24s cubic-bezier(0.22, 1, 0.36, 1) !important;
+        }
+        .filter-pill:active, .card-vpill:active, .var-btn:active {
+            transform: scale(0.94);
+        }
+        #searchInput {
+            transition: box-shadow 0.24s ease, border-color 0.24s ease;
+        }
+        #searchInput:focus {
+            box-shadow: 0 0 0 3px rgba(255, 107, 0, 0.18) !important;
+            border-color: var(--primary) !important;
+        }
+
+        /* 5. Compact Frosted-Glass "View in AR / AR Table" Pill */
+        #media-toggle,
+        #btn-3d-fullsize,
+        model-viewer button[slot="ar-button"],
+        model-viewer [slot="ar-button"],
+        .ar-button,
+        #ar-button {
+            height: 32px !important;
+            min-height: 32px !important;
+            max-height: 32px !important;
+            padding: 0 12px !important;
+            border-radius: 999px !important;
+            font-size: 11.5px !important;
+            font-weight: 800 !important;
+            letter-spacing: 0.2px !important;
+            line-height: 1 !important;
+            display: inline-flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            gap: 5px !important;
+            background: rgba(18, 18, 22, 0.68) !important;
+            backdrop-filter: blur(12px) !important;
+            -webkit-backdrop-filter: blur(12px) !important;
+            color: #ffffff !important;
+            border: 1px solid rgba(255, 255, 255, 0.28) !important;
+            box-shadow: 0 6px 18px rgba(0, 0, 0, 0.24) !important;
+            width: auto !important;
+            min-width: 0 !important;
+            white-space: nowrap !important;
+            overflow: hidden !important;
+            transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), background 0.2s ease !important;
+        }
+        #media-toggle.hide,
+        #btn-3d-fullsize.hide {
+            display: none !important;
+        }
+        #media-toggle:active,
+        #btn-3d-fullsize:active,
+        model-viewer [slot="ar-button"]:active {
+            transform: scale(0.93) !important;
+        }
+
+        /* 6. Spring Bottom Sheet & Nutrition Pop-in */
+        #dish-detail-sheet .detail-sheet-card {
+            transition: transform 0.36s cubic-bezier(0.22, 1, 0.36, 1), height 0.32s cubic-bezier(0.22, 1, 0.36, 1) !important;
+        }
+        #dish-detail-sheet.show .ing-chip {
+            animation: qrioStepperPop 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
+        }
+        #dish-detail-sheet.show .ing-chip:nth-child(2) { animation-delay: 40ms; }
+        #dish-detail-sheet.show .ing-chip:nth-child(3) { animation-delay: 80ms; }
+        #dish-detail-sheet.show .ing-chip:nth-child(4) { animation-delay: 120ms; }
+        #dish-detail-sheet.show .ing-chip:nth-child(5) { animation-delay: 160ms; }
+
+        /* 7. Cart Bounce, Price Pop & Live Order Radar Pulse */
+        .qrio-cart-bounce {
+            animation: qrioCartBounce 0.44s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+        .qrio-price-pop {
+            display: inline-block;
+            animation: qrioPricePop 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+        .tracker-step.active .step-icon {
+            animation: qrioRadarPulse 1.7s infinite;
+        }
+        .qrio-member-ready-glow {
+            animation: qrioGreenPulse 2s infinite;
+        }
+    `;
+    document.head.appendChild(style);
+})();
+
+window.triggerCartPillBounce = () => {
+    const target = document.getElementById('cart-icon-target');
+    const navTotal = document.getElementById('nav-cart-total');
+    const badgeEl = document.getElementById('cart-count');
+
+    [target, target?.closest('button, a, .nav-item, .floating-cart')].forEach(el => {
+        if (!el) return;
+        el.classList.remove('qrio-cart-bounce');
+        void el.offsetWidth;
+        el.classList.add('qrio-cart-bounce');
+    });
+
+    [navTotal, badgeEl].forEach(el => {
+        if (!el) return;
+        el.classList.remove('qrio-price-pop');
+        void el.offsetWidth;
+        el.classList.add('qrio-price-pop');
+    });
+};
+
+window.createFlyingDot = (e, dishOrImg = null) => {
     const target = document.getElementById('cart-icon-target');
     if (!target) return;
+
+    if (!e || !e.clientX) {
+        window.triggerCartPillBounce();
+        return;
+    }
+
+    let imgUrl = '';
+    if (typeof dishOrImg === 'string') {
+        imgUrl = dishOrImg;
+    } else if (dishOrImg && typeof dishOrImg === 'object') {
+        imgUrl = getDishPrimaryImage(dishOrImg);
+    } else if (e.target && typeof e.target.closest === 'function') {
+        const cardImg = e.target.closest('.dish-card')?.querySelector('img');
+        if (cardImg && cardImg.src) imgUrl = cardImg.src;
+    }
+    if (!imgUrl && window.currentDish) {
+        imgUrl = getDishPrimaryImage(window.currentDish);
+    }
+
     const targetRect = target.getBoundingClientRect();
-    const dot = document.createElement('div');
-    dot.className = 'flying-dot';
-    dot.style.left = `${e.clientX - 8}px`;
-    dot.style.top = `${e.clientY - 8}px`;
-    document.body.appendChild(dot);
-    setTimeout(() => {
-        dot.style.opacity = '1';
-        dot.style.transform = `translate(${targetRect.left - e.clientX + 24}px, ${targetRect.top - e.clientY + 14}px) scale(0.45)`;
-    }, 10);
-    setTimeout(() => {
-        dot.remove();
-        target.style.transform = 'scale(1.18)';
-        target.style.transition = 'transform 0.2s ease';
-        setTimeout(() => { target.style.transform = 'scale(1)'; }, 200);
-    }, 580);
+    const startX = e.clientX - 20;
+    const startY = e.clientY - 20;
+    const endX = targetRect.left + (targetRect.width / 2) - 20;
+    const endY = targetRect.top + (targetRect.height / 2) - 20;
+
+    const flyer = document.createElement('div');
+    flyer.style.cssText = `
+        position: fixed;
+        left: ${startX}px;
+        top: ${startY}px;
+        width: 40px;
+        height: 40px;
+        border-radius: 50%;
+        z-index: 9999999;
+        pointer-events: none;
+        border: 2px solid #ffffff;
+        box-shadow: 0 8px 20px rgba(255, 107, 0, 0.38);
+        background: ${imgUrl ? `url('${imgUrl}') center/cover no-repeat` : 'var(--primary-gradient)'};
+        will-change: transform, opacity;
+    `;
+    document.body.appendChild(flyer);
+
+    const dx = endX - startX;
+    const dy = endY - startY;
+    const arcLiftY = Math.min(-55, dy * 0.35 - 45);
+    const midX = dx * 0.45;
+
+    if (typeof flyer.animate === 'function') {
+        const anim = flyer.animate([
+            { transform: 'translate3d(0, 0, 0) scale(1)', opacity: 1 },
+            { transform: `translate3d(${midX}px, ${arcLiftY}px, 0) scale(0.88)`, opacity: 0.96, offset: 0.45 },
+            { transform: `translate3d(${dx}px, ${dy}px, 0) scale(0.32)`, opacity: 0.2 }
+        ], {
+            duration: 580,
+            easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+            fill: 'forwards'
+        });
+        anim.onfinish = () => {
+            flyer.remove();
+            window.triggerCartPillBounce();
+        };
+    } else {
+        flyer.style.transition = 'transform 0.55s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.55s ease';
+        requestAnimationFrame(() => {
+            flyer.style.transform = `translate3d(${dx}px, ${dy}px, 0) scale(0.35)`;
+            flyer.style.opacity = '0.2';
+        });
+        setTimeout(() => {
+            flyer.remove();
+            window.triggerCartPillBounce();
+        }, 560);
+    }
 };
 
 window.showToast = (msg) => {
@@ -1032,7 +1307,10 @@ window.renderDishGrid = function(dishesToRender) {
         return;
     }
 
-    dishesToRender.forEach((data) => {
+    const useCascade = !window._skipCardCascade;
+    window._skipCardCascade = false;
+
+    dishesToRender.forEach((data, idx) => {
         const outOfStock = isDishOutOfStock(data);
         const imgUrl = getDishPrimaryImage(data);
         const isNonVeg = data.foodType === 'Non-Veg' || data.category === 'Non-Veg' || (data.emoji && data.emoji.includes('🔴'));
@@ -1086,7 +1364,8 @@ window.renderDishGrid = function(dishesToRender) {
         }
 
         const card = document.createElement('div');
-        card.className = `dish-card ${outOfStock ? 'out-of-stock' : ''}`;
+        card.className = `dish-card ${useCascade ? 'qrio-card-enter' : ''} ${outOfStock ? 'out-of-stock' : ''}`;
+        if (useCascade) card.style.setProperty('--stagger-i', Math.min(idx, 14));
         card.onclick = () => {
             if (outOfStock) {
                 window.showToast("This item is currently Out of Stock");
@@ -1097,7 +1376,7 @@ window.renderDishGrid = function(dishesToRender) {
 
         card.innerHTML = `
             <div class="dish-card-img-wrap">
-                <img src="${imgUrl}" alt="${data.name}" loading="lazy">
+                <img src="${imgUrl}" alt="${data.name}" loading="lazy" onload="this.classList.add('img-loaded')" onerror="this.classList.add('img-loaded')">
                 ${has3D ? `<span class="card-3d-pill">3D AR</span>` : ''}
                 ${ratingBadge}
                 ${outOfStock ? `<div class="sold-out-ribbon">Sold Out</div>` : ''}
@@ -1122,6 +1401,7 @@ window.quickAddFromCard = (dishId, e) => {
     const dish = window.allDishes.find(d => d.id === dishId);
     if (!dish) return;
     const selectedVar = window.cardSelectedVariant[dishId] || 'full';
+    window._skipCardCascade = true;
     if (window.isGroupCartActive && window.isGroupCartActive()) {
         window.groupCartAddItem(dish, selectedVar, e);
         return;
@@ -1135,7 +1415,7 @@ window.quickAddFromCard = (dishId, e) => {
 
     window.saveCart();
     window.triggerHapticPop();
-    window.createFlyingDot(e);
+    window.createFlyingDot(e, dish);
     window.showToast(`${dish.name} ${variantText} added!`);
     window.updateGlobalCartUI();
     window.applyFilters();
@@ -1387,6 +1667,7 @@ window.changeCurrentQty = (delta) => {
 };
 
 window.changeCartQty = (key, delta) => {
+    window._skipCardCascade = true;
     if (window.isGroupCartActive && window.isGroupCartActive()) {
         window.groupCartChangeQtyByKey(key, delta);
         return;
@@ -1801,49 +2082,67 @@ window.deleteCartItem = (key) => {
     window.applyFilters();
 };
 
-window.launchConfetti = function() {
-    const canvas = document.getElementById('confetti-canvas');
-    const ctx = canvas.getContext('2d');
-    canvas.width = window.innerWidth;
-    canvas.height = window.innerHeight;
-    let pieces = [];
-    const colors = ['#FF6B00', '#16A34A', '#F59E0B', '#FF3B30', '#22C55E'];
-    for (let i = 0; i < 100; i++) {
-        pieces.push({
-            x: canvas.width / 2,
-            y: canvas.height / 2 + 100,
-            vx: (Math.random() - 0.5) * 20,
-            vy: (Math.random() - 1) * 20 - 5,
-            size: Math.random() * 8 + 5,
-            color: colors[Math.floor(Math.random() * colors.length)],
-            rot: Math.random() * 360,
-            rotSpeed: (Math.random() - 0.5) * 10
-        });
-    }
-    function animate() {
-        ctx.clearRect(0, 0, canvas.width, canvas.height);
-        let active = false;
-        pieces.forEach(p => {
-            p.x += p.vx;
-            p.y += p.vy;
-            p.vy += 0.5;
-            p.rot += p.rotSpeed;
-            if (p.y < canvas.height) {
-                active = true;
-                ctx.save();
-                ctx.translate(p.x, p.y);
-                ctx.rotate(p.rot * Math.PI / 180);
-                ctx.fillStyle = p.color;
-                ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size);
-                ctx.restore();
-            }
-        });
-        if (active) requestAnimationFrame(animate);
-        else ctx.clearRect(0, 0, canvas.width, canvas.height);
-    }
-    animate();
-    window.triggerHapticPop();
+window.showOrderSuccessCard = function(meta = {}) {
+    const existing = document.getElementById('qrioOrderSuccessModal');
+    if (existing) existing.remove();
+
+    const shortId = meta.orderId ? `#${String(meta.orderId).slice(-4).toUpperCase()}` : '#NEW';
+    const isTakeaway = (meta.orderType || window.currentOrderType) === 'Takeaway';
+    const placeLabel = isTakeaway ? 'Takeaway' : `Table #${meta.tableNumber || '-'}`;
+    const amountTxt = Number(meta.totalAmount) > 0 ? ` • ₹${meta.totalAmount}` : '';
+
+    const modal = document.createElement('div');
+    modal.className = 'custom-alert show';
+    modal.id = 'qrioOrderSuccessModal';
+    modal.style.cssText = 'z-index: 9999999; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);';
+    modal.innerHTML = `
+        <div class="alert-box" style="padding: 28px 24px 22px 24px; text-align: center; max-width: 355px; background: var(--white); border: 1px solid var(--border-light); border-radius: 28px; box-shadow: 0 24px 54px rgba(15,23,42,0.22); animation: qrioSuccessCardIn 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;">
+            <!-- Animated Green Checkmark + Sonar Ring -->
+            <div style="position: relative; width: 76px; height: 76px; margin: 0 auto 16px auto; display: flex; align-items: center; justify-content: center;">
+                <div style="position: absolute; inset: 0; border-radius: 50%; border: 2px solid var(--green); animation: qrioSonarRing 1.5s cubic-bezier(0.22, 1, 0.36, 1) infinite;"></div>
+                <div style="width: 68px; height: 68px; border-radius: 50%; background: linear-gradient(135deg, #22c55e, #16a34a); display: flex; align-items: center; justify-content: center; box-shadow: 0 10px 24px rgba(22, 163, 74, 0.35);">
+                    <svg width="34" height="34" viewBox="0 0 36 36" fill="none">
+                        <path d="M8 18.5L15 25.5L28.5 11.5" stroke="#ffffff" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" style="stroke-dasharray: 36; stroke-dashoffset: 36; animation: qrioCheckDraw 0.45s 0.14s cubic-bezier(0.22, 1, 0.36, 1) forwards;" />
+                    </svg>
+                </div>
+            </div>
+
+            <span style="display: inline-flex; align-items: center; gap: 6px; background: rgba(22, 163, 74, 0.12); color: var(--green); font-size: 11px; font-weight: 800; padding: 4px 12px; border-radius: 999px; margin-bottom: 10px;">
+                <span style="width: 7px; height: 7px; border-radius: 50%; background: var(--green); animation: qrioRadarPulse 1.4s infinite;"></span>
+                ORDER ${shortId} • ${placeLabel}${amountTxt}
+            </span>
+
+            <h3 style="margin: 0 0 6px 0; font-size: 20px; font-weight: 800; color: var(--text-main); letter-spacing: -0.3px;">Order Sent to Kitchen!</h3>
+            <p style="margin: 0 0 18px 0; font-size: 12.5px; color: var(--text-sub); line-height: 1.5; font-weight: 500;">
+                Chef has received your order. Sit back and track live cooking status anytime.
+            </p>
+
+            <button type="button" id="btnTrackOrderFromSuccess" style="width: 100%; background: var(--primary-gradient); color: #ffffff; border: none; padding: 14px; border-radius: 15px; font-weight: 800; font-size: 14px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; box-shadow: 0 8px 20px rgba(255,107,0,0.28); margin-bottom: 8px;">
+                <i class="ph-bold ph-cooking-pot" style="font-size: 18px;"></i> Track Live Order
+            </button>
+
+            <button type="button" onclick="document.getElementById('qrioOrderSuccessModal').remove()" style="width: 100%; background: var(--bg-light); color: var(--text-sub); border: none; padding: 10px; border-radius: 12px; font-weight: 700; font-size: 12.5px; cursor: pointer;">
+                Back to Menu
+            </button>
+        </div>
+    `;
+    document.body.appendChild(modal);
+
+    document.getElementById('btnTrackOrderFromSuccess').onclick = () => {
+        modal.remove();
+        if (typeof window.switchOrderTab === 'function') window.switchOrderTab('live');
+        const tracker = document.getElementById('tracker-modal');
+        if (tracker && !tracker.classList.contains('show')) tracker.classList.add('show');
+    };
+
+    try {
+        if (navigator.vibrate) navigator.vibrate([45, 65, 90]);
+        const audio = document.getElementById('popSound');
+        if (audio) { audio.currentTime = 0; audio.play().catch(() => {}); }
+    } catch (e) {}
 };
+
+window.launchConfetti = (meta) => window.showOrderSuccessCard(meta || {});
 
 // =========================================================
 // 🚀 2-HOUR SESSION SECURITY & IN-APP SCANNER LOGIC
@@ -2128,14 +2427,12 @@ window.placeOrder = async () => {
         window.toggleCart();
         window.closeDishDetail();
         if (modalContent) modalContent.style.opacity = "1";
-        window.launchConfetti();
-
-        setTimeout(() => {
-            let earnedCoins = Math.floor(grandTotal / 10);
-            document.getElementById('earnedCoins').innerText = earnedCoins;
-            document.getElementById('coinModal').classList.add('show');
-            window.triggerHapticPop();
-        }, 900);
+        window.showOrderSuccessCard({
+            orderId: docRef.id,
+            tableNumber: tableNo,
+            orderType: window.currentOrderType,
+            totalAmount: grandTotal
+        });
     } catch (e) {
         console.error("FIREBASE ERROR: ", e);
         if (modalContent) modalContent.style.opacity = "1";
@@ -3572,7 +3869,7 @@ window.renderGroupCartBannerHtml = () => {
         const badgeText = m.isHost ? '👑 Host' : (m.ready ? '✅ Ready' : '🍽️ Ordering');
         const chipBorder = m.ready ? 'var(--green)' : 'var(--border-light)';
         return `
-            <div style="background: var(--white); border: 1px solid ${chipBorder}; border-radius: 10px; padding: 5px 9px; font-size: 11px; font-weight: 700; color: var(--text-main); display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0;">
+            <div class="${m.ready ? 'qrio-member-ready-glow' : ''}" style="background: var(--white); border: 1px solid ${chipBorder}; border-radius: 10px; padding: 5px 9px; font-size: 11px; font-weight: 700; color: var(--text-main); display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0;">
                 <span>${m.name}${m.id === me.id ? ' (You)' : ''}</span>
                 <span style="font-size: 10px; color: ${m.ready ? 'var(--green)' : 'var(--text-sub)'}; font-weight: 800;">• ${badgeText}</span>
             </div>`;
