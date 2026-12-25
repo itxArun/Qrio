@@ -225,14 +225,14 @@ window.confirmCallWaiter = async () => {
 
 window.triggerHapticPop = () => {
     try {
-        if (navigator.vibrate) navigator.vibrate(40);
-        const audio = document.getElementById('popSound');
-        if (audio) { audio.currentTime = 0; audio.play().catch(() => {}); }
+        if (navigator.vibrate) navigator.vibrate(22);
     } catch (err) {}
 };
 
+window._loadedImageUrls = window._loadedImageUrls || new Set();
+
 // ==========================================
-// ✨ 60FPS GPU MOTION SYSTEM & GLASS AR PILL CSS
+// ✨ 60FPS GPU MOTION, SCROLL-LOCK & BACKDROP-CLOSE ENGINE
 // ==========================================
 (function injectQrioMotionStyles() {
     if (document.getElementById('qrio-motion-system-css')) return;
@@ -240,7 +240,7 @@ window.triggerHapticPop = () => {
     style.id = 'qrio-motion-system-css';
     style.textContent = `
         @keyframes qrioCardCascade {
-            0% { opacity: 0; transform: translateY(16px) scale(0.97); }
+            0% { opacity: 0; transform: translateY(14px) scale(0.98); }
             100% { opacity: 1; transform: translateY(0) scale(1); }
         }
         @keyframes qrioImgShimmer {
@@ -252,19 +252,19 @@ window.triggerHapticPop = () => {
             100% { transform: translateX(240%) skewX(-22deg); }
         }
         @keyframes qrioStepperPop {
-            0% { transform: scale(0.84); opacity: 0.6; }
-            65% { transform: scale(1.06); opacity: 1; }
+            0% { transform: scale(0.86); opacity: 0.7; }
+            65% { transform: scale(1.05); opacity: 1; }
             100% { transform: scale(1); opacity: 1; }
         }
         @keyframes qrioCartBounce {
             0% { transform: scale(1); }
-            35% { transform: scale(1.22) translateY(-3px); }
-            68% { transform: scale(0.93); }
+            35% { transform: scale(1.2) translateY(-3px); }
+            68% { transform: scale(0.94); }
             100% { transform: scale(1); }
         }
         @keyframes qrioPricePop {
-            0% { transform: translateY(6px) scale(0.9); opacity: 0.5; }
-            60% { transform: translateY(-2px) scale(1.08); opacity: 1; }
+            0% { transform: translateY(5px) scale(0.92); opacity: 0.6; }
+            60% { transform: translateY(-2px) scale(1.06); opacity: 1; }
             100% { transform: translateY(0) scale(1); opacity: 1; }
         }
         @keyframes qrioRadarPulse {
@@ -288,38 +288,63 @@ window.triggerHapticPop = () => {
             100% { opacity: 1; transform: translateY(0) scale(1); }
         }
 
-        /* 1. Staggered Cascade & Tactile Spring Press */
-        .dish-card {
-            transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease;
-            will-change: transform, opacity;
+        /* 1. Anti-Scroll-Bleed & Modal Scroll Containment */
+        html.qrio-modal-open,
+        body.qrio-modal-open {
+            overflow: hidden !important;
+            overscroll-behavior: none !important;
         }
-        .dish-card.qrio-card-enter {
-            animation: qrioCardCascade 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
-            animation-delay: calc(var(--stagger-i, 0) * 26ms);
-        }
-        .dish-card:active {
-            transform: scale(0.965) !important;
+        #tracker-modal,
+        #cart-modal,
+        #fav-modal,
+        #dish-detail-sheet,
+        .custom-alert,
+        .tracker-content,
+        .cart-content,
+        .detail-sheet-card,
+        #detail-body-scroll,
+        #live-orders-container,
+        #past-orders-container,
+        #cart-items-list,
+        #fav-items-list {
+            overscroll-behavior: contain !important;
+            -webkit-overflow-scrolling: touch;
         }
 
-        /* 2. Image Shimmer & Smooth Fade Reveal */
+        /* 2. Staggered Cascade & Tactile Spring Press */
+        .dish-card {
+            transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease;
+        }
+        .dish-card.qrio-card-enter {
+            animation: qrioCardCascade 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
+            animation-delay: calc(var(--stagger-i, 0) * 22ms);
+        }
+        .dish-card:active {
+            transform: scale(0.97) !important;
+        }
+
+        /* 3. Zero-Flicker Image Shimmer (Only while loading) */
         .dish-card-img-wrap {
+            background: #f1f5f9;
+            overflow: hidden;
+        }
+        .dish-card-img-wrap.is-loading {
             background: linear-gradient(110deg, #f1f5f9 25%, #e2e8f0 37%, #f1f5f9 63%);
             background-size: 200% 100%;
-            animation: qrioImgShimmer 1.4s linear infinite;
-            overflow: hidden;
+            animation: qrioImgShimmer 1.3s linear infinite;
         }
         .dish-card-img-wrap img {
             opacity: 0;
-            transition: opacity 0.35s ease, transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+            transition: opacity 0.25s ease, transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
         }
         .dish-card-img-wrap img.img-loaded {
-            opacity: 1;
+            opacity: 1 !important;
         }
         .dish-card:active .dish-card-img-wrap img.img-loaded {
-            transform: scale(1.04);
+            transform: scale(1.03);
         }
 
-        /* 3. Periodic Glass Shine on 3D AR & Top Badges */
+        /* 4. Periodic Glass Shine on 3D AR & Top Badges */
         .card-3d-pill, .card-rating-pill {
             overflow: hidden;
         }
@@ -335,31 +360,25 @@ window.triggerHapticPop = () => {
             pointer-events: none;
         }
 
-        /* 4. Stepper Morph & Sliding Pills + Search Glow */
+        /* 5. Stepper Morph & Sliding Pills + Search Glow */
         .mini-card-stepper {
-            animation: qrioStepperPop 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+            animation: qrioStepperPop 0.22s cubic-bezier(0.22, 1, 0.36, 1);
         }
         .quick-add-btn {
-            transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), background 0.2s ease;
+            transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), background 0.2s ease;
         }
         .quick-add-btn:active {
             transform: scale(0.86);
         }
         .filter-pill, .card-vpill, .var-btn {
-            transition: all 0.24s cubic-bezier(0.22, 1, 0.36, 1) !important;
-        }
-        .filter-pill:active, .card-vpill:active, .var-btn:active {
-            transform: scale(0.94);
-        }
-        #searchInput {
-            transition: box-shadow 0.24s ease, border-color 0.24s ease;
+            transition: all 0.22s cubic-bezier(0.22, 1, 0.36, 1) !important;
         }
         #searchInput:focus {
             box-shadow: 0 0 0 3px rgba(255, 107, 0, 0.18) !important;
             border-color: var(--primary) !important;
         }
 
-        /* 5. Compact Frosted-Glass "View in AR / AR Table" Pill */
+        /* 6. Compact Frosted-Glass "View in AR / AR Table" Pill */
         #media-toggle,
         #btn-3d-fullsize,
         model-viewer button[slot="ar-button"],
@@ -389,37 +408,22 @@ window.triggerHapticPop = () => {
             min-width: 0 !important;
             white-space: nowrap !important;
             overflow: hidden !important;
-            transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), background 0.2s ease !important;
         }
         #media-toggle.hide,
         #btn-3d-fullsize.hide {
             display: none !important;
         }
-        #media-toggle:active,
-        #btn-3d-fullsize:active,
-        model-viewer [slot="ar-button"]:active {
-            transform: scale(0.93) !important;
-        }
 
-        /* 6. Spring Bottom Sheet & Nutrition Pop-in */
+        /* 7. Spring Bottom Sheet & Cart Bounce */
         #dish-detail-sheet .detail-sheet-card {
-            transition: transform 0.36s cubic-bezier(0.22, 1, 0.36, 1), height 0.32s cubic-bezier(0.22, 1, 0.36, 1) !important;
+            transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1), height 0.3s cubic-bezier(0.22, 1, 0.36, 1) !important;
         }
-        #dish-detail-sheet.show .ing-chip {
-            animation: qrioStepperPop 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
-        }
-        #dish-detail-sheet.show .ing-chip:nth-child(2) { animation-delay: 40ms; }
-        #dish-detail-sheet.show .ing-chip:nth-child(3) { animation-delay: 80ms; }
-        #dish-detail-sheet.show .ing-chip:nth-child(4) { animation-delay: 120ms; }
-        #dish-detail-sheet.show .ing-chip:nth-child(5) { animation-delay: 160ms; }
-
-        /* 7. Cart Bounce, Price Pop & Live Order Radar Pulse */
         .qrio-cart-bounce {
-            animation: qrioCartBounce 0.44s cubic-bezier(0.22, 1, 0.36, 1);
+            animation: qrioCartBounce 0.42s cubic-bezier(0.22, 1, 0.36, 1);
         }
         .qrio-price-pop {
             display: inline-block;
-            animation: qrioPricePop 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+            animation: qrioPricePop 0.3s cubic-bezier(0.22, 1, 0.36, 1);
         }
         .tracker-step.active .step-icon {
             animation: qrioRadarPulse 1.7s infinite;
@@ -429,6 +433,68 @@ window.triggerHapticPop = () => {
         }
     `;
     document.head.appendChild(style);
+})();
+
+// ==========================================
+// 🔒 UNIVERSAL BODY SCROLL LOCK & BACKDROP CLICK-TO-CLOSE
+// ==========================================
+(function initUniversalModalGuard() {
+    if (window._qrioModalGuardBound) return;
+    window._qrioModalGuardBound = true;
+
+    const MODAL_SELECTOR = '#tracker-modal, #cart-modal, #fav-modal, #dish-detail-sheet, #qrScannerModal, .custom-alert';
+
+    function syncBodyScrollLock() {
+        const openModals = Array.from(document.querySelectorAll(MODAL_SELECTOR)).filter(el => el.classList.contains('show'));
+        const hasOpen = openModals.length > 0;
+        document.documentElement.classList.toggle('qrio-modal-open', hasOpen);
+        document.body.classList.toggle('qrio-modal-open', hasOpen);
+    }
+
+    const observer = new MutationObserver(() => syncBodyScrollLock());
+    if (document.body) {
+        observer.observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class'], childList: true });
+    } else {
+        window.addEventListener('DOMContentLoaded', () => {
+            observer.observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class'], childList: true });
+        });
+    }
+
+    function closeSpecificOverlay(overlayEl) {
+        if (!overlayEl || !overlayEl.classList.contains('show')) return;
+        const id = overlayEl.id || '';
+
+        // Do not close expired session blocker without scanning QR
+        if (id === 'customAlert' && (overlayEl.innerText || '').includes('Session Expired')) return;
+
+        if (id === 'dish-detail-sheet' && typeof window.closeDishDetail === 'function') {
+            window.closeDishDetail();
+        } else if (id === 'qrScannerModal' && typeof window.closeScanner === 'function') {
+            window.closeScanner();
+        } else if (id === 'ratingModal' && typeof window.closeRatingModal === 'function') {
+            window.closeRatingModal();
+        } else if (id === 'waiterPromptModal' && typeof window.closeWaiterPrompt === 'function') {
+            window.closeWaiterPrompt();
+        } else if (id === 'cancelConfirmModal' && typeof window.closeCancelModal === 'function') {
+            window.closeCancelModal();
+        } else if (id === 'splitPromptModal' && typeof window.closeSplitPrompt === 'function') {
+            window.closeSplitPrompt();
+        } else if (id === 'chefNoteModal' && typeof window.closeChefNotePrompt === 'function') {
+            window.closeChefNotePrompt();
+        } else if (id.startsWith('qrio') || id === 'digitalBillModal') {
+            overlayEl.remove();
+        } else {
+            overlayEl.classList.remove('show');
+        }
+        syncBodyScrollLock();
+    }
+
+    document.addEventListener('click', (e) => {
+        const overlay = e.target && typeof e.target.closest === 'function' ? e.target.closest(MODAL_SELECTOR) : null;
+        if (overlay && e.target === overlay) {
+            closeSpecificOverlay(overlay);
+        }
+    });
 })();
 
 window.triggerCartPillBounce = () => {
@@ -507,7 +573,7 @@ window.createFlyingDot = (e, dishOrImg = null) => {
             { transform: `translate3d(${midX}px, ${arcLiftY}px, 0) scale(0.88)`, opacity: 0.96, offset: 0.45 },
             { transform: `translate3d(${dx}px, ${dy}px, 0) scale(0.32)`, opacity: 0.2 }
         ], {
-            duration: 580,
+            duration: 560,
             easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
             fill: 'forwards'
         });
@@ -516,7 +582,7 @@ window.createFlyingDot = (e, dishOrImg = null) => {
             window.triggerCartPillBounce();
         };
     } else {
-        flyer.style.transition = 'transform 0.55s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.55s ease';
+        flyer.style.transition = 'transform 0.54s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.54s ease';
         requestAnimationFrame(() => {
             flyer.style.transform = `translate3d(${dx}px, ${dy}px, 0) scale(0.35)`;
             flyer.style.opacity = '0.2';
@@ -524,16 +590,18 @@ window.createFlyingDot = (e, dishOrImg = null) => {
         setTimeout(() => {
             flyer.remove();
             window.triggerCartPillBounce();
-        }, 560);
+        }, 550);
     }
 };
 
+window._toastTimer = null;
 window.showToast = (msg) => {
     const toast = document.getElementById('toast');
     if (!toast) return;
     toast.querySelector('span').innerText = msg;
     toast.classList.add('show');
-    setTimeout(() => toast.classList.remove('show'), 2100);
+    clearTimeout(window._toastTimer);
+    window._toastTimer = setTimeout(() => toast.classList.remove('show'), 2100);
 };
 
 window.scrollToMenuTop = () => {
@@ -1259,10 +1327,63 @@ window.cycleQuickFilter = function() {
     window.showToast(`Filter: ${next}`);
 };
 
+window.buildCardActionHtml = function(dish, selectedVar) {
+    if (isDishOutOfStock(dish)) {
+        return `<span style="font-size: 10.5px; font-weight: 800; color: var(--danger);">Unavailable</span>`;
+    }
+    const cartKey = `${dish.id}_${selectedVar}`;
+    const cartQty = window.cart[cartKey] ? window.cart[cartKey].qty : 0;
+    if (cartQty > 0) {
+        return `
+            <div class="mini-card-stepper" onclick="event.stopPropagation();">
+                <button type="button" onclick="changeCartQty('${cartKey}', -1)">−</button>
+                <span>${cartQty}</span>
+                <button type="button" onclick="changeCartQty('${cartKey}', 1)">+</button>
+            </div>`;
+    }
+    return `
+        <button type="button" class="quick-add-btn" onclick="event.stopPropagation(); quickAddFromCard('${dish.id}', event);" title="Add to Cart">
+            <i class="ph-bold ph-plus"></i>
+        </button>`;
+};
+
+// Update ONLY buttons/prices on existing cards without rebuilding images (Zero Flicker!)
+window.syncDishCardControlsOnly = function() {
+    const cards = document.querySelectorAll('#dish-grid .dish-card[data-dish-id]');
+    if (cards.length === 0) {
+        window.applyFilters();
+        return;
+    }
+    cards.forEach(card => {
+        const dishId = card.getAttribute('data-dish-id');
+        const dish = (window.allDishes || []).find(d => d.id === dishId);
+        if (!dish) return;
+
+        const { halfPrice, piecePrice } = getDishVariantPrices(dish);
+        let selectedVar = window.cardSelectedVariant[dishId] || 'full';
+        if (selectedVar === 'half' && halfPrice <= 0) selectedVar = 'full';
+        if (selectedVar === 'piece' && piecePrice <= 0) selectedVar = 'full';
+        window.cardSelectedVariant[dishId] = selectedVar;
+
+        const priceEl = card.querySelector('.dish-card-price');
+        if (priceEl) priceEl.innerText = `₹${getPriceForVariant(dish, selectedVar)}`;
+
+        card.querySelectorAll('.card-vpill').forEach(btn => {
+            const v = btn.getAttribute('data-var');
+            btn.classList.toggle('active', v === selectedVar);
+        });
+
+        const footer = card.querySelector('.dish-card-footer');
+        if (footer && priceEl) {
+            footer.innerHTML = `<div class="dish-card-price">₹${getPriceForVariant(dish, selectedVar)}</div>${window.buildCardActionHtml(dish, selectedVar)}`;
+        }
+    });
+};
+
 window.selectCardVariant = function(dishId, variant) {
     window.cardSelectedVariant[dishId] = variant;
     window.triggerHapticPop();
-    window.applyFilters();
+    window.syncDishCardControlsOnly();
 };
 
 window.applyFilters = function() {
@@ -1313,6 +1434,8 @@ window.renderDishGrid = function(dishesToRender) {
     dishesToRender.forEach((data, idx) => {
         const outOfStock = isDishOutOfStock(data);
         const imgUrl = getDishPrimaryImage(data);
+        const isImgCached = window._loadedImageUrls && window._loadedImageUrls.has(imgUrl);
+
         const isNonVeg = data.foodType === 'Non-Veg' || data.category === 'Non-Veg' || (data.emoji && data.emoji.includes('🔴'));
         const dotIcon = isNonVeg
             ? `<i class="ph-fill ph-triangle" style="color: var(--danger); font-size: 11px;"></i>`
@@ -1333,50 +1456,34 @@ window.renderDishGrid = function(dishesToRender) {
         window.cardSelectedVariant[data.id] = selectedVar;
 
         const displayPrice = getPriceForVariant(data, selectedVar);
-        const cartKey = `${data.id}_${selectedVar}`;
-        const cartQty = window.cart[cartKey] ? window.cart[cartKey].qty : 0;
 
         let variantPillsHtml = '';
         if (hasVariants && !outOfStock) {
             variantPillsHtml = `
                 <div class="card-variant-pills" onclick="event.stopPropagation();">
-                    <button type="button" class="card-vpill ${selectedVar === 'full' ? 'active' : ''}" onclick="selectCardVariant('${data.id}', 'full')">Full</button>
-                    ${halfPrice > 0 ? `<button type="button" class="card-vpill ${selectedVar === 'half' ? 'active' : ''}" onclick="selectCardVariant('${data.id}', 'half')">Half</button>` : ''}
-                    ${piecePrice > 0 ? `<button type="button" class="card-vpill ${selectedVar === 'piece' ? 'active' : ''}" onclick="selectCardVariant('${data.id}', 'piece')">Pc</button>` : ''}
+                    <button type="button" data-var="full" class="card-vpill ${selectedVar === 'full' ? 'active' : ''}" onclick="selectCardVariant('${data.id}', 'full')">Full</button>
+                    ${halfPrice > 0 ? `<button type="button" data-var="half" class="card-vpill ${selectedVar === 'half' ? 'active' : ''}" onclick="selectCardVariant('${data.id}', 'half')">Half</button>` : ''}
+                    ${piecePrice > 0 ? `<button type="button" data-var="piece" class="card-vpill ${selectedVar === 'piece' ? 'active' : ''}" onclick="selectCardVariant('${data.id}', 'piece')">Pc</button>` : ''}
                 </div>`;
         }
 
-        let actionHtml = '';
-        if (outOfStock) {
-            actionHtml = `<span style="font-size: 10.5px; font-weight: 800; color: var(--danger);">Unavailable</span>`;
-        } else if (cartQty > 0) {
-            actionHtml = `
-                <div class="mini-card-stepper" onclick="event.stopPropagation();">
-                    <button type="button" onclick="changeCartQty('${cartKey}', -1)">−</button>
-                    <span>${cartQty}</span>
-                    <button type="button" onclick="changeCartQty('${cartKey}', 1)">+</button>
-                </div>`;
-        } else {
-            actionHtml = `
-                <button type="button" class="quick-add-btn" onclick="event.stopPropagation(); quickAddFromCard('${data.id}', event);" title="Add to Cart">
-                    <i class="ph-bold ph-plus"></i>
-                </button>`;
-        }
+        const actionHtml = window.buildCardActionHtml(data, selectedVar);
 
         const card = document.createElement('div');
+        card.setAttribute('data-dish-id', data.id);
         card.className = `dish-card ${useCascade ? 'qrio-card-enter' : ''} ${outOfStock ? 'out-of-stock' : ''}`;
-        if (useCascade) card.style.setProperty('--stagger-i', Math.min(idx, 14));
+        if (useCascade) card.style.setProperty('--stagger-i', Math.min(idx, 12));
         card.onclick = () => {
             if (outOfStock) {
                 window.showToast("This item is currently Out of Stock");
                 return;
             }
-            window.openDishDetail(data, selectedVar);
+            window.openDishDetail(data, window.cardSelectedVariant[data.id] || selectedVar);
         };
 
         card.innerHTML = `
-            <div class="dish-card-img-wrap">
-                <img src="${imgUrl}" alt="${data.name}" loading="lazy" onload="this.classList.add('img-loaded')" onerror="this.classList.add('img-loaded')">
+            <div class="dish-card-img-wrap ${isImgCached ? '' : 'is-loading'}">
+                <img src="${imgUrl}" alt="${data.name}" loading="lazy" class="${isImgCached ? 'img-loaded' : ''}" onload="window._loadedImageUrls.add(this.src); this.classList.add('img-loaded'); this.parentElement.classList.remove('is-loading');" onerror="this.classList.add('img-loaded'); this.parentElement.classList.remove('is-loading');">
                 ${has3D ? `<span class="card-3d-pill">3D AR</span>` : ''}
                 ${ratingBadge}
                 ${outOfStock ? `<div class="sold-out-ribbon">Sold Out</div>` : ''}
@@ -1401,7 +1508,6 @@ window.quickAddFromCard = (dishId, e) => {
     const dish = window.allDishes.find(d => d.id === dishId);
     if (!dish) return;
     const selectedVar = window.cardSelectedVariant[dishId] || 'full';
-    window._skipCardCascade = true;
     if (window.isGroupCartActive && window.isGroupCartActive()) {
         window.groupCartAddItem(dish, selectedVar, e);
         return;
@@ -1418,7 +1524,7 @@ window.quickAddFromCard = (dishId, e) => {
     window.createFlyingDot(e, dish);
     window.showToast(`${dish.name} ${variantText} added!`);
     window.updateGlobalCartUI();
-    window.applyFilters();
+    window.syncDishCardControlsOnly();
 };
 
 // ==========================================
@@ -1654,11 +1760,11 @@ window.addCurrentToCart = (e) => {
     window.cart[key] = { id: window.currentDish.id, name: window.currentDish.name, price: price, variant: variantText, qty: 1 };
     window.saveCart();
     window.triggerHapticPop();
-    window.createFlyingDot(e);
+    window.createFlyingDot(e, window.currentDish);
     window.showToast("Added to Cart!");
     window.updateGlobalCartUI();
     window.checkCartForCurrentDish();
-    window.applyFilters();
+    window.syncDishCardControlsOnly();
 };
 
 window.changeCurrentQty = (delta) => {
@@ -1667,7 +1773,6 @@ window.changeCurrentQty = (delta) => {
 };
 
 window.changeCartQty = (key, delta) => {
-    window._skipCardCascade = true;
     if (window.isGroupCartActive && window.isGroupCartActive()) {
         window.groupCartChangeQtyByKey(key, delta);
         return;
@@ -1681,7 +1786,7 @@ window.changeCartQty = (key, delta) => {
     window.updateGlobalCartUI();
     window.checkCartForCurrentDish();
     window.renderCartModal();
-    window.applyFilters();
+    window.syncDishCardControlsOnly();
 };
 
 window.updateGlobalCartUI = () => {
@@ -2065,7 +2170,7 @@ window.addUpsellItem = (dishId) => {
     window.showToast(`Added ${dish.name} to your meal! ✨`);
     window.updateGlobalCartUI();
     window.renderCartModal();
-    window.applyFilters();
+    window.syncDishCardControlsOnly();
 };
 
 window.deleteCartItem = (key) => {
@@ -2079,7 +2184,7 @@ window.deleteCartItem = (key) => {
     window.updateGlobalCartUI();
     window.checkCartForCurrentDish();
     window.renderCartModal();
-    window.applyFilters();
+    window.syncDishCardControlsOnly();
 };
 
 window.showOrderSuccessCard = function(meta = {}) {
@@ -2313,7 +2418,8 @@ window.placeOrder = async () => {
     if (!window.checkSessionValid()) { window.toggleCart(); return; }
     if (Object.keys(window.cart).length === 0) { window.showToast("Please add items to your cart first!"); return; }
 
-    const tableNo = document.getElementById('tableNumber').value;
+    const rawTableNo = document.getElementById('tableNumber').value;
+    const tableNo = normalizeTableKey(rawTableNo) || String(rawTableNo || '').trim();
     const custName = document.getElementById('customerName').value;
     const custPhone = document.getElementById('customerPhone').value;
     const notes = document.getElementById('cookingNotes').value;
@@ -3221,7 +3327,7 @@ function refreshGroupCartUIEverywhere(forceCartModal = false) {
     projectGroupItemsToLocalCart(itemsArr);
     window.updateGlobalCartUI();
     window.checkCartForCurrentDish();
-    window.applyFilters();
+    window.syncDishCardControlsOnly();
     window.renderLiveGroupMenuBar();
     const cartModal = document.getElementById('cart-modal');
     if (forceCartModal || (cartModal && cartModal.classList.contains('show'))) {
