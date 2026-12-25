@@ -6565,7 +6565,7 @@ if (document.body) {
 }
 setInterval(normalizeDashboardTimeTextNodes, 500);
 // =======================================================
-// 💰 CLEAN DAILY CASHBOOK & PAYMENT HISTORY ENGINE
+// 💰 NATIVE DAILY CASHBOOK & PAYMENT HISTORY (QRIO THEME)
 // =======================================================
 window.cashbookState = {
     datePreset: 'today',
@@ -6580,15 +6580,9 @@ function getCashbookDateRange() {
     const endOfToday = startOfToday + 86400000 - 1;
     const preset = window.cashbookState.datePreset;
 
-    if (preset === 'today') {
-        return { startMs: startOfToday, endMs: endOfToday, label: 'Today' };
-    }
-    if (preset === 'yesterday') {
-        return { startMs: startOfToday - 86400000, endMs: startOfToday - 1, label: 'Yesterday' };
-    }
-    if (preset === 'week') {
-        return { startMs: startOfToday - (6 * 86400000), endMs: endOfToday, label: 'Last 7 Days' };
-    }
+    if (preset === 'today') return { startMs: startOfToday, endMs: endOfToday, label: 'Today' };
+    if (preset === 'yesterday') return { startMs: startOfToday - 86400000, endMs: startOfToday - 1, label: 'Yesterday' };
+    if (preset === 'week') return { startMs: startOfToday - (6 * 86400000), endMs: endOfToday, label: 'Last 7 Days' };
     if (preset === 'month') {
         const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
         return { startMs: startOfMonth, endMs: endOfToday, label: 'This Month' };
@@ -6610,12 +6604,13 @@ function getFilteredCashbookData() {
 
     const allValid = (window.allOrdersMaster || []).filter(o => {
         if (!o || (o.status || '').toLowerCase() === 'cancelled') return false;
-        const dObj = window.parseAnyTimestamp ? window.parseAnyTimestamp(o.timestamp) : (o.timestamp?.toDate ? o.timestamp.toDate() : new Date(o.timestamp || Date.now()));
+        const dObj = window.parseAnyTimestamp
+            ? window.parseAnyTimestamp(o.timestamp)
+            : (o.timestamp?.toDate ? o.timestamp.toDate() : new Date(o.timestamp || Date.now()));
         const ms = dObj ? dObj.getTime() : 0;
         return ms >= startMs && ms <= endMs;
     });
 
-    // Summary metrics for the selected date range
     let paidTotal = 0, paidCount = 0;
     let upiTotal = 0, upiCount = 0;
     let cashTotal = 0, cashCount = 0;
@@ -6645,7 +6640,6 @@ function getFilteredCashbookData() {
         }
     });
 
-    // Apply mode & search filter for list rows
     const rows = allValid.filter(o => {
         const pm = (o.paymentMethod || 'Cash').toLowerCase();
         const isUpi = pm.includes('upi') || pm.includes('online') || pm.includes('card');
@@ -6747,7 +6741,7 @@ window.exportCashbookCsv = () => {
     URL.revokeObjectURL(url);
 };
 
-function buildDailyCashbookHtml(isModal = false) {
+function buildDailyCashbookHtml() {
     const { rows, summary } = getFilteredCashbookData();
     const { datePreset, customDate, modeFilter, searchQuery } = window.cashbookState;
     const upiPct = summary.paidTotal > 0 ? Math.round((summary.upiTotal / summary.paidTotal) * 100) : 0;
@@ -6755,19 +6749,21 @@ function buildDailyCashbookHtml(isModal = false) {
 
     const presetBtn = (id, text) => {
         const active = datePreset === id;
-        return `<button type="button" onclick="setCashbookDatePreset('${id}')" style="padding:7px 13px; border-radius:10px; border:${active ? 'none' : '1px solid #e2e8f0'}; background:${active ? '#0f172a' : '#ffffff'}; color:${active ? '#ffffff' : '#475569'}; font-family:'Poppins',sans-serif; font-size:12px; font-weight:700; cursor:pointer; white-space:nowrap;">${text}</button>`;
+        return `<button type="button" onclick="setCashbookDatePreset('${id}')" style="padding:8px 14px; border-radius:11px; border:${active ? 'none' : '1px solid #e2e8f0'}; background:${active ? 'linear-gradient(135deg, #FF6B00, #FF3B30)' : '#ffffff'}; color:${active ? '#ffffff' : '#475569'}; font-family:'Poppins',sans-serif; font-size:12px; font-weight:700; cursor:pointer; white-space:nowrap; box-shadow:${active ? '0 4px 12px rgba(255,107,0,0.25)' : 'none'};">${text}</button>`;
     };
 
     const modeBtn = (id, text) => {
         const active = modeFilter === id;
-        return `<button type="button" onclick="setCashbookModeFilter('${id}')" style="padding:6px 12px; border-radius:9px; border:none; background:${active ? 'var(--primary)' : 'transparent'}; color:${active ? '#ffffff' : '#64748b'}; font-family:'Poppins',sans-serif; font-size:11.5px; font-weight:800; cursor:pointer; white-space:nowrap;">${text}</button>`;
+        return `<button type="button" onclick="setCashbookModeFilter('${id}')" style="padding:7px 14px; border-radius:10px; border:none; background:${active ? '#ffffff' : 'transparent'}; color:${active ? '#FF6B00' : '#64748b'}; box-shadow:${active ? '0 2px 8px rgba(0,0,0,0.06)' : 'none'}; font-family:'Poppins',sans-serif; font-size:12px; font-weight:800; cursor:pointer; white-space:nowrap;">${text}</button>`;
     };
 
     const rowsHtml = rows.length === 0
-        ? `<div style="text-align:center; padding:48px 20px; background:#ffffff; border:1px dashed #cbd5e1; border-radius:18px; color:#64748b;">
-               <i class="ph-duotone ph-wallet" style="font-size:46px; color:#94a3b8; display:block; margin-bottom:8px;"></i>
-               <strong style="font-size:15px; color:#0f172a; display:block; margin-bottom:4px;">No Transactions Found</strong>
-               <span style="font-size:12px;">Try switching the date filter or payment mode above.</span>
+        ? `<div style="text-align:center; padding:54px 20px; background:#ffffff; border:1.5px dashed #e2e8f0; border-radius:20px; color:#64748b;">
+               <div style="width:56px; height:56px; border-radius:16px; background:#fff7ed; color:#FF6B00; display:flex; align-items:center; justify-content:center; font-size:28px; margin:0 auto 12px auto;">
+                   <i class="ph-duotone ph-wallet"></i>
+               </div>
+               <strong style="font-size:15px; color:#1e293b; display:block; margin-bottom:4px;">No Transactions Found</strong>
+               <span style="font-size:12.5px;">Try switching the date filter or payment mode above.</span>
            </div>`
         : rows.map(o => {
             const isPaid = o.isPaid === true;
@@ -6793,185 +6789,259 @@ function buildDailyCashbookHtml(isModal = false) {
             }
 
             return `
-                <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:16px; padding:13px 16px; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px;">
-                    <div style="display:flex; align-items:center; gap:12px; min-width:210px; flex:1;">
-                        <div style="width:42px; height:42px; border-radius:12px; background:${iconBg}; color:${iconColor}; display:flex; align-items:center; justify-content:center; font-size:21px; flex-shrink:0;">
+                <div style="background:#ffffff; border:1px solid #f1f5f9; border-radius:18px; padding:14px 18px; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px; box-shadow:0 4px 14px rgba(15,23,42,0.03);">
+                    <div style="display:flex; align-items:center; gap:13px; min-width:220px; flex:1;">
+                        <div style="width:44px; height:44px; border-radius:13px; background:${iconBg}; color:${iconColor}; display:flex; align-items:center; justify-content:center; font-size:22px; flex-shrink:0;">
                             <i class="ph-fill ${iconClass}"></i>
                         </div>
                         <div style="min-width:0;">
-                            <div style="display:flex; align-items:center; gap:7px; flex-wrap:wrap;">
-                                <strong style="font-size:14px; font-weight:800; color:#0f172a;">${placeTag}</strong>
+                            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                                <strong style="font-size:14.5px; font-weight:800; color:#1e293b;">${placeTag}</strong>
                                 <span style="font-size:11.5px; font-weight:700; color:#64748b;">#${shortId}${custLabel}</span>
                             </div>
-                            <div style="font-size:11.5px; color:#64748b; font-weight:600; margin-top:2px;">
+                            <div style="font-size:12px; color:#64748b; font-weight:600; margin-top:2px;">
                                 ${timeLabel} • ${itemCount} ${itemCount === 1 ? 'item' : 'items'}${gstNote}
                             </div>
                         </div>
                     </div>
 
-                    <div style="display:flex; align-items:center; gap:12px; margin-left:auto;">
+                    <div style="display:flex; align-items:center; gap:14px; margin-left:auto;">
                         <div style="text-align:right;">
-                            <div style="font-size:16px; font-weight:900; color:#0f172a;">₹${Number(o.totalAmount) || 0}</div>
-                            <span style="display:inline-block; background:${badgeBg}; color:${badgeColor}; font-size:10px; font-weight:800; padding:2px 8px; border-radius:6px; letter-spacing:0.3px;">${badgeText}</span>
+                            <div style="font-size:17px; font-weight:900; color:#1e293b;">₹${Number(o.totalAmount) || 0}</div>
+                            <span style="display:inline-block; background:${badgeBg}; color:${badgeColor}; font-size:10px; font-weight:800; padding:2px 9px; border-radius:7px; letter-spacing:0.3px;">${badgeText}</span>
                         </div>
-                        <button type="button" onclick="printBill('${o.docId}')" title="View / Print Receipt" style="width:36px; height:36px; border-radius:10px; border:1px solid #cbd5e1; background:#f8fafc; color:#0f172a; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; flex-shrink:0;">
-                            <i class="ph-bold ph-receipt" style="font-size:16px;"></i>
+                        <button type="button" onclick="printBill('${o.docId}')" title="View / Print Receipt" style="width:38px; height:38px; border-radius:11px; border:1px solid #e2e8f0; background:#f8fafc; color:#1e293b; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; flex-shrink:0;">
+                            <i class="ph-bold ph-receipt" style="font-size:17px;"></i>
                         </button>
                     </div>
                 </div>`;
         }).join('');
 
     return `
-        <div style="font-family:'Poppins',sans-serif; max-width:1100px; margin:0 auto;">
+        <div style="font-family:'Poppins',sans-serif; width:100%; box-sizing:border-box;">
             <!-- Header Row -->
             <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px; margin-bottom:18px;">
                 <div>
-                    <h2 style="margin:0; font-size:20px; font-weight:800; color:#0f172a; display:flex; align-items:center; gap:8px;">
-                        <i class="ph-fill ph-wallet" style="color:var(--primary);"></i> Daily Cashbook & Payment History
+                    <h2 style="margin:0; font-size:21px; font-weight:800; color:#1e293b; display:flex; align-items:center; gap:9px;">
+                        <span style="width:36px; height:36px; border-radius:11px; background:#fff7ed; color:#FF6B00; display:inline-flex; align-items:center; justify-content:center; font-size:20px;">
+                            <i class="ph-fill ph-wallet"></i>
+                        </span>
+                        Payment History & Daily Cashbook
                     </h2>
-                    <span style="font-size:12px; color:#64748b; font-weight:600;">Clean UPI & Cash galla summary with 1-click CA GST export</span>
+                    <span style="font-size:12.5px; color:#64748b; font-weight:600; display:block; margin-top:3px;">Track UPI & Cash galla collections and export CA GST statements</span>
                 </div>
-                <div style="display:flex; align-items:center; gap:8px;">
-                    <button type="button" onclick="exportCashbookCsv()" style="background:#16a34a; color:#ffffff; border:none; padding:10px 15px; border-radius:11px; font-family:'Poppins',sans-serif; font-size:12.5px; font-weight:800; cursor:pointer; display:inline-flex; align-items:center; gap:6px; box-shadow:0 4px 12px rgba(22,163,74,0.24);">
-                        <i class="ph-bold ph-file-csv" style="font-size:17px;"></i> Export CA CSV
-                    </button>
-                    ${isModal ? `<button type="button" onclick="closeDailyCashbookView()" style="width:38px; height:38px; border-radius:11px; border:1px solid #cbd5e1; background:#ffffff; color:#0f172a; font-size:16px; font-weight:800; cursor:pointer; display:inline-flex; align-items:center; justify-content:center;" title="Close Cashbook">✕</button>` : ''}
+                <button type="button" onclick="exportCashbookCsv()" style="background:linear-gradient(135deg, #16a34a, #15803d); color:#ffffff; border:none; padding:11px 18px; border-radius:12px; font-family:'Poppins',sans-serif; font-size:12.5px; font-weight:800; cursor:pointer; display:inline-flex; align-items:center; gap:7px; box-shadow:0 6px 16px rgba(22,163,74,0.24);">
+                    <i class="ph-bold ph-file-csv" style="font-size:18px;"></i> Export CA CSV
+                </button>
+            </div>
+
+            <!-- 3 Full-Width Qrio Theme Summary Cards -->
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(250px, 1fr)); gap:16px; margin-bottom:14px; width:100%;">
+                <!-- Primary Orange Gradient Card -->
+                <div style="background:linear-gradient(135deg, #FF6B00, #FF8A00); color:#ffffff; border-radius:20px; padding:20px; box-shadow:0 10px 24px rgba(255,107,0,0.22);">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                        <span style="font-size:12.5px; font-weight:700; color:rgba(255,255,255,0.9);">Total Collection (Paid)</span>
+                        <span style="background:rgba(255,255,255,0.22); color:#ffffff; padding:4px 10px; border-radius:9px; font-size:11px; font-weight:800;">${summary.paidCount} Bills</span>
+                    </div>
+                    <div style="font-size:30px; font-weight:900; letter-spacing:-0.5px;">₹${summary.paidTotal.toLocaleString('en-IN')}</div>
+                </div>
+
+                <!-- Online / UPI Card -->
+                <div style="background:#ffffff; border:1.5px solid #dbeafe; border-radius:20px; padding:20px; box-shadow:0 6px 20px rgba(15,23,42,0.03);">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                        <span style="font-size:12.5px; font-weight:700; color:#2563eb; display:flex; align-items:center; gap:6px;">
+                            <i class="ph-fill ph-qr-code" style="font-size:16px;"></i> Online / UPI Received
+                        </span>
+                        <span style="background:#eff6ff; color:#1d4ed8; padding:4px 10px; border-radius:9px; font-size:11px; font-weight:800;">${summary.upiCount} UPI • ${upiPct}%</span>
+                    </div>
+                    <div style="font-size:30px; font-weight:900; color:#1e293b; letter-spacing:-0.5px;">₹${summary.upiTotal.toLocaleString('en-IN')}</div>
+                </div>
+
+                <!-- Cash in Drawer Card -->
+                <div style="background:#ffffff; border:1.5px solid #dcfce7; border-radius:20px; padding:20px; box-shadow:0 6px 20px rgba(15,23,42,0.03);">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                        <span style="font-size:12.5px; font-weight:700; color:#16a34a; display:flex; align-items:center; gap:6px;">
+                            <i class="ph-fill ph-money" style="font-size:16px;"></i> Cash in Drawer (Galla)
+                        </span>
+                        <span style="background:#f0fdf4; color:#15803d; padding:4px 10px; border-radius:9px; font-size:11px; font-weight:800;">${summary.cashCount} Cash • ${cashPct}%</span>
+                    </div>
+                    <div style="font-size:30px; font-weight:900; color:#1e293b; letter-spacing:-0.5px;">₹${summary.cashTotal.toLocaleString('en-IN')}</div>
                 </div>
             </div>
 
-            <!-- 3 Clean Summary Cards -->
-            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(230px, 1fr)); gap:14px; margin-bottom:14px;">
-                <div style="background:linear-gradient(135deg, #0f172a, #1e293b); color:#ffffff; border-radius:18px; padding:18px;">
-                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-                        <span style="font-size:12px; font-weight:700; color:#94a3b8;">Total Collection (Paid)</span>
-                        <span style="background:rgba(255,255,255,0.12); padding:4px 9px; border-radius:8px; font-size:11px; font-weight:800;">${summary.paidCount} Bills</span>
-                    </div>
-                    <div style="font-size:28px; font-weight:900; letter-spacing:-0.5px;">₹${summary.paidTotal.toLocaleString('en-IN')}</div>
-                </div>
-
-                <div style="background:#ffffff; border:1.5px solid #bfdbfe; border-radius:18px; padding:18px;">
-                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-                        <span style="font-size:12px; font-weight:700; color:#1d4ed8;">Online / UPI Received</span>
-                        <span style="background:#eff6ff; color:#1d4ed8; padding:4px 9px; border-radius:8px; font-size:11px; font-weight:800;">${summary.upiCount} UPI • ${upiPct}%</span>
-                    </div>
-                    <div style="font-size:28px; font-weight:900; color:#0f172a; letter-spacing:-0.5px;">₹${summary.upiTotal.toLocaleString('en-IN')}</div>
-                </div>
-
-                <div style="background:#ffffff; border:1.5px solid #bbf7d0; border-radius:18px; padding:18px;">
-                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-                        <span style="font-size:12px; font-weight:700; color:#15803d;">Cash in Drawer (Galla)</span>
-                        <span style="background:#f0fdf4; color:#15803d; padding:4px 9px; border-radius:8px; font-size:11px; font-weight:800;">${summary.cashCount} Cash • ${cashPct}%</span>
-                    </div>
-                    <div style="font-size:28px; font-weight:900; color:#0f172a; letter-spacing:-0.5px;">₹${summary.cashTotal.toLocaleString('en-IN')}</div>
-                </div>
-            </div>
-
-            <!-- Subtle Secondary Strip (GST + Pending Due) -->
-            <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:12px; padding:9px 14px; margin-bottom:16px; font-size:12px; font-weight:700; color:#475569;">
-                <span>🧾 GST Collected (in Paid Bills): <strong style="color:#0f172a;">₹${summary.gstTotal.toLocaleString('en-IN')}</strong></span>
+            <!-- Warm Qrio Secondary Strip -->
+            <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px; background:#fff7ed; border:1px solid #fed7aa; border-radius:14px; padding:10px 16px; margin-bottom:16px; font-size:12.5px; font-weight:700; color:#7c2d12;">
+                <span>🧾 GST Collected (Paid Bills): <strong style="color:#1e293b;">₹${summary.gstTotal.toLocaleString('en-IN')}</strong></span>
                 <span>⏳ Unpaid / Pending Bills: <strong style="color:${summary.unpaidTotal > 0 ? '#dc2626' : '#16a34a'};">₹${summary.unpaidTotal.toLocaleString('en-IN')} (${summary.unpaidCount})</strong></span>
             </div>
 
-            <!-- Date & Mode Filter Bar -->
-            <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:16px; padding:12px; margin-bottom:14px; display:flex; flex-direction:column; gap:10px;">
-                <div style="display:flex; flex-wrap:wrap; align-items:center; gap:7px;">
+            <!-- Filter & Search Bar -->
+            <div style="background:#ffffff; border:1px solid #f1f5f9; border-radius:18px; padding:14px 16px; margin-bottom:16px; display:flex; flex-direction:column; gap:12px; box-shadow:0 4px 14px rgba(15,23,42,0.02);">
+                <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px;">
                     ${presetBtn('today', 'Today')}
                     ${presetBtn('yesterday', 'Yesterday')}
                     ${presetBtn('week', '7 Days')}
                     ${presetBtn('month', 'This Month')}
                     ${presetBtn('all', 'All Time')}
-                    <input type="date" value="${customDate}" onchange="setCashbookCustomDate(this.value)" title="Select Specific Date" style="padding:6px 10px; border-radius:10px; border:1px solid #cbd5e1; font-family:'Poppins',sans-serif; font-size:12px; font-weight:700; color:#0f172a; background:#f8fafc; cursor:pointer;">
+                    <input type="date" value="${customDate}" onchange="setCashbookCustomDate(this.value)" title="Select Specific Date" style="padding:7px 11px; border-radius:11px; border:1px solid #e2e8f0; font-family:'Poppins',sans-serif; font-size:12px; font-weight:700; color:#1e293b; background:#f8fafc; cursor:pointer;">
                 </div>
 
                 <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px;">
-                    <div style="display:inline-flex; gap:4px; background:#f1f5f9; padding:4px; border-radius:11px; overflow-x:auto;">
+                    <div style="display:inline-flex; gap:4px; background:#f1f5f9; padding:4px; border-radius:12px; overflow-x:auto;">
                         ${modeBtn('paid', 'All Paid')}
                         ${modeBtn('upi', 'UPI Only')}
                         ${modeBtn('cash', 'Cash Only')}
                         ${modeBtn('unpaid', 'Unpaid Due')}
                     </div>
 
-                    <input type="text" value="${searchQuery.replace(/"/g, '"')}" oninput="setCashbookSearch(this.value)" placeholder="Search Order #, Table, Name..." style="padding:8px 12px; border-radius:10px; border:1px solid #cbd5e1; font-family:'Poppins',sans-serif; font-size:12px; font-weight:600; min-width:210px; outline:none;">
+                    <input type="text" value="${searchQuery.replace(/"/g, '"')}" oninput="setCashbookSearch(this.value)" placeholder="Search Order #, Table, Name..." style="padding:9px 14px; border-radius:11px; border:1px solid #e2e8f0; background:#f8fafc; font-family:'Poppins',sans-serif; font-size:12.5px; font-weight:600; min-width:230px; outline:none;">
                 </div>
             </div>
 
             <!-- Transaction List -->
-            <div style="display:flex; flex-direction:column; gap:9px;">
+            <div style="display:flex; flex-direction:column; gap:10px; width:100%;">
                 ${rowsHtml}
             </div>
         </div>
     `;
 }
 
-window.renderDailyCashbook = () => {
-    const dedicatedContainer = document.getElementById('view-payments') || document.getElementById('payments-view') || document.getElementById('payment-history-view');
-    if (dedicatedContainer) {
-        dedicatedContainer.innerHTML = `<div style="padding:16px;">${buildDailyCashbookHtml(false)}</div>`;
+function getNativePaymentsContainer() {
+    // 1. Check if already created or exists in HTML
+    let container = document.getElementById('qrio-payments-view') || document.getElementById('view-payments') || document.getElementById('payments-view');
+    if (container) return container;
+
+    // 2. Find the main workspace container holding other views (tables, orders, history, etc.)
+    const refView = document.getElementById('tables-grid')?.closest('[id*="view"], section, .view-section, .tab-pane')
+        || document.querySelector('[id$="-view"], [id^="view-"], .view-section');
+
+    if (refView && refView.parentElement) {
+        container = document.createElement('div');
+        container.id = 'qrio-payments-view';
+        container.className = refView.className || '';
+        container.style.cssText = 'display:none; width:100%; box-sizing:border-box;';
+        refView.parentElement.appendChild(container);
+        return container;
+    }
+    return null;
+}
+
+function injectSidebarPaymentsTab() {
+    if (document.getElementById('nav-payments-btn')) return;
+
+    // Find Order History nav item in left sidebar to clone exact classes & design
+    const historyNav = document.querySelector('[onclick*="switchView(\'history\')"], [onclick*="switchView(\\"history\\")"]')
+        || document.querySelector('i.ph-clock-counter-clockwise')?.closest('button, a, div');
+
+    if (!historyNav || !historyNav.parentElement) return;
+
+    const payNav = historyNav.cloneNode(true);
+    payNav.id = 'nav-payments-btn';
+    payNav.classList.remove('active');
+    payNav.removeAttribute('style');
+    payNav.setAttribute('title', 'Payment History & Cashbook');
+    payNav.setAttribute('onclick', "switchView('payments')");
+
+    const iconEl = payNav.querySelector('i');
+    if (iconEl) {
+        iconEl.className = 'ph-bold ph-wallet';
+    }
+    const labelEl = payNav.querySelector('span');
+    if (labelEl) {
+        labelEl.innerText = 'Payments';
     }
 
-    const modalBody = document.getElementById('qrioDailyCashbookModalBody');
-    if (modalBody) {
-        modalBody.innerHTML = buildDailyCashbookHtml(true);
+    historyNav.after(payNav);
+}
+
+function bindDashboardRevenueCardShortcut() {
+    // Make Today's Revenue card on the Home Dashboard open Payment History on click
+    document.querySelectorAll('div, section, article').forEach(card => {
+        if (card.dataset.revenueCardBound === 'true') return;
+        const txt = (card.innerText || '').trim();
+        if (txt.length > 140 || !txt.includes('₹')) return;
+        if (!/today'?s\s*revenue|total\s*revenue|daily\s*sales/i.test(txt)) return;
+        if (card.offsetHeight < 60 || card.offsetHeight > 220) return;
+
+        card.dataset.revenueCardBound = 'true';
+        card.style.cursor = 'pointer';
+        card.title = 'Click to open Payment History & Daily Cashbook';
+        card.addEventListener('click', (e) => {
+            if (e.target && e.target.closest('button, a, input')) return;
+            if (typeof window.switchView === 'function') {
+                window.switchView('payments');
+            }
+        });
+    });
+}
+
+window.renderDailyCashbook = () => {
+    const container = getNativePaymentsContainer();
+    if (container) {
+        container.innerHTML = buildDailyCashbookHtml();
     }
 };
 
 window.openDailyCashbookView = () => {
-    const dedicatedContainer = document.getElementById('view-payments') || document.getElementById('payments-view') || document.getElementById('payment-history-view');
-    if (dedicatedContainer && typeof window.switchView === 'function') {
-        const viewKey = dedicatedContainer.id.replace(/^view-/, '').replace(/-view$/, '');
-        window.switchView(viewKey);
-        window.renderDailyCashbook();
-        return;
-    }
-
-    let overlay = document.getElementById('qrioDailyCashbookOverlay');
-    if (!overlay) {
-        overlay = document.createElement('div');
-        overlay.id = 'qrioDailyCashbookOverlay';
-        overlay.style.cssText = 'position:fixed; inset:0; background:#f1f5f9; z-index:999994; overflow-y:auto; padding:20px 16px 40px 16px;';
-        overlay.innerHTML = '<div id="qrioDailyCashbookModalBody"></div>';
-        document.body.appendChild(overlay);
-    }
-    overlay.style.display = 'block';
-    window.renderDailyCashbook();
-};
-
-window.closeDailyCashbookView = () => {
-    const overlay = document.getElementById('qrioDailyCashbookOverlay');
-    if (overlay) overlay.style.display = 'none';
-};
-
-// Wrap switchView if present so Payment History tab always renders clean Cashbook
-if (typeof window.switchView === 'function' && !window.switchView._cashbookWrapped) {
-    const origSwitchView = window.switchView;
-    window.switchView = function(viewName, ...rest) {
-        origSwitchView.apply(this, [viewName, ...rest]);
-        if (String(viewName || '').toLowerCase().includes('pay')) {
+    if (typeof window.switchView === 'function') {
+        window.switchView('payments');
+    } else {
+        const container = getNativePaymentsContainer();
+        if (container) {
+            container.style.display = 'block';
             window.renderDailyCashbook();
         }
-    };
-    window.switchView._cashbookWrapped = true;
-}
+    }
+};
 
-// Inject clean Cashbook icon button next to WhatsApp EOD button in Order History
-function injectDailyCashbookShortcut() {
-    const eodBtn = document.querySelector('button[onclick*="sendEodWhatsAppReport"]');
-    if (eodBtn && !document.getElementById('qrioOpenCashbookBtn')) {
-        const cbBtn = document.createElement('button');
-        cbBtn.id = 'qrioOpenCashbookBtn';
-        cbBtn.type = 'button';
-        cbBtn.title = 'Open Daily Cashbook & Payment History';
-        cbBtn.onclick = () => window.openDailyCashbookView();
-        cbBtn.style.cssText = 'width:36px; height:36px; background:#0f172a; color:#38bdf8; border:none; border-radius:10px; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; flex-shrink:0; margin-right:6px;';
-        cbBtn.innerHTML = '<i class="ph-bold ph-wallet" style="font-size:18px;"></i>';
-        eodBtn.before(cbBtn);
+function setupPaymentsNavigationBridge() {
+    injectSidebarPaymentsTab();
+    getNativePaymentsContainer();
+    bindDashboardRevenueCardShortcut();
+
+    if (typeof window.switchView === 'function' && !window.switchView._paymentsIntegrated) {
+        const origSwitchView = window.switchView;
+        window.switchView = function(viewName, ...rest) {
+            const isPayments = String(viewName || '').toLowerCase() === 'payments';
+            const payContainer = getNativePaymentsContainer();
+            const payNav = document.getElementById('nav-payments-btn');
+
+            if (isPayments) {
+                origSwitchView.apply(this, [viewName, ...rest]);
+
+                // Hide all sibling view sections inside main workspace
+                if (payContainer && payContainer.parentElement) {
+                    Array.from(payContainer.parentElement.children).forEach(child => {
+                        if (child !== payContainer && (child.id?.includes('view') || child.classList?.contains('view-section') || child.tagName === 'SECTION')) {
+                            child.style.display = 'none';
+                        }
+                    });
+                    payContainer.style.display = 'block';
+                }
+
+                // Highlight Wallet icon in left sidebar
+                if (payNav && payNav.parentElement) {
+                    Array.from(payNav.parentElement.children).forEach(el => el.classList.remove('active'));
+                    payNav.classList.add('active');
+                }
+
+                window.renderDailyCashbook();
+                return;
+            }
+
+            if (payContainer) payContainer.style.display = 'none';
+            if (payNav) payNav.classList.remove('active');
+            origSwitchView.apply(this, [viewName, ...rest]);
+        };
+        window.switchView._paymentsIntegrated = true;
     }
 }
 
+setupPaymentsNavigationBridge();
 setInterval(() => {
-    injectDailyCashbookShortcut();
-    const dedicated = document.getElementById('view-payments') || document.getElementById('payments-view') || document.getElementById('payment-history-view');
-    if (dedicated && dedicated.style.display !== 'none' && dedicated.offsetParent !== null && !dedicated.querySelector('.ph-wallet')) {
+    setupPaymentsNavigationBridge();
+    const payContainer = document.getElementById('qrio-payments-view');
+    if (payContainer && payContainer.style.display !== 'none' && !payContainer.querySelector('.ph-wallet')) {
         window.renderDailyCashbook();
     }
-}, 1000);
+}, 900);
