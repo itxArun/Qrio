@@ -6910,7 +6910,8 @@ function buildDailyCashbookHtml() {
             const delayedSettlement = isPaid && orderDateObj && paidDateObj && isDifferentCalendarDay(orderDateObj, paidDateObj);
 
             const custName = (o.customerName && o.customerName !== 'N/A') ? o.customerName.trim() : 'Walk-in Guest';
-            const custPhone = String(o.customerPhone || o.phone || o.mobile || '').trim();
+            const rawPhoneClean = String(o.customerPhone || o.phone || o.mobile || '').trim();
+            const custPhone = /^(n\/?a|null|undefined|-|0+)$/i.test(rawPhoneClean) ? '' : rawPhoneClean;
 
             const itemsList = Array.isArray(o.items) ? o.items : [];
             const totalQty = itemsList.reduce((s, i) => s + (Number(i.qty) || 1), 0);
@@ -7001,7 +7002,8 @@ function buildDailyCashbookHtml() {
                             <button type="button" onclick="printBill('${o.docId}')" title="Print / View Bill" style="height:34px; padding:0 11px; border-radius:10px; border:1px solid #e2e8f0; background:#ffffff; color:#1e293b; font-family:'Poppins',sans-serif; font-size:11.5px; font-weight:700; cursor:pointer; display:inline-flex; align-items:center; gap:5px;">
                                 <i class="ph-bold ph-receipt" style="font-size:15px;"></i> Bill
                             </button>
-                            <button type="button" onclick="sendCashbookReceiptWhatsApp('${o.docId}')" title="Send Bill on WhatsApp" style="width:34px; height:34px; border-radius:10px; border:1px solid #bbf7d0; background:#f0fdf4; color:#16a34a; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; flex-shrink:0;">
+                            <style>#qrio-payments-view button[onclick*="printBill"] + button:not(.qrio-cb-wa-btn){display:none !important;}</style>
+                           <button type="button" class="qrio-cb-wa-btn" onclick="sendCashbookReceiptWhatsApp('${o.docId}')" title="Send Bill on WhatsApp" style="width:34px; height:34px; border-radius:10px; border:1px solid #bbf7d0; background:#f0fdf4; color:#16a34a; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; flex-shrink:0;">
                                 <i class="ph-fill ph-whatsapp-logo" style="font-size:17px;"></i>
                             </button>
                         </div>
