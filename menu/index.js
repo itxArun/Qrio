@@ -4364,3 +4364,68 @@ window.openGroupSplitModal = () => {
         window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank');
     };
 };
+
+// ==========================================
+// ❌ LIVE CANCELLED-ITEM SYNC IN CUSTOMER TRACKER
+// ==========================================
+(function initCustomerCancelledItemSync() {
+    if (window._qrioCancelledItemSyncBound) return;
+    window._qrioCancelledItemSyncBound = true;
+
+    const watchedOrderUnsubs = {};
+
+    function syncTrackerCardsWithCancelledItems() {
+        const container = document.getElementById('live-orders-container');
+        if (!container) return;
+
+        container.querySelectorAll('[data-order-id], .tracker-card, .order-card').forEach(card => {
+            let orderId = card.getAttribute('data-order-id') || '';
+            if (!orderId) {
+                const btnWithId = card.querySelector('[onclick*="openDigitalBill"], [onclick*="openCancelModal"], [onclick*="openRatingModal"]');
+                const m = (btnWithId?.getAttribute('onclick') || '').match(/['"]([a-zA-Z0-9_-]{10,})['"]/);
+                if (m) orderId = m[1];
+            }
+            if (!orderId || watchedOrderUnsubs[orderId]) return;
+
+            watchedOrderUnsubs[orderId] = onSnapshot(doc(db, "orders", orderId), (snap) => {
+                if (!snap.exists()) return;
+                const data = snap.data();
+                const cancelledList = Array.isArray(data.cancelledItems) ? data.cancelledItems : [];
+                if (cancelledList.length === 0) return;
+
+                const targetCard = document.querySelector(`[data-order-id="${orderId}"]`) || card;
+                if (!targetCard) return;
+
+                let noticeBox = targetCard.querySelector('.qrio-customer-cancelled-box');
+                if (!noticeBox) {
+                    noticeBox = document.createElement('div');
+                    noticeBox.className = 'qrio-customer-cancelled-box';
+                    noticeBox.style.cssText = 'margin-top:8px; background:#fef2f2; border:1px solid #fecaca; border-radius:11px; padding:8px 11px; font-size:11.5px; color:#b91c1c;';
+                    targetCard.appendChild(noticeBox);
+                }
+
+                const lines = cancelledList.map(c =>
+                    `<div style="display:flex; justify-content:space-between; align-items:center; gap:6px; padding:2px 0;">
+                        <span style="text-decoration:line-through; font-weight:700;">❌ ${c.qty}× ${c.name} (${c.reason || 'Unavailable'})</span>
+                        <span style="font-weight:800; color:#15803d;">Deducted</span>
+                    </div>`
+                ).join('');
+
+                noticeBox.innerHTML = `
+                    <div style="font-weight:800; font-size:10.5px; text-transform:uppercase; letter-spacing:0.3px; margin-bottom:3px;">Updated by Kitchen</div>
+                    ${lines}
+                    <div style="margin-top:4px; padding-top:4px; border-top:1px dashed #fca5a5; font-weight:800; color:#0f172a; display:flex; justify-content:space-between;">
+                        <span>Updated Payable Bill:</span>
+                        <span>₹${Number(data.totalAmount) || 0}</span>
+                    </div>
+                `;
+            });
+        });
+    }
+
+    const obs = new MutationObserver(() => syncTrackerCardsWithCancelledItems());
+    if (document.body) {
+        obs.observe(document.body, { childList: true, subtree: true });
+    }
+    setInterval(syncTrackerCardsWithCancelledItems, 1500);
+})();
