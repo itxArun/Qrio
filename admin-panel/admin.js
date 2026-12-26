@@ -7647,11 +7647,14 @@ window.updateSingleRoundStatus = async (orderId, nextStatus) => {
 };
 
 function getLiveOrdersActiveTabKey() {
-    const activePill = document.querySelector('button.active, .filter-tab.active, .tab-pill.active');
-    const pills = Array.from(document.querySelectorAll('button')).filter(b =>
+    const pills = Array.from(document.querySelectorAll('button, .filter-tab, .tab-pill')).filter(b =>
         /new incoming|active in kitchen|unpaid bills|waiter calls/i.test(b.innerText || '')
     );
-    const current = pills.find(b => b.classList.contains('active') || /rgb\(255,\s*107,\s*0\)|#ff6b00/i.test(b.style.background || b.style.backgroundColor || '')) || activePill;
+    const current = pills.find(b => {
+        const bg = (b.style.background || b.style.backgroundColor || '').toLowerCase();
+        const cls = (b.className || '').toLowerCase();
+        return cls.includes('active') || bg.includes('255, 107, 0') || bg.includes('#ff6b00');
+    });
     const txt = (current?.innerText || '').toLowerCase();
     if (txt.includes('waiter')) return 'waiter';
     if (txt.includes('kitchen')) return 'kitchen';
@@ -7660,9 +7663,31 @@ function getLiveOrdersActiveTabKey() {
 }
 
 function getLiveOrdersGridContainer() {
-    return document.getElementById('orders-grid')
+    const byId = document.getElementById('orders-grid')
         || document.getElementById('live-orders-grid')
-        || document.querySelector('#view-orders .orders-grid, #orders-view .orders-grid, [id*="order"] .grid');
+        || document.getElementById('live-orders-container');
+    if (byId && byId.offsetParent !== null) return byId;
+
+    // Auto-detect exact grid directly from existing rendered Order cards
+    const sampleCard = Array.from(document.querySelectorAll('div, article')).find(el => {
+        if (el.offsetParent === null) return false;
+        const txt = el.innerText || '';
+        return /Order\s*#[A-Z0-9]{3,}/i.test(txt) && el.children.length >= 2 && el.offsetWidth < 520;
+    });
+    if (sampleCard && sampleCard.parentElement) return sampleCard.parentElement;
+
+    // Fallback: locate grid right below "New Incoming Orders" heading
+    const headingEl = Array.from(document.querySelectorAll('h1, h2, h3, h4, div')).find(el =>
+        el.offsetParent !== null && /^New Incoming Orders$/i.test((el.innerText || '').trim())
+    );
+    const sectionWrap = headingEl?.parentElement?.parentElement;
+    if (sectionWrap) {
+        const candidateGrid = Array.from(sectionWrap.querySelectorAll('div')).find(d =>
+            d !== headingEl.parentElement && getComputedStyle(d).display.includes('grid')
+        );
+        if (candidateGrid) return candidateGrid;
+    }
+    return null;
 }
 
 window.renderMasterTableLiveOrders = () => {
