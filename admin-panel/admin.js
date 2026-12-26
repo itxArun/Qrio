@@ -6994,19 +6994,22 @@ function buildDailyCashbookHtml() {
                             }
                         </div>
 
-                        <div style="display:flex; align-items:center; gap:7px; margin-left:auto;">
-                            ${!isPaid ? `
-                                <button type="button" onclick="openSingleOrderSettleModal('${o.docId}')" style="background:linear-gradient(135deg, #FF6B00, #FF3B30); color:#ffffff; border:none; padding:7px 12px; border-radius:10px; font-family:'Poppins',sans-serif; font-size:11.5px; font-weight:800; cursor:pointer; display:inline-flex; align-items:center; gap:5px; box-shadow:0 4px 10px rgba(255,107,0,0.22);">
-                                    <i class="ph-bold ph-check-circle"></i> Settle
-                                </button>` : ''}
-                            <button type="button" onclick="printBill('${o.docId}')" title="Print / View Bill" style="height:34px; padding:0 11px; border-radius:10px; border:1px solid #e2e8f0; background:#ffffff; color:#1e293b; font-family:'Poppins',sans-serif; font-size:11.5px; font-weight:700; cursor:pointer; display:inline-flex; align-items:center; gap:5px;">
-                                <i class="ph-bold ph-receipt" style="font-size:15px;"></i> Bill
-                            </button>
-                            <style>#qrio-payments-view button[onclick*="printBill"] + button:not(.qrio-cb-wa-btn){display:none !important;}</style>
-                           <button type="button" class="qrio-cb-wa-btn" onclick="sendCashbookReceiptWhatsApp('${o.docId}')" title="Send Bill on WhatsApp" style="width:34px; height:34px; border-radius:10px; border:1px solid #bbf7d0; background:#f0fdf4; color:#16a34a; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; flex-shrink:0;">
-                                <i class="ph-fill ph-whatsapp-logo" style="font-size:17px;"></i>
-                            </button>
-                        </div>
+                        <div class="qrio-cb-actions" style="display:flex; align-items:center; gap:7px; margin-left:auto; flex-shrink:0;">
+                        <style>
+                            #qrio-payments-view .qrio-cb-actions > button:not(.qrio-cb-keep) { display: none !important; }
+                            #qrio-payments-view .qrio-cb-icon-btn { width: 34px !important; height: 34px !important; min-width: 34px !important; max-width: 34px !important; padding: 0 !important; flex: 0 0 34px !important; }
+                        </style>
+                        ${!isPaid ? `
+                            <button type="button" class="qrio-cb-keep" onclick="openSingleOrderSettleModal('${o.docId}')" style="height:34px; background:linear-gradient(135deg, #FF6B00, #FF3B30); color:#ffffff; border:none; padding:0 12px; border-radius:10px; font-family:'Poppins',sans-serif; font-size:11.5px; font-weight:800; cursor:pointer; display:inline-flex; align-items:center; gap:5px; box-shadow:0 4px 10px rgba(255,107,0,0.22); flex-shrink:0;">
+                                <i class="ph-bold ph-check-circle"></i> Settle
+                            </button>` : ''}
+                        <button type="button" class="qrio-cb-keep qrio-cb-icon-btn" data-bill-id="${o.docId}" onclick="window.printBill(this.dataset.billId)" title="Print / View Bill" style="width:34px; height:34px; border-radius:10px; border:1px solid #e2e8f0; background:#ffffff; color:#1e293b; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; flex-shrink:0;">
+                            <i class="ph-bold ph-receipt" style="font-size:16px;"></i>
+                        </button>
+                        <button type="button" class="qrio-cb-keep qrio-cb-icon-btn qrio-cb-wa-btn" onclick="sendCashbookReceiptWhatsApp('${o.docId}')" title="Send Bill on WhatsApp" style="width:34px; height:34px; border-radius:10px; border:1px solid #bbf7d0; background:#f0fdf4; color:#16a34a; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; flex-shrink:0;">
+                            <i class="ph-fill ph-whatsapp-logo" style="font-size:17px;"></i>
+                        </button>
+                    </div>
                     </div>
                 </div>`;
         }).join('');
