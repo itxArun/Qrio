@@ -7419,6 +7419,498 @@ function setupPaymentsNavigationBridge() {
 }
 
 // =======================================================
+// ❌ SINGLE-ITEM PARTIAL CANCELLATION & AUTO BILL RECALC
+// =======================================================
+window.activeItemCancelState = {
+    orderId: '',
+    itemIndex: -1,
+    cancelQty: 1,
+    reason: 'Out of Stock'
+};
+
+window.openCancelSingleItemModal = (orderId, itemIndex) => {
+    const ord = (window.allOrdersMaster || []).find(o => o.docId === orderId);
+    if (!ord || !Array.isArray(ord.items) || !ord.items[itemIndex]) return;
+    if (ord.isPaid === true) {
+        alert("Yeh bill pehle hi settle (Paid) ho chuka hai.");
+        return;
+    }
+
+    const item = ord.items[itemIndex];
+    window.activeItemCancelState = {
+        orderId,
+        itemIndex,
+        cancelQty: Number(item.qty) || 1,
+        reason: 'Out of Stock'
+    };
+
+    const existing = document.getElementById('qrioCancelSingleItemModal');
+    if (existing) existing.remove();
+
+    const modal = document.createElement('div');
+    modal.id = 'qrioCancelSingleItemModal';
+    modal.style.cssText = 'position:fixed; inset:0; background:rgba(15,23,42,0.6); backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px); z-index:9999999; display:flex; align-items:center; justify-content:center; padding:16px; box-sizing:border-box; font-family:"Poppins",sans-serif;';
+    modal.onclick = (e) => { if (e.target === modal) modal.remove(); };
+    document.body.appendChild(modal);
+    window.renderCancelSingleItemModal();
+};
+
+window.setSingleItemCancelQty = (delta) => {
+    const { orderId, itemIndex, cancelQty } = window.activeItemCancelState;
+    const ord = (window.allOrdersMaster || []).find(o => o.docId === orderId);
+    const maxQty = Number(ord?.items?.[itemIndex]?.qty) || 1;
+    window.activeItemCancelState.cancelQty = Math.max(1, Math.min(maxQty, cancelQty + delta));
+    window.renderCancelSingleItemModal();
+};
+
+window.setSingleItemCancelReason = (reason) => {
+    window.activeItemCancelState.reason = reason;
+    window.renderCancelSingleItemModal();
+};
+
+window.renderCancelSingleItemModal = () => {
+    const modal = document.getElementById('qrioCancelSingleItemModal');
+    if (!modal) return;
+    const { orderId, itemIndex, cancelQty, reason } = window.activeItemCancelState;
+    const ord = (window.allOrdersMaster || []).find(o => o.docId === orderId);
+    const item = ord?.items?.[itemIndex];
+    if (!ord || !item) { modal.remove(); return; }
+
+    const maxQty = Number(item.qty) || 1;
+    const unitPrice = Number(item.price) || 0;
+    const deductedSub = unitPrice * cancelQty;
+    const shortId = `#${(ord.docId || '').slice(-4).toUpperCase()}`;
+    const placeTag = (ord.orderType || '').toLowerCase() === 'takeaway' ? 'Takeaway' : `Table #${ord.tableNumber || '-'}`;
+
+    const reasons = ['Out of Stock', 'Kitchen Busy', 'Customer Request'];
+    const reasonChips = reasons.map(r => {
+        const active = reason === r;
+        return `<button type="button" onclick="setSingleItemCancelReason('${r}')" style="padding:7px 11px; border-radius:10px; border:${active ? '1.5px solid #dc2626' : '1px solid #e2e8f0'}; background:${active ? '#fef2f2' : '#ffffff'}; color:${active ? '#dc2626' : '#475569'}; font-family:'Poppins',sans-serif; font-size:11.5px; font-weight:700; cursor:pointer;">${r}</button>`;
+    }).join('');
+
+    modal.innerHTML = `
+        <div style="background:#ffffff; width:100%; max-width:390px; border-radius:24px; padding:20px; box-sizing:border-box; box-shadow:0 24px 60px rgba(15,23,42,0.3);">
+            <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:12px;">
+                <div>
+                    <span style="background:#fee2e2; color:#dc2626; font-size:10.5px; font-weight:800; padding:3px 9px; border-radius:20px;">CANCEL SINGLE DISH</span>
+                    <h3 style="margin:6px 0 2px 0; font-size:17px; font-weight:800; color:#0f172a;">${item.name} ${item.variant || ''}</h3>
+                    <span style="font-size:11.5px; color:#64748b; font-weight:600;">${placeTag} • Order ${shortId}</span>
+                </div>
+                <button type="button" onclick="document.getElementById('qrioCancelSingleItemModal').remove()" style="width:32px; height:32px; border-radius:10px; border:1px solid #e2e8f0; background:#fff; color:#64748b; font-weight:800; cursor:pointer;">✕</button>
+            </div>
+
+            ${maxQty > 1 ? `
+                <div style="display:flex; justify-content:space-between; align-items:center; background:#f8fafc; border:1px solid #e2e8f0; border-radius:12px; padding:10px 14px; margin-bottom:12px;">
+                    <span style="font-size:12.5px; font-weight:700; color:#1e293b;">Cancel Quantity (of ${maxQty})</span>
+                    <div style="display:inline-flex; align-items:center; gap:10px;">
+                        <button type="button" onclick="setSingleItemCancelQty(-1)" style="width:30px; height:30px; border-radius:8px; border:1px solid #cbd5e1; background:#fff; font-weight:900; cursor:pointer;">−</button>
+                        <strong style="font-size:15px; color:#0f172a;">${cancelQty}</strong>
+                        <button type="button" onclick="setSingleItemCancelQty(1)" style="width:30px; height:30px; border-radius:8px; border:1px solid #cbd5e1; background:#fff; font-weight:900; cursor:pointer;">+</button>
+                    </div>
+                </div>
+            ` : ''}
+
+            <div style="margin-bottom:14px;">
+                <div style="font-size:11.5px; font-weight:700; color:#64748b; margin-bottom:6px;">Reason (Customer ko dikhega):</div>
+                <div style="display:flex; flex-wrap:wrap; gap:6px;">${reasonChips}</div>
+            </div>
+
+            <div style="background:#fef2f2; border:1px solid #fecaca; border-radius:12px; padding:10px 13px; margin-bottom:14px; font-size:12px; color:#991b1b; font-weight:700; display:flex; justify-content:space-between; align-items:center;">
+                <span>Bill se minus hoga (+GST adj.):</span>
+                <strong style="font-size:15px;">− ₹${deductedSub}</strong>
+            </div>
+
+            <button type="button" id="btnConfirmSingleItemCancel" onclick="confirmCancelSingleItem()" style="width:100%; background:linear-gradient(135deg, #ef4444, #dc2626); color:#ffffff; border:none; padding:13px; border-radius:14px; font-family:'Poppins',sans-serif; font-size:13.5px; font-weight:800; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:7px; box-shadow:0 8px 20px rgba(220,38,38,0.28);">
+                <i class="ph-bold ph-trash"></i> Cancel ${cancelQty}× ${item.name}
+            </button>
+        </div>
+    `;
+};
+
+window.confirmCancelSingleItem = async () => {
+    const { orderId, itemIndex, cancelQty, reason } = window.activeItemCancelState;
+    const ord = (window.allOrdersMaster || []).find(o => o.docId === orderId);
+    if (!ord || !Array.isArray(ord.items) || !ord.items[itemIndex]) return;
+
+    const btn = document.getElementById('btnConfirmSingleItemCancel');
+    if (btn) { btn.disabled = true; btn.innerText = 'Updating Bill...'; }
+
+    try {
+        const oldItems = ord.items.map(i => ({ ...i }));
+        const targetItem = oldItems[itemIndex];
+        const origQty = Number(targetItem.qty) || 1;
+        const actualCancelQty = Math.min(origQty, Math.max(1, Number(cancelQty) || 1));
+
+        const cancelledLog = Array.isArray(ord.cancelledItems) ? [...ord.cancelledItems] : [];
+        cancelledLog.push({
+            name: targetItem.name,
+            variant: targetItem.variant || '',
+            qty: actualCancelQty,
+            price: Number(targetItem.price) || 0,
+            reason: reason || 'Unavailable',
+            cancelledAt: new Date().toISOString()
+        });
+
+        if (origQty - actualCancelQty <= 0) {
+            oldItems.splice(itemIndex, 1);
+        } else {
+            oldItems[itemIndex].qty = origQty - actualCancelQty;
+        }
+
+        const oldSubTotal = Number(ord.subTotal) || ord.items.reduce((s, it) => s + ((Number(it.price) || 0) * (Number(it.qty) || 1)), 0);
+        const oldDiscount = Number(ord.discountAmount) || 0;
+        const oldGst = Number(ord.gstAmount) || 0;
+        const oldTaxable = Math.max(0, oldSubTotal - oldDiscount);
+        const effectiveGstRate = oldTaxable > 0 ? (oldGst / oldTaxable) : 0;
+
+        const newSubTotal = oldItems.reduce((s, it) => s + ((Number(it.price) || 0) * (Number(it.qty) || 1)), 0);
+
+        let updatePayload = {};
+        if (oldItems.length === 0 || newSubTotal <= 0) {
+            updatePayload = {
+                items: [],
+                cancelledItems: cancelledLog,
+                subTotal: 0,
+                discountAmount: 0,
+                gstAmount: 0,
+                totalAmount: 0,
+                status: 'Cancelled'
+            };
+        } else {
+            const newDiscount = oldSubTotal > 0 ? Math.min(newSubTotal, Math.round((oldDiscount / oldSubTotal) * newSubTotal)) : 0;
+            const newTaxable = Math.max(0, newSubTotal - newDiscount);
+            const newGst = Math.round(newTaxable * effectiveGstRate);
+            const newTotal = Math.max(0, newTaxable + newGst);
+
+            updatePayload = {
+                items: oldItems,
+                cancelledItems: cancelledLog,
+                subTotal: newSubTotal,
+                discountAmount: newDiscount,
+                gstAmount: newGst,
+                totalAmount: newTotal
+            };
+        }
+
+        await updateDoc(doc(db, "orders", orderId), updatePayload);
+
+        const modal = document.getElementById('qrioCancelSingleItemModal');
+        if (modal) modal.remove();
+
+        if (typeof window.showToast === 'function') {
+            window.showToast(`${actualCancelQty}× ${targetItem.name} cancelled & bill updated! ✅`);
+        }
+
+        setTimeout(() => {
+            if (document.getElementById('qrioTableSettleModal')) window.renderTableSettleModalContent();
+            window.renderMasterTableLiveOrders();
+            window.enhanceTablesViewWithCombinedBilling();
+        }, 120);
+    } catch (err) {
+        console.error("Cancel single item error:", err);
+        alert("Item cancel nahi ho paya! Internet check karke dubara try karein.");
+        if (btn) { btn.disabled = false; btn.innerText = 'Retry'; }
+    }
+};
+
+// =======================================================
+// 👑 OPTION A: 1 TABLE = 1 MASTER CARD (KOT ROUNDS) IN LIVE ORDERS
+// =======================================================
+window.acceptAllNewRoundsForTable = async (rawTableKey) => {
+    const tKey = normalizeAdminTableKey(rawTableKey);
+    const newOrders = (window.allOrdersMaster || []).filter(o => {
+        if (!o || (o.orderType || '').toLowerCase() === 'takeaway') return false;
+        return normalizeAdminTableKey(o.tableNumber) === tKey && (o.status || '').toLowerCase() === 'new';
+    });
+    if (newOrders.length === 0) return;
+
+    try {
+        await Promise.all(newOrders.map(o => updateDoc(doc(db, "orders", o.docId), { status: 'Accepted' })));
+        if (typeof window.showToast === 'function') {
+            window.showToast(`Table #${tKey}: ${newOrders.length} ${newOrders.length === 1 ? 'round' : 'rounds'} sent to Kitchen! 🍳`);
+        }
+    } catch (err) {
+        console.error("Accept all rounds error:", err);
+        alert("Order accept failed! Please retry.");
+    }
+};
+
+window.updateSingleRoundStatus = async (orderId, nextStatus) => {
+    try {
+        await updateDoc(doc(db, "orders", orderId), { status: nextStatus });
+        if (typeof window.showToast === 'function') {
+            window.showToast(`Order #${orderId.slice(-4).toUpperCase()} → ${nextStatus}`);
+        }
+    } catch (err) {
+        console.error("Status update error:", err);
+    }
+};
+
+function getLiveOrdersActiveTabKey() {
+    const activePill = document.querySelector('button.active, .filter-tab.active, .tab-pill.active');
+    const pills = Array.from(document.querySelectorAll('button')).filter(b =>
+        /new incoming|active in kitchen|unpaid bills|waiter calls/i.test(b.innerText || '')
+    );
+    const current = pills.find(b => b.classList.contains('active') || /rgb\(255,\s*107,\s*0\)|#ff6b00/i.test(b.style.background || b.style.backgroundColor || '')) || activePill;
+    const txt = (current?.innerText || '').toLowerCase();
+    if (txt.includes('waiter')) return 'waiter';
+    if (txt.includes('kitchen')) return 'kitchen';
+    if (txt.includes('unpaid')) return 'unpaid';
+    return 'new';
+}
+
+function getLiveOrdersGridContainer() {
+    return document.getElementById('orders-grid')
+        || document.getElementById('live-orders-grid')
+        || document.querySelector('#view-orders .orders-grid, #orders-view .orders-grid, [id*="order"] .grid');
+}
+
+window.renderMasterTableLiveOrders = () => {
+    const tabKey = getLiveOrdersActiveTabKey();
+    if (tabKey === 'waiter') return;
+
+    const grid = getLiveOrdersGridContainer();
+    if (!grid || grid.offsetParent === null) return;
+
+    const searchInput = document.querySelector('input[placeholder*="Filter Table"], input[placeholder*="Search Table"]');
+    const q = (searchInput?.value || '').trim().toLowerCase();
+
+    // Active Dine-In orders (not cancelled, and either not served or not paid)
+    const activeDineIn = (window.allOrdersMaster || []).filter(o => {
+        if (!o) return false;
+        const st = (o.status || '').toLowerCase();
+        if (st === 'cancelled') return false;
+        if ((o.orderType || '').toLowerCase() === 'takeaway') return false;
+        const isClosed = (st === 'served' || st === 'completed') && o.isPaid === true;
+        return !isClosed;
+    });
+
+    // Keep Takeaway cards rendered by native grid, remove old Dine-In single cards to replace with Master Table Cards
+    Array.from(grid.children).forEach(el => {
+        if (el.classList.contains('qrio-master-table-card') || el.classList.contains('qrio-master-empty')) {
+            el.remove();
+            return;
+        }
+        const txt = (el.innerText || '');
+        if (!/takeaway/i.test(txt)) {
+            el.remove();
+        }
+    });
+
+    // Group Dine-In orders by normalized table key
+    const tableGroups = {};
+    activeDineIn.forEach(o => {
+        const tKey = normalizeAdminTableKey(o.tableNumber);
+        if (!tKey) return;
+        if (!tableGroups[tKey]) {
+            tableGroups[tKey] = {
+                tableKey: tKey,
+                orders: [],
+                runningTotal: 0,
+                unpaidTotal: 0,
+                newCount: 0,
+                kitchenCount: 0,
+                latestMs: 0,
+                latestNewMs: 0,
+                customerName: '',
+                hasVeg: false,
+                hasNonVeg: false
+            };
+        }
+        const g = tableGroups[tKey];
+        g.orders.push(o);
+        const amt = Number(o.totalAmount) || 0;
+        g.runningTotal += amt;
+        if (o.isPaid !== true) g.unpaidTotal += amt;
+
+        const st = (o.status || '').toLowerCase();
+        const ms = parseOrderDateSafe(o.timestamp)?.getTime() || 0;
+        if (ms > g.latestMs) g.latestMs = ms;
+
+        if (st === 'new') {
+            g.newCount += 1;
+            if (ms > g.latestNewMs) g.latestNewMs = ms;
+        } else if (st === 'accepted' || st === 'preparing' || st === 'ready') {
+            g.kitchenCount += 1;
+        }
+
+        if (o.customerName && o.customerName !== 'N/A') g.customerName = o.customerName;
+        (o.items || []).forEach(it => {
+            const ft = (it.foodType || '').toLowerCase();
+            if (ft.includes('non')) g.hasNonVeg = true;
+            else g.hasVeg = true;
+        });
+    });
+
+    let masterList = Object.values(tableGroups).filter(g => {
+        if (tabKey === 'new' && g.newCount === 0) return false;
+        if (tabKey === 'kitchen' && g.kitchenCount === 0) return false;
+        if (tabKey === 'unpaid' && g.unpaidTotal <= 0) return false;
+
+        if (q) {
+            const matchTbl = `t-${g.tableKey}`.includes(q) || `table ${g.tableKey}`.includes(q) || g.tableKey.includes(q);
+            const matchCust = (g.customerName || '').toLowerCase().includes(q);
+            const matchId = g.orders.some(o => (o.docId || '').slice(-4).toLowerCase().includes(q));
+            if (!matchTbl && !matchCust && !matchId) return false;
+        }
+        return true;
+    });
+
+    // Auto-jump newest incoming round to top-left!
+    masterList.sort((a, b) => {
+        if (tabKey === 'new') return b.latestNewMs - a.latestNewMs;
+        return b.latestMs - a.latestMs;
+    });
+
+    const frag = document.createDocumentFragment();
+    masterList.forEach(g => {
+        // Sort rounds inside the card: Newest round on top, oldest at bottom
+        const roundsSorted = [...g.orders].sort((a, b) => {
+            const tA = parseOrderDateSafe(a.timestamp)?.getTime() || 0;
+            const tB = parseOrderDateSafe(b.timestamp)?.getTime() || 0;
+            return tB - tA;
+        });
+
+        const totalRounds = roundsSorted.length;
+        const dietBadge = (g.hasVeg && g.hasNonVeg)
+            ? `<span style="background:#f3e8ff; color:#7e22ce; font-size:10px; font-weight:800; padding:3px 9px; border-radius:999px;">MIXED</span>`
+            : (g.hasNonVeg
+                ? `<span style="background:#fee2e2; color:#dc2626; font-size:10px; font-weight:800; padding:3px 9px; border-radius:999px;">NON-VEG</span>`
+                : `<span style="background:#dcfce7; color:#15803d; font-size:10px; font-weight:800; padding:3px 9px; border-radius:999px;">PURE VEG</span>`);
+
+        const roundsHtml = roundsSorted.map((ord, rIdx) => {
+            const roundNumber = totalRounds - rIdx;
+            const shortId = (ord.docId || '').slice(-4).toUpperCase();
+            const st = (ord.status || 'New').toLowerCase();
+            const timeLabel = window.formatSmartOrderTime ? window.formatSmartOrderTime(ord.timestamp, false) : formatShortDateTime(parseOrderDateSafe(ord.timestamp));
+
+            let rBorder = '#e2e8f0', rBg = '#f8fafc', stBg = '#e2e8f0', stCol = '#475569', stLabel = ord.status || 'New';
+            if (st === 'new') {
+                rBorder = '#fdba74'; rBg = '#fff7ed'; stBg = '#FF6B00'; stCol = '#ffffff'; stLabel = '🔔 NEW';
+            } else if (st === 'accepted' || st === 'preparing') {
+                rBorder = '#bfdbfe'; rBg = '#eff6ff'; stBg = '#2563eb'; stCol = '#ffffff'; stLabel = '🍳 COOKING';
+            } else if (st === 'ready') {
+                rBorder = '#bbf7d0'; rBg = '#f0fdf4'; stBg = '#16a34a'; stCol = '#ffffff'; stLabel = '✅ READY';
+            } else if (st === 'served') {
+                stBg = '#e2e8f0'; stCol = '#334155'; stLabel = '🍽️ SERVED';
+            }
+
+            const itemsHtml = (ord.items || []).map((it, itemIdx) => `
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; padding:4px 0; font-size:12.5px; color:#1e293b;">
+                    <span style="font-weight:700; min-width:0; overflow:hidden; text-overflow:ellipsis;">
+                        <b style="color:#0f172a;">${it.qty} ×</b> ${it.name} ${it.variant ? `<span style="color:#64748b; font-weight:600;">(${it.variant})</span>` : ''}
+                    </span>
+                    <div style="display:flex; align-items:center; gap:6px; flex-shrink:0;">
+                        <strong style="font-size:12.5px; color:#0f172a;">₹${(Number(it.price) || 0) * (Number(it.qty) || 1)}</strong>
+                        ${ord.isPaid !== true ? `
+                            <button type="button" onclick="openCancelSingleItemModal('${ord.docId}', ${itemIdx})" title="Cancel only this dish" style="width:22px; height:22px; border-radius:6px; border:1px solid #fecaca; background:#fef2f2; color:#dc2626; font-size:11px; font-weight:900; cursor:pointer; display:inline-flex; align-items:center; justify-content:center;">✕</button>
+                        ` : ''}
+                    </div>
+                </div>
+            `).join('');
+
+            const cancelledHtml = Array.isArray(ord.cancelledItems) && ord.cancelledItems.length > 0
+                ? ord.cancelledItems.map(c => `
+                    <div style="display:flex; justify-content:space-between; align-items:center; font-size:11px; color:#dc2626; background:#fef2f2; padding:3px 7px; border-radius:6px; margin-top:4px; text-decoration:line-through; opacity:0.85;">
+                        <span>❌ ${c.qty}× ${c.name} (${c.reason || 'Cancelled'})</span>
+                        <span>₹0</span>
+                    </div>
+                `).join('')
+                : '';
+
+            let roundBtnHtml = '';
+            if (st === 'new') {
+                roundBtnHtml = `
+                    <div style="display:flex; gap:6px; margin-top:8px;">
+                        <button type="button" onclick="updateSingleRoundStatus('${ord.docId}', 'Cancelled')" style="width:32px; height:32px; border-radius:9px; border:1px solid #fecaca; background:#fef2f2; color:#dc2626; font-weight:800; cursor:pointer; flex-shrink:0;" title="Reject Entire Round">✕</button>
+                        <button type="button" onclick="updateSingleRoundStatus('${ord.docId}', 'Accepted')" style="flex:1; height:32px; border-radius:9px; border:none; background:#16a34a; color:#ffffff; font-family:'Poppins',sans-serif; font-size:11.5px; font-weight:800; cursor:pointer;">✓ Accept Round #${roundNumber} (₹${ord.totalAmount})</button>
+                    </div>`;
+            } else if (st === 'accepted') {
+                roundBtnHtml = `<button type="button" onclick="updateSingleRoundStatus('${ord.docId}', 'Preparing')" style="width:100%; margin-top:7px; height:30px; border-radius:8px; border:none; background:#2563eb; color:#fff; font-family:'Poppins',sans-serif; font-size:11px; font-weight:800; cursor:pointer;">🍳 Start Cooking Round #${roundNumber}</button>`;
+            } else if (st === 'preparing') {
+                roundBtnHtml = `<button type="button" onclick="updateSingleRoundStatus('${ord.docId}', 'Ready')" style="width:100%; margin-top:7px; height:30px; border-radius:8px; border:none; background:#16a34a; color:#fff; font-family:'Poppins',sans-serif; font-size:11px; font-weight:800; cursor:pointer;">✅ Mark Round #${roundNumber} Ready</button>`;
+            } else if (st === 'ready') {
+                roundBtnHtml = `<button type="button" onclick="updateSingleRoundStatus('${ord.docId}', 'Served')" style="width:100%; margin-top:7px; height:30px; border-radius:8px; border:1px solid #cbd5e1; background:#ffffff; color:#0f172a; font-family:'Poppins',sans-serif; font-size:11px; font-weight:800; cursor:pointer;">🍽️ Mark Round #${roundNumber} Served</button>`;
+            }
+
+            return `
+                <div style="background:${rBg}; border:1px solid ${rBorder}; border-radius:14px; padding:10px 12px; margin-bottom:8px;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; border-bottom:1px dashed #cbd5e1; padding-bottom:5px; margin-bottom:6px;">
+                        <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                            <span style="background:${stBg}; color:${stCol}; font-size:9.5px; font-weight:800; padding:2px 7px; border-radius:6px;">${stLabel}</span>
+                            <strong style="font-size:11.5px; color:#0f172a;">Round ${roundNumber} • #${shortId}</strong>
+                            <span style="font-size:10.5px; color:#64748b; font-weight:600;">${timeLabel}</span>
+                        </div>
+                        <strong style="font-size:12.5px; color:#FF6B00;">₹${ord.totalAmount}</strong>
+                    </div>
+                    ${itemsHtml}
+                    ${cancelledHtml}
+                    ${roundBtnHtml}
+                </div>
+            `;
+        }).join('');
+
+        const card = document.createElement('div');
+        card.className = 'qrio-master-table-card';
+        const hasNewAlert = g.newCount > 0;
+        card.style.cssText = `background:#ffffff; border:${hasNewAlert ? '2px solid #FF6B00' : '1.5px solid #e2e8f0'}; border-radius:22px; padding:16px; display:flex; flex-direction:column; justify-content:space-between; box-shadow:${hasNewAlert ? '0 10px 26px rgba(255,107,0,0.14)' : '0 6px 18px rgba(15,23,42,0.04)'}; font-family:'Poppins',sans-serif;`;
+
+        card.innerHTML = `
+            <div>
+                <!-- Master Table Header -->
+                <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px; margin-bottom:10px;">
+                    <div>
+                        <div style="display:flex; align-items:center; gap:8px;">
+                            <h3 style="margin:0; font-size:22px; font-weight:900; color:#0f172a; letter-spacing:-0.4px;">T-${g.tableKey.padStart(2, '0')}</h3>
+                            <span style="background:#0f172a; color:#ffffff; font-size:10.5px; font-weight:800; padding:3px 9px; border-radius:8px;">${totalRounds} ${totalRounds === 1 ? 'Round' : 'Rounds'}</span>
+                        </div>
+                        <div style="font-size:12px; font-weight:700; color:#475569; margin-top:2px;">
+                            <i class="ph-fill ph-user" style="color:#94a3b8;"></i> ${g.customerName || 'Walk-in Guest'}
+                        </div>
+                    </div>
+                    <div style="text-align:right;">
+                        ${dietBadge}
+                        <div style="font-size:19px; font-weight:900; color:#0f172a; margin-top:4px;">₹${g.runningTotal}</div>
+                    </div>
+                </div>
+
+                <!-- Status Pills -->
+                <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:10px;">
+                    ${g.unpaidTotal > 0
+                        ? `<span style="background:#fee2e2; color:#dc2626; font-size:10.5px; font-weight:800; padding:3px 9px; border-radius:7px;">UNPAID DUE: ₹${g.unpaidTotal}</span>`
+                        : `<span style="background:#dcfce7; color:#15803d; font-size:10.5px; font-weight:800; padding:3px 9px; border-radius:7px;">ALL PAID ✅</span>`
+                    }
+                    ${g.newCount > 1 ? `<span style="background:#fff7ed; color:#FF6B00; border:1px solid #fed7aa; font-size:10.5px; font-weight:800; padding:2px 8px; border-radius:7px;">${g.newCount} New Rounds Waiting</span>` : ''}
+                </div>
+
+                <!-- KOT Rounds Stack -->
+                <div style="max-height:330px; overflow-y:auto; padding-right:2px;">
+                    ${roundsHtml}
+                </div>
+            </div>
+
+            <!-- Master Table Bottom Actions -->
+            <div style="display:flex; flex-direction:column; gap:7px; margin-top:8px; padding-top:10px; border-top:1px solid #f1f5f9;">
+                ${g.newCount > 1 ? `
+                    <button type="button" onclick="acceptAllNewRoundsForTable('${g.tableKey}')" style="width:100%; background:linear-gradient(135deg, #16a34a, #15803d); color:#ffffff; border:none; padding:11px; border-radius:12px; font-family:'Poppins',sans-serif; font-size:12.5px; font-weight:800; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:6px; box-shadow:0 6px 16px rgba(22,163,74,0.24);">
+                        <i class="ph-bold ph-checks" style="font-size:17px;"></i> Accept All ${g.newCount} New Rounds
+                    </button>
+                ` : ''}
+
+                ${g.unpaidTotal > 0 ? `
+                    <button type="button" onclick="openTableCombinedSettleModal('${g.tableKey}')" style="width:100%; background:linear-gradient(135deg, #FF6B00, #FF3B30); color:#ffffff; border:none; padding:11px; border-radius:12px; font-family:'Poppins',sans-serif; font-size:12.5px; font-weight:800; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:6px; box-shadow:0 6px 16px rgba(255,107,0,0.24);">
+                        <i class="ph-bold ph-receipt" style="font-size:16px;"></i> Combine & Settle Table (₹${g.unpaidTotal})
+                    </button>
+                ` : ''}
+            </div>
+        `;
+        frag.appendChild(card);
+    });
+
+    grid.prepend(frag);
+};
+
+// =======================================================
 // 🧾 TABLE-WISE COMBINED BILL & CASH/UPI SPLIT SETTLEMENT
 // =======================================================
 window.getUnpaidOrdersGroupedByTable = () => {
@@ -7546,10 +8038,13 @@ window.renderTableSettleModalContent = () => {
         const pendingBadge = ord.paymentPending === true
             ? `<span style="background:#fef3c7; color:#b45309; font-size:10px; font-weight:800; padding:2px 7px; border-radius:6px;">UPI Verification Sent</span>`
             : '';
-        const itemsLines = (ord.items || []).map(it =>
-            `<div style="display:flex; justify-content:space-between; font-size:12px; color:#334155; padding:3px 0;">
+        const itemsLines = (ord.items || []).map((it, itemIdx) =>
+            `<div style="display:flex; justify-content:space-between; align-items:center; gap:6px; font-size:12px; color:#334155; padding:4px 0;">
                 <span><b>${it.qty}×</b> ${it.name} ${it.variant || ''}</span>
-                <span style="font-weight:700;">₹${(Number(it.price) || 0) * (Number(it.qty) || 1)}</span>
+                <div style="display:flex; align-items:center; gap:6px;">
+                    <span style="font-weight:700;">₹${(Number(it.price) || 0) * (Number(it.qty) || 1)}</span>
+                    <button type="button" onclick="openCancelSingleItemModal('${ord.docId}', ${itemIdx})" title="Remove dish from bill" style="width:20px; height:20px; border-radius:5px; border:1px solid #fecaca; background:#fef2f2; color:#dc2626; font-size:10px; font-weight:900; cursor:pointer; display:inline-flex; align-items:center; justify-content:center;">✕</button>
+                </div>
             </div>`
         ).join('');
 
@@ -7717,6 +8212,7 @@ window.confirmSettleCombinedTable = async () => {
         }
         window.renderDailyCashbook();
         window.enhanceTablesViewWithCombinedBilling();
+        window.renderMasterTableLiveOrders();
     } catch (err) {
         console.error("Table settle error:", err);
         alert("Settle failed! Check internet connection and try again.");
@@ -7853,12 +8349,14 @@ window.enhanceTablesViewWithCombinedBilling = () => {
 
 setupPaymentsNavigationBridge();
 window.enhanceTablesViewWithCombinedBilling();
+window.renderMasterTableLiveOrders();
 
 setInterval(() => {
     setupPaymentsNavigationBridge();
     window.enhanceTablesViewWithCombinedBilling();
+    window.renderMasterTableLiveOrders();
     const payContainer = document.getElementById('qrio-payments-view');
     if (payContainer && payContainer.style.display !== 'none' && !payContainer.querySelector('.ph-wallet')) {
         window.renderDailyCashbook();
     }
-}, 900);
+}, 800);
