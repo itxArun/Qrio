@@ -6826,7 +6826,7 @@ function buildDailyCashbookHtml() {
                         <span style="width:36px; height:36px; border-radius:11px; background:#fff7ed; color:#FF6B00; display:inline-flex; align-items:center; justify-content:center; font-size:20px;">
                             <i class="ph-fill ph-wallet"></i>
                         </span>
-                        Payment History & Daily Cashbook
+                        Payment History
                     </h2>
                     <span style="font-size:12.5px; color:#64748b; font-weight:600; display:block; margin-top:3px;">Track UPI & Cash galla collections and export CA GST statements</span>
                 </div>
@@ -6850,7 +6850,7 @@ function buildDailyCashbookHtml() {
                 <div style="background:#ffffff; border:1.5px solid #dbeafe; border-radius:20px; padding:20px; box-shadow:0 6px 20px rgba(15,23,42,0.03);">
                     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
                         <span style="font-size:12.5px; font-weight:700; color:#2563eb; display:flex; align-items:center; gap:6px;">
-                            <i class="ph-fill ph-qr-code" style="font-size:16px;"></i> Online / UPI Received
+                            <i class="ph-fill ph-qr-code" style="font-size:16px;"></i> Online/UPI
                         </span>
                         <span style="background:#eff6ff; color:#1d4ed8; padding:4px 10px; border-radius:9px; font-size:11px; font-weight:800;">${summary.upiCount} UPI • ${upiPct}%</span>
                     </div>
@@ -6861,7 +6861,7 @@ function buildDailyCashbookHtml() {
                 <div style="background:#ffffff; border:1.5px solid #dcfce7; border-radius:20px; padding:20px; box-shadow:0 6px 20px rgba(15,23,42,0.03);">
                     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
                         <span style="font-size:12.5px; font-weight:700; color:#16a34a; display:flex; align-items:center; gap:6px;">
-                            <i class="ph-fill ph-money" style="font-size:16px;"></i> Cash in Drawer (Galla)
+                            <i class="ph-fill ph-money" style="font-size:16px;"></i> Cash
                         </span>
                         <span style="background:#f0fdf4; color:#15803d; padding:4px 10px; border-radius:9px; font-size:11px; font-weight:800;">${summary.cashCount} Cash • ${cashPct}%</span>
                     </div>
