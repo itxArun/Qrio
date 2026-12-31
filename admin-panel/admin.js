@@ -8503,3 +8503,1615 @@ window.renderTableSettleModalContent = () => {
     `;
 };
 
+// =======================================================
+// 🔔 1. STRICT NEW-ORDER-ONLY BELL & MUSIC ENGINE
+// =======================================================
+(function initStrictNewOrderBell() {
+    if (window._qrioStrictBellReady) return;
+    window._qrioStrictBellReady = true;
+
+    const seenOrderIds = new Set();
+    let initialSnapshotDone = false;
+    let audioCtx = null;
+
+    function getBellAudioEl() {
+        return document.getElementById('bellSound')
+            || document.getElementById('orderSound')
+            || document.getElementById('notifSound')
+            || document.querySelector('audio');
+    }
+
+    function playChimeTone() {
+        const audioEl = getBellAudioEl();
+        if (audioEl && audioEl.src) {
+            try {
+                audioEl.currentTime = 0;
+                const p = audioEl.play();
+                if (p && typeof p.catch === 'function') p.catch(() => {});
+                return;
+            } catch (e) {}
+        }
+        try {
+            const Ctx = window.AudioContext || window.webkitAudioContext;
+            if (!Ctx) return;
+            if (!audioCtx) audioCtx = new Ctx();
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+
+            const now = audioCtx.currentTime;
+            [880, 1174.66, 1318.51].forEach((freq, idx) => {
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(freq, now + idx * 0.14);
+                gain.gain.setValueAtTime(0.001, now + idx * 0.14);
+                gain.gain.exponentialRampToValueAtTime(0.32, now + idx * 0.14 + 0.03);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.14 + 0.55);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start(now + idx * 0.14);
+                osc.stop(now + idx * 0.14 + 0.58);
+            });
+        } catch (e) {}
+    }
+
+    function unlockAudioContext() {
+        try {
+            const Ctx = window.AudioContext || window.webkitAudioContext;
+            if (Ctx) {
+                if (!audioCtx) audioCtx = new Ctx();
+                if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+            }
+        } catch (e) {}
+    }
+
+    ['click', 'touchstart', 'keydown'].forEach(ev => {
+        document.addEventListener(ev, unlockAudioContext, { passive: true });
+    });
+
+    document.addEventListener('click', (e) => {
+        const btn = e.target && typeof e.target.closest === 'function' ? e.target.closest('button') : null;
+        if (btn && /test\s*bell/i.test(btn.innerText || '')) {
+            unlockAudioContext();
+            playChimeTone();
+        }
+    });
+
+    setInterval(() => {
+        const list = Array.isArray(window.allOrdersMaster) ? window.allOrdersMaster : [];
+        if (!initialSnapshotDone) {
+            if (list.length === 0) return;
+            list.forEach(o => { if (o && o.docId) seenOrderIds.add(o.docId); });
+            initialSnapshotDone = true;
+            return;
+        }
+
+        let hasBrandNewOrder = false;
+        list.forEach(o => {
+            if (o && o.docId && !seenOrderIds.has(o.docId)) {
+                seenOrderIds.add(o.docId);
+                if ((o.status || '').toLowerCase() === 'new') {
+                    hasBrandNewOrder = true;
+                }
+            }
+        });
+
+        if (hasBrandNewOrder) {
+            playChimeTone();
+            if (typeof window.showToast === 'function') {
+                window.showToast('🔔 New Order Received!');
+            }
+        }
+    }, 1000);
+})();
+
+// =======================================================
+// 💰 2. NATIVE DAILY CASHBOOK & PAYMENT HISTORY (ALL-IN-ONE)
+// =======================================================
+window.cashbookState = {
+    datePreset: 'today',
+    customDate: '',
+    modeFilter: 'paid',
+    searchQuery: ''
+};
+
+function normalizeAdminTableKey(val) {
+    const cleaned = String(val || '').trim().replace(/^(?:table|tbl|t)\s*#?-?\s*/i, '').trim();
+    if (!cleaned || cleaned.toLowerCase() === 'n/a') return '';
+    if (/^\d+$/.test(cleaned)) return String(parseInt(cleaned, 10));
+    return cleaned.toLowerCase();
+}
+
+function parseOrderDateSafe(ts) {
+    if (!ts) return null;
+    if (window.parseAnyTimestamp) {
+        const parsed = window.parseAnyTimestamp(ts);
+        if (parsed instanceof Date && !isNaN(parsed.getTime())) return parsed;
+    }
+    if (typeof ts.toDate === 'function') return ts.toDate();
+    if (typeof ts === 'object' && typeof ts.seconds === 'number') return new Date(ts.seconds * 1000);
+    const d = new Date(ts);
+    return isNaN(d.getTime()) ? null : d;
+}
+
+function formatShortDateTime(dateObj) {
+    if (!dateObj) return '';
+    const datePart = dateObj.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' });
+    const timePart = dateObj.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true });
+    return `${datePart}, ${timePart}`;
+}
+
+function isDifferentCalendarDay(d1, d2) {
+    if (!d1 || !d2) return false;
+    return d1.getFullYear() !== d2.getFullYear() ||
+           d1.getMonth() !== d2.getMonth() ||
+           d1.getDate() !== d2.getDate();
+}
+
+function getOrderPaymentSplit(o) {
+    const amt = Number(o.totalAmount) || 0;
+    const pm = (o.paymentMethod || 'Cash').toLowerCase();
+    const isSplit = pm.includes('split') && (Number(o.cashPaidAmount) > 0 || Number(o.upiPaidAmount) > 0);
+    if (isSplit) {
+        return {
+            mode: 'split',
+            cashAmt: Number(o.cashPaidAmount) || 0,
+            upiAmt: Number(o.upiPaidAmount) || 0
+        };
+    }
+    const isUpi = pm.includes('upi') || pm.includes('online') || pm.includes('card');
+    return {
+        mode: isUpi ? 'upi' : 'cash',
+        cashAmt: isUpi ? 0 : amt,
+        upiAmt: isUpi ? amt : 0
+    };
+}
+
+function getCashbookDateRange() {
+    const now = new Date();
+    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const endOfToday = startOfToday + 86400000 - 1;
+    const preset = window.cashbookState.datePreset;
+
+    if (preset === 'today') return { startMs: startOfToday, endMs: endOfToday, label: 'Today' };
+    if (preset === 'yesterday') return { startMs: startOfToday - 86400000, endMs: startOfToday - 1, label: 'Yesterday' };
+    if (preset === 'week') return { startMs: startOfToday - (6 * 86400000), endMs: endOfToday, label: 'Last 7 Days' };
+    if (preset === 'month') {
+        const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
+        return { startMs: startOfMonth, endMs: endOfToday, label: 'This Month' };
+    }
+    if (preset === 'custom' && window.cashbookState.customDate) {
+        const [y, m, d] = window.cashbookState.customDate.split('-').map(Number);
+        if (y && m && d) {
+            const cStart = new Date(y, m - 1, d).getTime();
+            return { startMs: cStart, endMs: cStart + 86400000 - 1, label: window.cashbookState.customDate };
+        }
+    }
+    return { startMs: 0, endMs: Infinity, label: 'All Time' };
+}
+
+function getFilteredCashbookData() {
+    const { startMs, endMs } = getCashbookDateRange();
+    const q = (window.cashbookState.searchQuery || '').trim().toLowerCase();
+    const mode = window.cashbookState.modeFilter;
+
+    let paidTotal = 0, paidCount = 0;
+    let upiTotal = 0, upiCount = 0;
+    let cashTotal = 0, cashCount = 0;
+    let gstTotal = 0;
+    let unpaidTotal = 0, unpaidCount = 0;
+    let allTimeUnpaidTotal = 0, allTimeUnpaidCount = 0;
+
+    const validOrders = (window.allOrdersMaster || []).filter(o => {
+        if (!o) return false;
+        return (o.status || '').toLowerCase() !== 'cancelled';
+    });
+
+    validOrders.forEach(o => {
+        const amt = Number(o.totalAmount) || 0;
+        const gst = Number(o.gstAmount) || 0;
+        const createdDate = parseOrderDateSafe(o.timestamp);
+        const createdMs = createdDate ? createdDate.getTime() : 0;
+
+        if (o.isPaid === true) {
+            const settledDate = parseOrderDateSafe(o.paidAt || o.settledAt || o.timestamp);
+            const settledMs = settledDate ? settledDate.getTime() : createdMs;
+
+            if (settledMs >= startMs && settledMs <= endMs) {
+                const splitInfo = getOrderPaymentSplit(o);
+                paidTotal += amt;
+                paidCount += 1;
+                gstTotal += gst;
+                if (splitInfo.upiAmt > 0) {
+                    upiTotal += splitInfo.upiAmt;
+                    upiCount += 1;
+                }
+                if (splitInfo.cashAmt > 0) {
+                    cashTotal += splitInfo.cashAmt;
+                    cashCount += 1;
+                }
+            }
+        } else {
+            allTimeUnpaidTotal += amt;
+            allTimeUnpaidCount += 1;
+            if (createdMs >= startMs && createdMs <= endMs) {
+                unpaidTotal += amt;
+                unpaidCount += 1;
+            }
+        }
+    });
+
+    const rows = validOrders.filter(o => {
+        const isPaid = o.isPaid === true;
+        const splitInfo = getOrderPaymentSplit(o);
+        const createdDate = parseOrderDateSafe(o.timestamp);
+        const createdMs = createdDate ? createdDate.getTime() : 0;
+        const settledDate = parseOrderDateSafe(o.paidAt || o.settledAt || o.timestamp);
+        const settledMs = settledDate ? settledDate.getTime() : createdMs;
+
+        const effectiveMs = isPaid ? settledMs : createdMs;
+        if (effectiveMs < startMs || effectiveMs > endMs) return false;
+
+        if (mode === 'paid' && !isPaid) return false;
+        if (mode === 'upi' && (!isPaid || splitInfo.upiAmt <= 0)) return false;
+        if (mode === 'cash' && (!isPaid || splitInfo.cashAmt <= 0)) return false;
+        if (mode === 'unpaid' && isPaid) return false;
+
+        if (q) {
+            const shortId = (o.docId || '').slice(-4).toLowerCase();
+            const tbl = String(o.tableNumber || '').toLowerCase();
+            const cust = String(o.customerName || '').toLowerCase();
+            const phone = String(o.customerPhone || o.phone || '').toLowerCase();
+            const dishNames = (o.items || []).map(i => i.name || '').join(' ').toLowerCase();
+            if (!shortId.includes(q) && !tbl.includes(q) && !cust.includes(q) && !phone.includes(q) && !dishNames.includes(q)) {
+                return false;
+            }
+        }
+        return true;
+    }).sort((a, b) => {
+        const msA = (a.isPaid === true ? parseOrderDateSafe(a.paidAt || a.settledAt || a.timestamp) : parseOrderDateSafe(a.timestamp))?.getTime() || 0;
+        const msB = (b.isPaid === true ? parseOrderDateSafe(b.paidAt || b.settledAt || b.timestamp) : parseOrderDateSafe(b.timestamp))?.getTime() || 0;
+        return msB - msA;
+    });
+
+    return {
+        rows,
+        summary: {
+            paidTotal, paidCount,
+            upiTotal, upiCount,
+            cashTotal, cashCount,
+            gstTotal,
+            unpaidTotal, unpaidCount,
+            allTimeUnpaidTotal, allTimeUnpaidCount
+        }
+    };
+}
+
+window.setCashbookDatePreset = (preset) => {
+    window.cashbookState.datePreset = preset;
+    if (preset !== 'custom') window.cashbookState.customDate = '';
+    window.renderDailyCashbook();
+};
+
+window.setCashbookCustomDate = (dateVal) => {
+    if (!dateVal) return;
+    window.cashbookState.datePreset = 'custom';
+    window.cashbookState.customDate = dateVal;
+    window.renderDailyCashbook();
+};
+
+window.setCashbookModeFilter = (mode) => {
+    window.cashbookState.modeFilter = mode;
+    window.renderDailyCashbook();
+};
+
+window.setCashbookSearch = (val) => {
+    window.cashbookState.searchQuery = val || '';
+    window.renderDailyCashbook();
+};
+
+window.viewAllPendingUnpaid = () => {
+    window.cashbookState.datePreset = 'all';
+    window.cashbookState.customDate = '';
+    window.cashbookState.modeFilter = 'unpaid';
+    window.renderDailyCashbook();
+};
+
+window.sendCashbookReceiptWhatsApp = (docId) => {
+    const o = (window.allOrdersMaster || []).find(item => item.docId === docId);
+    if (!o) return;
+
+    const hotelName = (window.getLoggedInRestaurantName ? window.getLoggedInRestaurantName() : '') || 'Restaurant';
+    const shortId = `#${(o.docId || '').slice(-4).toUpperCase()}`;
+    const placeTag = (o.orderType || '').toLowerCase() === 'takeaway' ? 'Takeaway' : `Table #${o.tableNumber || '-'}`;
+    const itemLines = (o.items || []).map(it => `• ${it.qty}× ${it.name}${it.variant ? ` (${it.variant})` : ''} — ₹${(Number(it.price) || 0) * (Number(it.qty) || 1)}`);
+    const splitInfo = getOrderPaymentSplit(o);
+    const payLine = o.isPaid === true
+        ? (splitInfo.mode === 'split' ? `Paid (Cash ₹${splitInfo.cashAmt} + UPI ₹${splitInfo.upiAmt})` : `Paid via ${splitInfo.mode.toUpperCase()}`)
+        : 'Payment Pending';
+
+    const msg = [
+        `🧾 *${hotelName} — Digital Bill*`,
+        `Order: *${shortId}* • ${placeTag}`,
+        o.customerName && !/^(n\/?a|null|undefined)$/i.test(o.customerName.trim()) ? `Customer: *${o.customerName.trim()}*` : '',
+        `━━━━━━━━━━━━━━━━━━`,
+        ...itemLines,
+        `━━━━━━━━━━━━━━━━━━`,
+        Number(o.discountAmount) > 0 ? `Discount: -₹${o.discountAmount}` : '',
+        Number(o.gstAmount) > 0 ? `GST: ₹${o.gstAmount}` : '',
+        `*Grand Total: ₹${Number(o.totalAmount) || 0}*`,
+        `Status: *${payLine}*`,
+        `Thank you for dining with us! 🙏`
+    ].filter(Boolean).join('\n');
+
+    const rawPhone = String(o.customerPhone || o.phone || o.mobile || '').replace(/\D/g, '');
+    const waPhone = rawPhone.length === 10 ? `91${rawPhone}` : rawPhone;
+    const waUrl = waPhone
+        ? `https://wa.me/${waPhone}?text=${encodeURIComponent(msg)}`
+        : `https://wa.me/?text=${encodeURIComponent(msg)}`;
+    window.open(waUrl, '_blank');
+};
+
+window.exportCashbookCsv = () => {
+    const { rows } = getFilteredCashbookData();
+    const { label } = getCashbookDateRange();
+    if (!rows || rows.length === 0) {
+        alert("Is filter mein export karne ke liye koi transaction nahi hai.");
+        return;
+    }
+
+    const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const headers = [
+        'Order Date & Time', 'Settled / Paid Date & Time', 'Order ID', 'Type / Table',
+        'Customer Name', 'Customer Phone', 'Dishes', 'Subtotal (INR)', 'Discount (INR)',
+        'GST (INR)', 'Grand Total (INR)', 'Cash Paid (INR)', 'UPI Paid (INR)', 'Payment Mode', 'Status'
+    ];
+
+    const csvLines = [headers.map(esc).join(',')];
+    rows.forEach(o => {
+        const orderD = parseOrderDateSafe(o.timestamp);
+        const paidD = o.isPaid === true ? parseOrderDateSafe(o.paidAt || o.settledAt || o.timestamp) : null;
+        const orderStr = orderD ? `${orderD.toLocaleDateString('en-IN')} ${orderD.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true })}` : '';
+        const paidStr = paidD ? `${paidD.toLocaleDateString('en-IN')} ${paidD.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true })}` : 'Unpaid';
+        const shortId = `#${(o.docId || '').slice(-4).toUpperCase()}`;
+        const typeTbl = (o.orderType || '').toLowerCase() === 'takeaway' ? 'Takeaway' : `Table #${o.tableNumber || '-'}`;
+        const dishesText = (o.items || []).map(i => `${i.qty}x ${i.name}`).join('; ');
+        const splitInfo = getOrderPaymentSplit(o);
+        const pmLabel = splitInfo.mode === 'split' ? 'Split (Cash + UPI)' : (splitInfo.mode === 'upi' ? 'UPI' : 'Cash');
+        const statusStr = o.isPaid === true ? 'Paid' : 'Unpaid';
+        const rawP = String(o.customerPhone || o.phone || '').trim();
+        const cleanP = /^(n\/?a|null|undefined|-|0+)$/i.test(rawP) ? '-' : rawP;
+
+        csvLines.push([
+            orderStr,
+            paidStr,
+            shortId,
+            typeTbl,
+            o.customerName || 'Walk-in',
+            cleanP,
+            dishesText,
+            Number(o.subTotal) || Number(o.totalAmount) || 0,
+            Number(o.discountAmount) || 0,
+            Number(o.gstAmount) || 0,
+            Number(o.totalAmount) || 0,
+            o.isPaid === true ? splitInfo.cashAmt : 0,
+            o.isPaid === true ? splitInfo.upiAmt : 0,
+            pmLabel,
+            statusStr
+        ].map(esc).join(','));
+    });
+
+    const hotelName = ((window.getLoggedInRestaurantName ? window.getLoggedInRestaurantName() : '') || 'Qrio_Restaurant').replace(/[^a-zA-Z0-9_-]/g, '_');
+    const blob = new Blob(['\uFEFF' + csvLines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${hotelName}_Cashbook_${label.replace(/\s+/g, '_')}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+};
+
+function buildDailyCashbookHtml() {
+    const { rows, summary } = getFilteredCashbookData();
+    const { datePreset, customDate, modeFilter, searchQuery } = window.cashbookState;
+    const upiPct = summary.paidTotal > 0 ? Math.round((summary.upiTotal / summary.paidTotal) * 100) : 0;
+    const cashPct = summary.paidTotal > 0 ? Math.max(0, 100 - upiPct) : 0;
+
+    const presetBtn = (id, text) => {
+        const active = datePreset === id;
+        return `<button type="button" onclick="setCashbookDatePreset('${id}')" style="padding:8px 14px; border-radius:11px; border:${active ? 'none' : '1px solid #e2e8f0'}; background:${active ? 'linear-gradient(135deg, #FF6B00, #FF3B30)' : '#ffffff'}; color:${active ? '#ffffff' : '#475569'}; font-family:'Poppins',sans-serif; font-size:12px; font-weight:700; cursor:pointer; white-space:nowrap; box-shadow:${active ? '0 4px 12px rgba(255,107,0,0.25)' : 'none'};">${text}</button>`;
+    };
+
+    const modeBtn = (id, text) => {
+        const active = modeFilter === id;
+        return `<button type="button" onclick="setCashbookModeFilter('${id}')" style="padding:7px 14px; border-radius:10px; border:none; background:${active ? '#ffffff' : 'transparent'}; color:${active ? '#FF6B00' : '#64748b'}; box-shadow:${active ? '0 2px 8px rgba(0,0,0,0.06)' : 'none'}; font-family:'Poppins',sans-serif; font-size:12px; font-weight:800; cursor:pointer; white-space:nowrap;">${text}</button>`;
+    };
+
+    const cardsHtml = rows.length === 0
+        ? `<div style="grid-column: 1 / -1; text-align:center; padding:54px 20px; background:#ffffff; border:1.5px dashed #e2e8f0; border-radius:20px; color:#64748b;">
+               <div style="width:56px; height:56px; border-radius:16px; background:#fff7ed; color:#FF6B00; display:flex; align-items:center; justify-content:center; font-size:28px; margin:0 auto 12px auto;">
+                   <i class="ph-duotone ph-wallet"></i>
+               </div>
+               <strong style="font-size:15px; color:#1e293b; display:block; margin-bottom:4px;">No Transactions Found</strong>
+               <span style="font-size:12.5px;">Try switching the date filter or payment mode above.</span>
+           </div>`
+        : rows.map(o => {
+            const isPaid = o.isPaid === true;
+            const splitInfo = getOrderPaymentSplit(o);
+            const totalAmt = Number(o.totalAmount) || 0;
+            const shortId = (o.docId || '').slice(-4).toUpperCase();
+            const isTakeaway = (o.orderType || '').toLowerCase() === 'takeaway';
+            const placeTag = isTakeaway ? 'Takeaway' : `Table #${o.tableNumber || '-'}`;
+
+            const orderDateObj = parseOrderDateSafe(o.timestamp);
+            const paidDateObj = isPaid ? parseOrderDateSafe(o.paidAt || o.settledAt || o.timestamp) : null;
+            const orderedStr = formatShortDateTime(orderDateObj);
+            const paidStr = formatShortDateTime(paidDateObj);
+            const delayedSettlement = isPaid && orderDateObj && paidDateObj && isDifferentCalendarDay(orderDateObj, paidDateObj);
+
+            const rawName = String(o.customerName || '').trim();
+            const custName = (!rawName || /^(n\/?a|null|undefined|-)$/i.test(rawName)) ? 'Walk-in Guest' : rawName;
+            const rawPhoneClean = String(o.customerPhone || o.phone || o.mobile || '').trim();
+            const custPhone = /^(n\/?a|null|undefined|-|0+)$/i.test(rawPhoneClean) ? '' : rawPhoneClean;
+
+            const itemsList = Array.isArray(o.items) ? o.items : [];
+            const totalQty = itemsList.reduce((s, i) => s + (Number(i.qty) || 1), 0);
+            const previewItems = itemsList.slice(0, 3).map(i => `${i.qty}× ${i.name}`).join(', ');
+            const extraCount = itemsList.length > 3 ? ` +${itemsList.length - 3} more` : '';
+            const dishesSummary = previewItems ? `${previewItems}${extraCount}` : `${totalQty} items`;
+
+            const gstVal = Number(o.gstAmount) || 0;
+            const discVal = Number(o.discountAmount) || 0;
+            const subVal = Number(o.subTotal) || totalAmt;
+
+            let iconBg = '#dcfce7', iconColor = '#16a34a', iconClass = 'ph-money';
+            let badgeBg = '#dcfce7', badgeColor = '#15803d', badgeText = 'CASH PAID';
+            let borderCol = '#e2e8f0';
+
+            if (!isPaid) {
+                iconBg = '#fee2e2'; iconColor = '#dc2626'; iconClass = 'ph-clock-countdown';
+                badgeBg = '#fee2e2'; badgeColor = '#dc2626'; badgeText = 'UNPAID DUE';
+                borderCol = '#fecaca';
+            } else if (splitInfo.mode === 'split') {
+                iconBg = '#f3e8ff'; iconColor = '#7e22ce'; iconClass = 'ph-arrows-split';
+                badgeBg = '#f3e8ff'; badgeColor = '#7e22ce'; badgeText = 'SPLIT PAID';
+            } else if (splitInfo.mode === 'upi') {
+                iconBg = '#dbeafe'; iconColor = '#2563eb'; iconClass = 'ph-qr-code';
+                badgeBg = '#dbeafe'; badgeColor = '#1d4ed8'; badgeText = 'UPI PAID';
+            }
+
+            let shareSubNote = '';
+            if (isPaid && splitInfo.mode === 'split') {
+                if (modeFilter === 'upi') shareSubNote = `<div style="font-size:10.5px; font-weight:800; color:#2563eb;">UPI Share: ₹${splitInfo.upiAmt}</div>`;
+                else if (modeFilter === 'cash') shareSubNote = `<div style="font-size:10.5px; font-weight:800; color:#16a34a;">Cash Share: ₹${splitInfo.cashAmt}</div>`;
+            }
+
+            return `
+                <div style="background:#ffffff; border:1px solid ${borderCol}; border-radius:20px; padding:16px; display:flex; flex-direction:column; justify-content:space-between; gap:12px; box-shadow:0 6px 18px rgba(15,23,42,0.035);">
+                    <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px;">
+                        <div style="display:flex; align-items:center; gap:11px; min-width:0;">
+                            <div style="width:42px; height:42px; border-radius:13px; background:${iconBg}; color:${iconColor}; display:flex; align-items:center; justify-content:center; font-size:21px; flex-shrink:0;">
+                                <i class="ph-fill ${iconClass}"></i>
+                            </div>
+                            <div style="min-width:0;">
+                                <div style="display:flex; align-items:center; gap:7px; flex-wrap:wrap;">
+                                    <strong style="font-size:15px; font-weight:800; color:#0f172a;">${placeTag}</strong>
+                                    <span style="background:#f1f5f9; color:#475569; font-size:11px; font-weight:800; padding:2px 8px; border-radius:6px;">#${shortId}</span>
+                                </div>
+                                <div style="font-size:12.5px; font-weight:700; color:#334155; margin-top:3px; display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                                    <span><i class="ph-fill ph-user" style="color:#94a3b8; font-size:12px;"></i> ${custName}</span>
+                                    ${custPhone ? `<a href="tel:${custPhone}" style="color:#2563eb; text-decoration:none; font-size:11.5px; font-weight:700;">• ${custPhone}</a>` : ''}
+                                </div>
+                            </div>
+                        </div>
+
+                        <div style="text-align:right; flex-shrink:0;">
+                            <div style="font-size:19px; font-weight:900; color:#0f172a; line-height:1.1;">₹${totalAmt}</div>
+                            ${shareSubNote}
+                            <span style="display:inline-block; margin-top:4px; background:${badgeBg}; color:${badgeColor}; font-size:10px; font-weight:800; padding:3px 9px; border-radius:7px; letter-spacing:0.3px;">${badgeText}</span>
+                        </div>
+                    </div>
+
+                    <div style="background:#f8fafc; border:1px solid #f1f5f9; border-radius:12px; padding:10px 12px;">
+                        <div style="font-size:12px; font-weight:700; color:#1e293b; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${dishesSummary}">
+                            🍽️ ${dishesSummary}
+                        </div>
+                        <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:6px; margin-top:6px; padding-top:6px; border-top:1px dashed #e2e8f0; font-size:11px; color:#64748b; font-weight:600;">
+                            <span>Sub: ₹${subVal}${discVal > 0 ? ` • Disc: -₹${discVal}` : ''}${gstVal > 0 ? ` • GST: ₹${gstVal}` : ''}</span>
+                            ${splitInfo.mode === 'split' ? `<span style="color:#7e22ce; font-weight:800;">💵 ₹${splitInfo.cashAmt} + 📲 ₹${splitInfo.upiAmt}</span>` : ''}
+                        </div>
+                    </div>
+
+                    <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px; padding-top:2px;">
+                        <div style="font-size:11px; font-weight:600; color:#64748b; line-height:1.45;">
+                            <div>🕒 Ordered: <strong style="color:#334155;">${orderedStr}</strong></div>
+                            ${isPaid
+                                ? `<div style="color:${delayedSettlement ? '#b45309' : '#15803d'};">✅ Paid: <strong>${paidStr}</strong>${delayedSettlement ? ' (Late Settle)' : ''}</div>`
+                                : `<div style="color:#dc2626;">⏳ Awaiting Counter / UPI Settlement</div>`
+                            }
+                        </div>
+
+                        <div class="qrio-cb-actions" style="display:flex; align-items:center; gap:7px; margin-left:auto; flex-shrink:0;">
+                            ${!isPaid ? `
+                                <button type="button" class="qrio-cb-keep" onclick="openSingleOrderSettleModal('${o.docId}')" style="height:34px; background:linear-gradient(135deg, #FF6B00, #FF3B30); color:#ffffff; border:none; padding:0 12px; border-radius:10px; font-family:'Poppins',sans-serif; font-size:11.5px; font-weight:800; cursor:pointer; display:inline-flex; align-items:center; gap:5px; box-shadow:0 4px 10px rgba(255,107,0,0.22); flex-shrink:0;">
+                                    <i class="ph-bold ph-check-circle"></i> Settle
+                                </button>` : ''}
+                            <button type="button" class="qrio-cb-keep qrio-cb-icon-btn" data-bill-id="${o.docId}" onclick="window.printBill(this.dataset.billId)" title="Print / View Bill" style="width:34px; height:34px; min-width:34px; max-width:34px; padding:0; border-radius:10px; border:1px solid #e2e8f0; background:#ffffff; color:#1e293b; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; flex-shrink:0;">
+                                <i class="ph-bold ph-receipt" style="font-size:16px;"></i>
+                            </button>
+                            <button type="button" class="qrio-cb-keep qrio-cb-icon-btn qrio-cb-wa-btn" onclick="sendCashbookReceiptWhatsApp('${o.docId}')" title="Send Bill on WhatsApp" style="width:34px; height:34px; min-width:34px; max-width:34px; padding:0; border-radius:10px; border:1px solid #bbf7d0; background:#f0fdf4; color:#16a34a; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; flex-shrink:0;">
+                                <i class="ph-fill ph-whatsapp-logo" style="font-size:17px;"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>`;
+        }).join('');
+
+    const olderUnpaidNote = (summary.allTimeUnpaidCount > summary.unpaidCount)
+        ? ` • <button type="button" onclick="viewAllPendingUnpaid()" style="background:none; border:none; color:#FF6B00; font-weight:800; text-decoration:underline; cursor:pointer; padding:0; font-family:'Poppins',sans-serif; font-size:12px;">Total Pending: ₹${summary.allTimeUnpaidTotal.toLocaleString('en-IN')} (${summary.allTimeUnpaidCount})</button>`
+        : '';
+
+    return `
+        <div style="font-family:'Poppins',sans-serif; width:100%; box-sizing:border-box;">
+            <style>
+                #qrio-payments-view .qrio-cb-actions > button:not(.qrio-cb-keep) { display: none !important; }
+                #qrio-payments-view .qrio-cb-icon-btn { width: 34px !important; height: 34px !important; min-width: 34px !important; max-width: 34px !important; padding: 0 !important; flex: 0 0 34px !important; }
+            </style>
+
+            <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px; margin-bottom:18px;">
+                <div>
+                    <h2 style="margin:0; font-size:21px; font-weight:800; color:#1e293b; display:flex; align-items:center; gap:9px;">
+                        <span style="width:36px; height:36px; border-radius:11px; background:#fff7ed; color:#FF6B00; display:inline-flex; align-items:center; justify-content:center; font-size:20px;">
+                            <i class="ph-fill ph-wallet"></i>
+                        </span>
+                        Payment History & Daily Cashbook
+                    </h2>
+                    <span style="font-size:12.5px; color:#64748b; font-weight:600; display:block; margin-top:3px;">Grouped by actual payment settlement date (paidAt) for 100% galla accuracy</span>
+                </div>
+                <button type="button" onclick="exportCashbookCsv()" style="background:linear-gradient(135deg, #16a34a, #15803d); color:#ffffff; border:none; padding:11px 18px; border-radius:12px; font-family:'Poppins',sans-serif; font-size:12.5px; font-weight:800; cursor:pointer; display:inline-flex; align-items:center; gap:7px; box-shadow:0 6px 16px rgba(22,163,74,0.24);">
+                    <i class="ph-bold ph-file-csv" style="font-size:18px;"></i> Export CA CSV
+                </button>
+            </div>
+
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(250px, 1fr)); gap:16px; margin-bottom:14px; width:100%;">
+                <div style="background:linear-gradient(135deg, #FF6B00, #FF8A00); color:#ffffff; border-radius:20px; padding:20px; box-shadow:0 10px 24px rgba(255,107,0,0.22);">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                        <span style="font-size:12.5px; font-weight:700; color:rgba(255,255,255,0.9);">Total Collection (Settled)</span>
+                        <span style="background:rgba(255,255,255,0.22); color:#ffffff; padding:4px 10px; border-radius:9px; font-size:11px; font-weight:800;">${summary.paidCount} Bills</span>
+                    </div>
+                    <div style="font-size:30px; font-weight:900; letter-spacing:-0.5px;">₹${summary.paidTotal.toLocaleString('en-IN')}</div>
+                </div>
+
+                <div style="background:#ffffff; border:1.5px solid #dbeafe; border-radius:20px; padding:20px; box-shadow:0 6px 20px rgba(15,23,42,0.03);">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                        <span style="font-size:12.5px; font-weight:700; color:#2563eb; display:flex; align-items:center; gap:6px;">
+                            <i class="ph-fill ph-qr-code" style="font-size:16px;"></i> Online / UPI Received
+                        </span>
+                        <span style="background:#eff6ff; color:#1d4ed8; padding:4px 10px; border-radius:9px; font-size:11px; font-weight:800;">${summary.upiCount} UPI • ${upiPct}%</span>
+                    </div>
+                    <div style="font-size:30px; font-weight:900; color:#1e293b; letter-spacing:-0.5px;">₹${summary.upiTotal.toLocaleString('en-IN')}</div>
+                </div>
+
+                <div style="background:#ffffff; border:1.5px solid #dcfce7; border-radius:20px; padding:20px; box-shadow:0 6px 20px rgba(15,23,42,0.03);">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                        <span style="font-size:12.5px; font-weight:700; color:#16a34a; display:flex; align-items:center; gap:6px;">
+                            <i class="ph-fill ph-money" style="font-size:16px;"></i> Cash in Drawer (Galla)
+                        </span>
+                        <span style="background:#f0fdf4; color:#15803d; padding:4px 10px; border-radius:9px; font-size:11px; font-weight:800;">${summary.cashCount} Cash • ${cashPct}%</span>
+                    </div>
+                    <div style="font-size:30px; font-weight:900; color:#1e293b; letter-spacing:-0.5px;">₹${summary.cashTotal.toLocaleString('en-IN')}</div>
+                </div>
+            </div>
+
+            <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px; background:#fff7ed; border:1px solid #fed7aa; border-radius:14px; padding:10px 16px; margin-bottom:16px; font-size:12.5px; font-weight:700; color:#7c2d12;">
+                <span>🧾 GST Collected (Settled Bills): <strong style="color:#1e293b;">₹${summary.gstTotal.toLocaleString('en-IN')}</strong></span>
+                <span>⏳ Unpaid Bills (Selected Range): <strong style="color:${summary.unpaidTotal > 0 ? '#dc2626' : '#16a34a'};">₹${summary.unpaidTotal.toLocaleString('en-IN')} (${summary.unpaidCount})</strong>${olderUnpaidNote}</span>
+            </div>
+
+            <div style="background:#ffffff; border:1px solid #f1f5f9; border-radius:18px; padding:14px 16px; margin-bottom:16px; display:flex; flex-direction:column; gap:12px; box-shadow:0 4px 14px rgba(15,23,42,0.02);">
+                <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px;">
+                    ${presetBtn('today', 'Today')}
+                    ${presetBtn('yesterday', 'Yesterday')}
+                    ${presetBtn('week', '7 Days')}
+                    ${presetBtn('month', 'This Month')}
+                    ${presetBtn('all', 'All Time')}
+                    <input type="date" value="${customDate}" onchange="setCashbookCustomDate(this.value)" title="Select Specific Settlement Date" style="padding:7px 11px; border-radius:11px; border:1px solid #e2e8f0; font-family:'Poppins',sans-serif; font-size:12px; font-weight:700; color:#1e293b; background:#f8fafc; cursor:pointer;">
+                </div>
+
+                <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px;">
+                    <div style="display:inline-flex; gap:4px; background:#f1f5f9; padding:4px; border-radius:12px; overflow-x:auto;">
+                        ${modeBtn('paid', 'All Paid')}
+                        ${modeBtn('upi', 'UPI Only')}
+                        ${modeBtn('cash', 'Cash Only')}
+                        ${modeBtn('unpaid', 'Unpaid Due')}
+                    </div>
+
+                    <input type="text" value="${searchQuery.replace(/"/g, '&quot;')}" oninput="setCashbookSearch(this.value)" placeholder="Search Order #, Table, Customer, Dish..." style="padding:9px 14px; border-radius:11px; border:1px solid #e2e8f0; background:#f8fafc; font-family:'Poppins',sans-serif; font-size:12.5px; font-weight:600; min-width:250px; outline:none;">
+                </div>
+            </div>
+
+            <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(350px, 1fr)); gap:14px; width:100%;">
+                ${cardsHtml}
+            </div>
+        </div>
+    `;
+}
+
+// =======================================================
+// 💳 3. SINGLE ORDER SETTLEMENT MODAL (RECORDS EXACT paidAt)
+// =======================================================
+window.activeSingleSettleState = { orderId: '', mode: 'cash', cashAmt: 0, upiAmt: 0 };
+
+window.openSingleOrderSettleModal = (orderId) => {
+    const ord = (window.allOrdersMaster || []).find(o => o.docId === orderId);
+    if (!ord) return;
+    if (ord.isPaid === true) {
+        if (typeof window.showToast === 'function') window.showToast("This order is already settled!");
+        return;
+    }
+
+    const total = Number(ord.totalAmount) || 0;
+    const isUpiHint = ord.paymentPending === true || (ord.paymentMethod || '').toLowerCase().includes('upi');
+
+    window.activeSingleSettleState = {
+        orderId,
+        mode: isUpiHint ? 'upi' : 'cash',
+        cashAmt: Math.floor(total / 2),
+        upiAmt: total - Math.floor(total / 2)
+    };
+
+    const existing = document.getElementById('qrioSingleSettleModal');
+    if (existing) existing.remove();
+
+    const modal = document.createElement('div');
+    modal.id = 'qrioSingleSettleModal';
+    modal.style.cssText = 'position:fixed; inset:0; background:rgba(15,23,42,0.58); backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px); z-index:999999; display:flex; align-items:center; justify-content:center; padding:16px; box-sizing:border-box; font-family:"Poppins",sans-serif;';
+    modal.onclick = (e) => { if (e.target === modal) modal.remove(); };
+    document.body.appendChild(modal);
+    window.renderSingleSettleModalContent();
+};
+
+window.setSingleSettleMode = (mode) => {
+    window.activeSingleSettleState.mode = mode;
+    window.renderSingleSettleModalContent();
+};
+
+window.onSingleSplitInputChange = (field, rawVal) => {
+    const ord = (window.allOrdersMaster || []).find(o => o.docId === window.activeSingleSettleState.orderId);
+    if (!ord) return;
+    const total = Number(ord.totalAmount) || 0;
+    const val = Math.max(0, Math.min(total, Math.round(Number(rawVal) || 0)));
+
+    if (field === 'cash') {
+        window.activeSingleSettleState.cashAmt = val;
+        window.activeSingleSettleState.upiAmt = Math.max(0, total - val);
+        const upiInp = document.getElementById('qrioSingleSplitUpi');
+        if (upiInp) upiInp.value = window.activeSingleSettleState.upiAmt;
+    } else {
+        window.activeSingleSettleState.upiAmt = val;
+        window.activeSingleSettleState.cashAmt = Math.max(0, total - val);
+        const cashInp = document.getElementById('qrioSingleSplitCash');
+        if (cashInp) cashInp.value = window.activeSingleSettleState.cashAmt;
+    }
+
+    const checkEl = document.getElementById('qrioSingleSplitCheck');
+    if (checkEl) {
+        checkEl.innerHTML = `Cash: <strong>₹${window.activeSingleSettleState.cashAmt}</strong> + UPI: <strong>₹${window.activeSingleSettleState.upiAmt}</strong> = <strong>₹${total}</strong>`;
+    }
+};
+
+window.renderSingleSettleModalContent = () => {
+    const modal = document.getElementById('qrioSingleSettleModal');
+    if (!modal) return;
+    const { orderId, mode, cashAmt, upiAmt } = window.activeSingleSettleState;
+    const ord = (window.allOrdersMaster || []).find(o => o.docId === orderId);
+    if (!ord) { modal.remove(); return; }
+
+    const total = Number(ord.totalAmount) || 0;
+    const shortId = `#${(ord.docId || '').slice(-4).toUpperCase()}`;
+    const placeTag = (ord.orderType || '').toLowerCase() === 'takeaway' ? 'Takeaway' : `Table #${ord.tableNumber || '-'}`;
+    const orderDateStr = formatShortDateTime(parseOrderDateSafe(ord.timestamp));
+
+    const tabBtn = (id, icon, label) => {
+        const active = mode === id;
+        return `<button type="button" onclick="setSingleSettleMode('${id}')" style="flex:1; padding:10px 8px; border-radius:12px; border:${active ? '1.5px solid #FF6B00' : '1px solid #e2e8f0'}; background:${active ? '#fff7ed' : '#ffffff'}; color:${active ? '#FF6B00' : '#475569'}; font-family:'Poppins',sans-serif; font-size:12px; font-weight:800; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:5px;">
+            <i class="ph-fill ${icon}" style="font-size:15px;"></i> ${label}
+        </button>`;
+    };
+
+    let actionHtml = '';
+    if (mode === 'cash') {
+        actionHtml = `<button type="button" id="btnConfirmSingleSettle" onclick="confirmSingleOrderSettlement()" style="width:100%; background:linear-gradient(135deg, #16a34a, #15803d); color:#fff; border:none; padding:14px; border-radius:14px; font-family:'Poppins',sans-serif; font-size:14px; font-weight:800; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:7px;"><i class="ph-bold ph-money" style="font-size:18px;"></i> Receive ₹${total} via Cash</button>`;
+    } else if (mode === 'upi') {
+        actionHtml = `<button type="button" id="btnConfirmSingleSettle" onclick="confirmSingleOrderSettlement()" style="width:100%; background:linear-gradient(135deg, #2563eb, #1d4ed8); color:#fff; border:none; padding:14px; border-radius:14px; font-family:'Poppins',sans-serif; font-size:14px; font-weight:800; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:7px;"><i class="ph-bold ph-qr-code" style="font-size:18px;"></i> Receive ₹${total} via UPI</button>`;
+    } else {
+        actionHtml = `
+            <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:14px; padding:12px; margin-bottom:10px;">
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:8px;">
+                    <div>
+                        <label style="display:block; font-size:11px; font-weight:800; color:#15803d; margin-bottom:4px;">💵 Cash (₹)</label>
+                        <input type="number" id="qrioSingleSplitCash" value="${cashAmt}" min="0" max="${total}" oninput="onSingleSplitInputChange('cash', this.value)" style="width:100%; box-sizing:border-box; padding:10px; border-radius:10px; border:1.5px solid #bbf7d0; font-family:'Poppins',sans-serif; font-size:15px; font-weight:800;">
+                    </div>
+                    <div>
+                        <label style="display:block; font-size:11px; font-weight:800; color:#1d4ed8; margin-bottom:4px;">📲 UPI (₹)</label>
+                        <input type="number" id="qrioSingleSplitUpi" value="${upiAmt}" min="0" max="${total}" oninput="onSingleSplitInputChange('upi', this.value)" style="width:100%; box-sizing:border-box; padding:10px; border-radius:10px; border:1.5px solid #bfdbfe; font-family:'Poppins',sans-serif; font-size:15px; font-weight:800;">
+                    </div>
+                </div>
+                <div id="qrioSingleSplitCheck" style="text-align:center; font-size:11.5px; color:#475569; font-weight:600;">
+                    Cash: <strong>₹${cashAmt}</strong> + UPI: <strong>₹${upiAmt}</strong> = <strong>₹${total}</strong>
+                </div>
+            </div>
+            <button type="button" id="btnConfirmSingleSettle" onclick="confirmSingleOrderSettlement()" style="width:100%; background:linear-gradient(135deg, #FF6B00, #FF3B30); color:#fff; border:none; padding:14px; border-radius:14px; font-family:'Poppins',sans-serif; font-size:14px; font-weight:800; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:7px;"><i class="ph-bold ph-arrows-split" style="font-size:18px;"></i> Confirm Split (₹${total})</button>`;
+    }
+
+    modal.innerHTML = `
+        <div style="background:#ffffff; width:100%; max-width:390px; border-radius:24px; padding:20px; box-sizing:border-box; box-shadow:0 24px 60px rgba(15,23,42,0.28);">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+                <div>
+                    <span style="background:#fff7ed; color:#FF6B00; font-size:10.5px; font-weight:800; padding:3px 9px; border-radius:20px;">SETTLE ORDER ${shortId}</span>
+                    <h3 style="margin:5px 0 0 0; font-size:18px; font-weight:800; color:#0f172a;">${placeTag} • ₹${total}</h3>
+                    <span style="font-size:11px; color:#64748b; font-weight:600;">Ordered: ${orderDateStr} • Will record in Today's Cashbook</span>
+                </div>
+                <button type="button" onclick="document.getElementById('qrioSingleSettleModal').remove()" style="width:34px; height:34px; border-radius:10px; border:1px solid #e2e8f0; background:#fff; color:#64748b; font-weight:800; cursor:pointer;">✕</button>
+            </div>
+            <div style="display:flex; gap:7px; margin-bottom:12px;">
+                ${tabBtn('cash', 'ph-money', 'Cash')}
+                ${tabBtn('upi', 'ph-qr-code', 'UPI')}
+                ${tabBtn('split', 'ph-arrows-split', 'Split')}
+            </div>
+            ${actionHtml}
+        </div>
+    `;
+};
+
+window.confirmSingleOrderSettlement = async () => {
+    const { orderId, mode, cashAmt, upiAmt } = window.activeSingleSettleState;
+    const ord = (window.allOrdersMaster || []).find(o => o.docId === orderId);
+    if (!ord) return;
+
+    const total = Number(ord.totalAmount) || 0;
+    if (mode === 'split' && (Number(cashAmt) + Number(upiAmt)) !== total) {
+        alert(`Cash (₹${cashAmt}) + UPI (₹${upiAmt}) ka total ₹${total} hona chahiye!`);
+        return;
+    }
+
+    const btn = document.getElementById('btnConfirmSingleSettle');
+    if (btn) { btn.disabled = true; btn.innerText = 'Saving Payment...'; }
+
+    const allocCash = mode === 'cash' ? total : (mode === 'split' ? Number(cashAmt) : 0);
+    const allocUpi = mode === 'upi' ? total : (mode === 'split' ? Number(upiAmt) : 0);
+    const pmLabel = mode === 'split' ? `Split (Cash ₹${allocCash} + UPI ₹${allocUpi})` : (mode === 'upi' ? 'UPI' : 'Cash');
+
+    try {
+        await updateDoc(doc(db, "orders", orderId), {
+            isPaid: true,
+            paymentPending: false,
+            paymentMethod: pmLabel,
+            cashPaidAmount: allocCash,
+            upiPaidAmount: allocUpi,
+            paidAt: new Date()
+        });
+        const modal = document.getElementById('qrioSingleSettleModal');
+        if (modal) modal.remove();
+        if (typeof window.showToast === 'function') window.showToast(`₹${total} settled in Today's Cashbook! ✅`);
+        window.renderDailyCashbook();
+        window.enhanceTablesViewWithCombinedBilling();
+    } catch (err) {
+        console.error("Single order settle error:", err);
+        alert("Payment update failed! Check internet and retry.");
+        if (btn) { btn.disabled = false; btn.innerText = 'Retry'; }
+    }
+};
+
+(function bindLegacyMarkPaidInterceptor() {
+    if (window._qrioLegacyPaidHooked) return;
+    window._qrioLegacyPaidHooked = true;
+
+    document.addEventListener('click', (e) => {
+        const btn = e.target && typeof e.target.closest === 'function' ? e.target.closest('button') : null;
+        if (!btn) return;
+        if (btn.id === 'btnConfirmTableSettle' || btn.id === 'btnConfirmSingleSettle') return;
+
+        const onClickAttr = btn.getAttribute('onclick') || '';
+        const btnText = (btn.innerText || '').trim().toLowerCase();
+        const isMarkPaidCall = /mark.*paid|settle.*order|toggle.*paid|confirm.*payment/i.test(onClickAttr) ||
+            (btnText === 'mark paid' || btnText === 'mark as paid' || btnText === 'confirm upi paid');
+
+        if (!isMarkPaidCall) return;
+
+        const idMatch = onClickAttr.match(/['"]([a-zA-Z0-9_-]{8,})['"]/);
+        const targetOrderId = idMatch ? idMatch[1] : '';
+        const targetOrd = targetOrderId ? (window.allOrdersMaster || []).find(o => o.docId === targetOrderId) : null;
+
+        if (targetOrd && targetOrd.isPaid !== true) {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            window.openSingleOrderSettleModal(targetOrderId);
+        }
+    }, true);
+})();
+
+// =======================================================
+// 🧭 4. SIDEBAR PAYMENTS TAB & NAVIGATION BRIDGE
+// =======================================================
+function getNativePaymentsContainer() {
+    let container = document.getElementById('qrio-payments-view') || document.getElementById('view-payments') || document.getElementById('payments-view');
+    if (container) return container;
+
+    const refView = document.getElementById('tables-grid')?.closest('[id*="view"], section, .view-section, .tab-pane')
+        || document.querySelector('[id$="-view"], [id^="view-"], .view-section');
+
+    if (refView && refView.parentElement) {
+        container = document.createElement('div');
+        container.id = 'qrio-payments-view';
+        container.className = refView.className || '';
+        container.style.cssText = 'display:none; width:100%; box-sizing:border-box;';
+        refView.parentElement.appendChild(container);
+        return container;
+    }
+    return null;
+}
+
+function injectSidebarPaymentsTab() {
+    if (document.getElementById('nav-payments-btn')) return;
+
+    const historyNav = document.querySelector('[onclick*="switchView(\'history\')"], [onclick*="switchView(\\"history\\")"]')
+        || document.querySelector('i.ph-clock-counter-clockwise')?.closest('button, a, div');
+
+    if (!historyNav || !historyNav.parentElement) return;
+
+    const payNav = historyNav.cloneNode(true);
+    payNav.id = 'nav-payments-btn';
+    payNav.classList.remove('active');
+    payNav.removeAttribute('style');
+    payNav.setAttribute('title', 'Payment History & Cashbook');
+    payNav.setAttribute('onclick', "switchView('payments')");
+
+    const iconEl = payNav.querySelector('i');
+    if (iconEl) iconEl.className = 'ph-bold ph-wallet';
+    const labelEl = payNav.querySelector('span');
+    if (labelEl) labelEl.innerText = 'Payments';
+
+    historyNav.after(payNav);
+}
+
+function bindDashboardRevenueCardShortcut() {
+    document.querySelectorAll('div, section, article').forEach(card => {
+        if (card.dataset.revenueCardBound === 'true') return;
+        const txt = (card.innerText || '').trim();
+        if (txt.length > 140 || !txt.includes('₹')) return;
+        if (!/today'?s\s*revenue|total\s*revenue|daily\s*sales/i.test(txt)) return;
+        if (card.offsetHeight < 60 || card.offsetHeight > 220) return;
+
+        card.dataset.revenueCardBound = 'true';
+        card.style.cursor = 'pointer';
+        card.title = 'Click to open Payment History & Daily Cashbook';
+        card.addEventListener('click', (e) => {
+            if (e.target && e.target.closest('button, a, input')) return;
+            if (typeof window.switchView === 'function') window.switchView('payments');
+        });
+    });
+}
+
+window.renderDailyCashbook = () => {
+    const container = getNativePaymentsContainer();
+    if (container) container.innerHTML = buildDailyCashbookHtml();
+};
+
+window.openDailyCashbookView = () => {
+    if (typeof window.switchView === 'function') {
+        window.switchView('payments');
+    } else {
+        const container = getNativePaymentsContainer();
+        if (container) {
+            container.style.display = 'block';
+            window.renderDailyCashbook();
+        }
+    }
+};
+
+function setupPaymentsNavigationBridge() {
+    injectSidebarPaymentsTab();
+    getNativePaymentsContainer();
+    bindDashboardRevenueCardShortcut();
+
+    if (typeof window.switchView === 'function' && !window.switchView._paymentsIntegrated) {
+        const origSwitchView = window.switchView;
+        window.switchView = function(viewName, ...rest) {
+            const isPayments = String(viewName || '').toLowerCase() === 'payments';
+            const payContainer = getNativePaymentsContainer();
+            const payNav = document.getElementById('nav-payments-btn');
+
+            if (isPayments) {
+                origSwitchView.apply(this, [viewName, ...rest]);
+                if (payContainer && payContainer.parentElement) {
+                    Array.from(payContainer.parentElement.children).forEach(child => {
+                        if (child !== payContainer && (child.id?.includes('view') || child.classList?.contains('view-section') || child.tagName === 'SECTION')) {
+                            child.style.display = 'none';
+                        }
+                    });
+                    payContainer.style.display = 'block';
+                }
+                if (payNav && payNav.parentElement) {
+                    Array.from(payNav.parentElement.children).forEach(el => el.classList.remove('active'));
+                    payNav.classList.add('active');
+                }
+                window.renderDailyCashbook();
+                return;
+            }
+
+            if (payContainer) payContainer.style.display = 'none';
+            if (payNav) payNav.classList.remove('active');
+            origSwitchView.apply(this, [viewName, ...rest]);
+        };
+        window.switchView._paymentsIntegrated = true;
+    }
+}
+
+// =======================================================
+// ❌ 5. CLICK-TO-OPEN FULL CARD POPUP + WHITE CANCEL DISH BUTTON
+// =======================================================
+window.openSingleDishCancelConfirm = (orderId, itemIndex) => {
+    const ord = (window.allOrdersMaster || []).find(o => o.docId === orderId);
+    const item = ord?.items?.[itemIndex];
+    if (!ord || !item) return;
+
+    const maxQty = Number(item.qty) || 1;
+    let cancelQty = maxQty;
+    let reason = 'Out of Stock';
+
+    const oldModal = document.getElementById('qrioDishCancelModal');
+    if (oldModal) oldModal.remove();
+
+    const box = document.createElement('div');
+    box.id = 'qrioDishCancelModal';
+    box.style.cssText = 'position:fixed; inset:0; background:rgba(15,23,42,0.62); backdrop-filter:blur(5px); -webkit-backdrop-filter:blur(5px); z-index:9999999; display:flex; align-items:center; justify-content:center; padding:16px; box-sizing:border-box; font-family:"Poppins",sans-serif;';
+    box.onclick = (e) => { if (e.target === box) box.remove(); };
+
+    const draw = () => {
+        const minusAmt = (Number(item.price) || 0) * cancelQty;
+        box.innerHTML = `
+            <div style="background:#fff; width:100%; max-width:370px; border-radius:22px; padding:20px; box-sizing:border-box; box-shadow:0 20px 50px rgba(0,0,0,0.28);">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                    <span style="background:#fee2e2; color:#dc2626; font-size:10.5px; font-weight:800; padding:3px 9px; border-radius:20px;">CANCEL DISH</span>
+                    <button type="button" id="qrioCloseDishCancel" style="width:30px; height:30px; border-radius:8px; border:1px solid #e2e8f0; background:#fff; font-weight:800; cursor:pointer;">✕</button>
+                </div>
+                <h3 style="margin:0 0 4px 0; font-size:17px; font-weight:800; color:#0f172a;">${item.name} ${item.variant || ''}</h3>
+                <div style="font-size:12px; color:#64748b; margin-bottom:12px;">Order #${orderId.slice(-4).toUpperCase()} • Minus: <strong style="color:#dc2626;">₹${minusAmt}</strong></div>
+
+                ${maxQty > 1 ? `
+                    <div style="display:flex; justify-content:space-between; align-items:center; background:#f8fafc; border:1px solid #e2e8f0; border-radius:12px; padding:8px 12px; margin-bottom:12px;">
+                        <span style="font-size:12px; font-weight:700;">Cancel Qty (of ${maxQty})</span>
+                        <div style="display:flex; align-items:center; gap:10px;">
+                            <button type="button" id="qrioQtyMinus" style="width:28px; height:28px; border-radius:7px; border:1px solid #cbd5e1; background:#fff; font-weight:900; cursor:pointer;">−</button>
+                            <strong>${cancelQty}</strong>
+                            <button type="button" id="qrioQtyPlus" style="width:28px; height:28px; border-radius:7px; border:1px solid #cbd5e1; background:#fff; font-weight:900; cursor:pointer;">+</button>
+                        </div>
+                    </div>` : ''}
+
+                <div style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:14px;">
+                    ${['Out of Stock', 'Kitchen Busy', 'Customer Request'].map(r => `
+                        <button type="button" data-rsn="${r}" class="qrio-rsn-btn" style="padding:6px 10px; border-radius:9px; border:${reason === r ? '1.5px solid #dc2626' : '1px solid #e2e8f0'}; background:${reason === r ? '#fef2f2' : '#fff'}; color:${reason === r ? '#dc2626' : '#475569'}; font-size:11px; font-weight:700; cursor:pointer;">${r}</button>
+                    `).join('')}
+                </div>
+
+                <button type="button" id="qrioDoDishCancel" style="width:100%; background:#dc2626; color:#fff; border:none; padding:12px; border-radius:12px; font-size:13px; font-weight:800; cursor:pointer;">
+                    Confirm Cancel (${cancelQty}× ${item.name})
+                </button>
+            </div>`;
+
+        box.querySelector('#qrioCloseDishCancel').onclick = () => box.remove();
+        if (box.querySelector('#qrioQtyMinus')) box.querySelector('#qrioQtyMinus').onclick = () => { cancelQty = Math.max(1, cancelQty - 1); draw(); };
+        if (box.querySelector('#qrioQtyPlus')) box.querySelector('#qrioQtyPlus').onclick = () => { cancelQty = Math.min(maxQty, cancelQty + 1); draw(); };
+        box.querySelectorAll('.qrio-rsn-btn').forEach(b => { b.onclick = () => { reason = b.dataset.rsn; draw(); }; });
+
+        box.querySelector('#qrioDoDishCancel').onclick = async (e) => {
+            e.target.disabled = true;
+            e.target.innerText = 'Updating Bill...';
+            try {
+                const updatedItems = ord.items.map(x => ({ ...x }));
+                const log = Array.isArray(ord.cancelledItems) ? [...ord.cancelledItems] : [];
+                log.push({ name: item.name, variant: item.variant || '', qty: cancelQty, price: Number(item.price) || 0, reason, cancelledAt: new Date().toISOString() });
+
+                if (maxQty - cancelQty <= 0) updatedItems.splice(itemIndex, 1);
+                else updatedItems[itemIndex].qty = maxQty - cancelQty;
+
+                const oldSub = Number(ord.subTotal) || ord.items.reduce((s, it) => s + ((Number(it.price) || 0) * (Number(it.qty) || 1)), 0);
+                const oldDisc = Number(ord.discountAmount) || 0;
+                const oldGst = Number(ord.gstAmount) || 0;
+                const gstRate = (oldSub - oldDisc) > 0 ? (oldGst / (oldSub - oldDisc)) : 0;
+                const newSub = updatedItems.reduce((s, it) => s + ((Number(it.price) || 0) * (Number(it.qty) || 1)), 0);
+
+                const payload = updatedItems.length === 0
+                    ? { items: [], cancelledItems: log, subTotal: 0, discountAmount: 0, gstAmount: 0, totalAmount: 0, status: 'Cancelled' }
+                    : (() => {
+                        const newDisc = oldSub > 0 ? Math.min(newSub, Math.round((oldDisc / oldSub) * newSub)) : 0;
+                        const newGst = Math.round(Math.max(0, newSub - newDisc) * gstRate);
+                        return { items: updatedItems, cancelledItems: log, subTotal: newSub, discountAmount: newDisc, gstAmount: newGst, totalAmount: Math.max(0, newSub - newDisc) + newGst };
+                    })();
+
+                await updateDoc(doc(db, "orders", orderId), payload);
+                box.remove();
+                if (typeof window.showToast === 'function') window.showToast(`${cancelQty}× ${item.name} cancelled! ✅`);
+                setTimeout(() => {
+                    if (document.getElementById('qrioOrderFullPopup') && window._activePopupOrderId) {
+                        window.openOrderFullCardPopup(window._activePopupOrderId);
+                    }
+                    if (document.getElementById('qrioTableSettleModal')) {
+                        window.renderTableSettleModalContent();
+                    }
+                }, 150);
+            } catch (err) {
+                alert('Cancel failed! Internet check karein.');
+                e.target.disabled = false;
+            }
+        };
+    };
+
+    document.body.appendChild(box);
+    draw();
+};
+
+window.openOrderFullCardPopup = (orderId) => {
+    const clickedOrd = (window.allOrdersMaster || []).find(o => o.docId === orderId);
+    if (!clickedOrd) return;
+    window._activePopupOrderId = orderId;
+
+    const tblKey = normalizeAdminTableKey(clickedOrd.tableNumber);
+    const isDineIn = Boolean(tblKey) && (clickedOrd.orderType || '').toLowerCase() !== 'takeaway';
+
+    const relatedOrders = isDineIn
+        ? (window.allOrdersMaster || []).filter(o =>
+            normalizeAdminTableKey(o.tableNumber) === tblKey &&
+            (o.status || '').toLowerCase() !== 'cancelled' &&
+            !((['served', 'completed'].includes((o.status || '').toLowerCase())) && o.isPaid === true)
+          )
+        : [clickedOrd];
+
+    if (relatedOrders.length === 0) {
+        const old = document.getElementById('qrioOrderFullPopup');
+        if (old) old.remove();
+        return;
+    }
+
+    // Put NEW ORDER always at the top
+    relatedOrders.sort((a, b) => {
+        const aNew = (a.status || '').toLowerCase() === 'new' ? 1 : 0;
+        const bNew = (b.status || '').toLowerCase() === 'new' ? 1 : 0;
+        if (bNew !== aNew) return bNew - aNew;
+        const tA = parseOrderDateSafe(a.timestamp)?.getTime() || 0;
+        const tB = parseOrderDateSafe(b.timestamp)?.getTime() || 0;
+        return tB - tA;
+    });
+
+    const existing = document.getElementById('qrioOrderFullPopup');
+    if (existing) existing.remove();
+
+    const modal = document.createElement('div');
+    modal.id = 'qrioOrderFullPopup';
+    modal.style.cssText = 'position:fixed; inset:0; background:rgba(15,23,42,0.58); backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px); z-index:999998; display:flex; align-items:center; justify-content:center; padding:16px; box-sizing:border-box; font-family:"Poppins",sans-serif;';
+    modal.onclick = (e) => { if (e.target === modal) modal.remove(); };
+
+    const totalAll = relatedOrders.reduce((s, o) => s + (Number(o.totalAmount) || 0), 0);
+    const unpaidAll = relatedOrders.filter(o => o.isPaid !== true).reduce((s, o) => s + (Number(o.totalAmount) || 0), 0);
+
+    const blocksHtml = relatedOrders.map(ord => {
+        const st = (ord.status || 'New').toLowerCase();
+        const isNew = st === 'new';
+        const timeStr = formatShortDateTime(parseOrderDateSafe(ord.timestamp));
+        const itemsHtml = (ord.items || []).map((it, idx) => `
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:7px 0; border-bottom:1px dashed #e2e8f0; font-size:13px;">
+                <span style="font-weight:700; color:#1e293b;"><b>${it.qty}×</b> ${it.name} ${it.variant ? `(${it.variant})` : ''}</span>
+                <div style="display:flex; align-items:center; gap:8px; flex-shrink:0;">
+                    <strong style="color:#0f172a;">₹${(Number(it.price) || 0) * (Number(it.qty) || 1)}</strong>
+                    ${ord.isPaid !== true ? `
+                        <button type="button" onclick="openSingleDishCancelConfirm('${ord.docId}', ${idx})" style="background:#ffffff; color:#dc2626; border:1.5px solid #fca5a5; border-radius:8px; padding:3px 10px; font-family:'Poppins',sans-serif; font-size:11px; font-weight:800; cursor:pointer; box-shadow:0 1px 4px rgba(0,0,0,0.06);">✕ Cancel</button>
+                    ` : ''}
+                </div>
+            </div>`).join('');
+
+        const cancelledHtml = Array.isArray(ord.cancelledItems) && ord.cancelledItems.length > 0
+            ? ord.cancelledItems.map(c => `
+                <div style="font-size:11px; color:#dc2626; text-decoration:line-through; padding:3px 0;">
+                    ❌ ${c.qty}× ${c.name} (${c.reason || 'Cancelled'})
+                </div>`).join('')
+            : '';
+
+        return `
+            <div style="background:${isNew ? '#fff7ed' : '#f8fafc'}; border:1.5px solid ${isNew ? '#fdba74' : '#e2e8f0'}; border-radius:16px; padding:12px 14px; margin-bottom:10px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; gap:6px;">
+                    <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                        <span style="background:${isNew ? '#FF6B00' : '#334155'}; color:#fff; font-size:10px; font-weight:800; padding:2px 8px; border-radius:6px;">${isNew ? '🔔 NEW ORDER' : st.toUpperCase()} • #${ord.docId.slice(-4).toUpperCase()}</span>
+                        <span style="font-size:11px; color:#64748b; font-weight:600;">${timeStr}</span>
+                    </div>
+                    <strong style="font-size:13.5px; color:#0f172a;">₹${ord.totalAmount}</strong>
+                </div>
+                ${itemsHtml}
+                ${cancelledHtml}
+            </div>`;
+    }).join('');
+
+    const settleBtnHtml = unpaidAll > 0
+        ? `<button type="button" onclick="document.getElementById('qrioOrderFullPopup').remove(); ${isDineIn ? `openTableCombinedSettleModal('${tblKey}')` : `openSingleOrderSettleModal('${clickedOrd.docId}')`};" style="width:100%; height:42px; margin-top:10px; border-radius:12px; border:none; background:linear-gradient(135deg, #FF6B00, #FF3B30); color:#ffffff; font-family:'Poppins',sans-serif; font-size:13px; font-weight:800; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:6px;">
+               <i class="ph-bold ph-receipt"></i> Settle Bill (₹${unpaidAll})
+           </button>`
+        : '';
+
+    modal.innerHTML = `
+        <div style="background:#ffffff; width:100%; max-width:440px; max-height:86dvh; border-radius:24px; padding:20px; box-sizing:border-box; display:flex; flex-direction:column; box-shadow:0 24px 60px rgba(15,23,42,0.28);">
+            <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #f1f5f9; padding-bottom:12px; margin-bottom:12px;">
+                <div>
+                    <h3 style="margin:0; font-size:20px; font-weight:900; color:#0f172a;">${isDineIn ? `Table #${tblKey}` : `Takeaway #${clickedOrd.docId.slice(-4).toUpperCase()}`}</h3>
+                    <span style="font-size:12px; font-weight:700; color:#64748b;">${relatedOrders.length} ${relatedOrders.length === 1 ? 'Order' : 'Orders'} • Total: <strong style="color:#FF6B00;">₹${totalAll}</strong></span>
+                </div>
+                <button type="button" onclick="document.getElementById('qrioOrderFullPopup').remove()" style="width:34px; height:34px; border-radius:10px; border:1px solid #e2e8f0; background:#fff; color:#64748b; font-weight:800; cursor:pointer;">✕</button>
+            </div>
+            <div style="overflow-y:auto; flex:1;">${blocksHtml}</div>
+            ${settleBtnHtml}
+        </div>`;
+    document.body.appendChild(modal);
+};
+
+// Non-destructive tap listener on order cards (keeps native cards 100% untouched)
+document.addEventListener('click', (e) => {
+    if (e.target && typeof e.target.closest === 'function' && e.target.closest('button, a, input, #qrioOrderFullPopup, #qrioDishCancelModal, #qrioTableSettleModal, #qrioSingleSettleModal, #qrio-payments-view')) return;
+    let el = e.target;
+    for (let depth = 0; depth < 7 && el && el !== document.body; depth++) {
+        const txt = el.innerText || '';
+        const match = txt.match(/Order\s*#([A-Z0-9]{4})/i);
+        if (match && el.offsetWidth > 180 && el.offsetWidth < 600) {
+            const suffix = match[1].toUpperCase();
+            const found = (window.allOrdersMaster || []).find(o => (o.docId || '').slice(-4).toUpperCase() === suffix);
+            if (found) {
+                e.stopPropagation();
+                window.openOrderFullCardPopup(found.docId);
+                return;
+            }
+        }
+        el = el.parentElement;
+    }
+}, true);
+
+// =======================================================
+// 🧾 6. TABLE-WISE COMBINED BILL & CASH/UPI SPLIT SETTLEMENT
+// =======================================================
+window.getUnpaidOrdersGroupedByTable = () => {
+    const map = {};
+    (window.allOrdersMaster || []).forEach(o => {
+        if (!o || o.isPaid === true) return;
+        const st = (o.status || '').toLowerCase();
+        if (st === 'cancelled') return;
+        if ((o.orderType || '').toLowerCase() === 'takeaway') return;
+
+        const tKey = normalizeAdminTableKey(o.tableNumber);
+        if (!tKey) return;
+
+        if (!map[tKey]) {
+            map[tKey] = {
+                tableKey: tKey,
+                orders: [],
+                totalDue: 0,
+                subTotal: 0,
+                discountTotal: 0,
+                gstTotal: 0,
+                hasUpiPendingAlert: false
+            };
+        }
+        map[tKey].orders.push(o);
+        map[tKey].totalDue += Number(o.totalAmount) || 0;
+        map[tKey].subTotal += Number(o.subTotal) || Number(o.totalAmount) || 0;
+        map[tKey].discountTotal += Number(o.discountAmount) || 0;
+        map[tKey].gstTotal += Number(o.gstAmount) || 0;
+        if (o.paymentPending === true) map[tKey].hasUpiPendingAlert = true;
+    });
+
+    Object.values(map).forEach(group => {
+        group.orders.sort((a, b) => {
+            const tA = parseOrderDateSafe(a.timestamp)?.getTime() || 0;
+            const tB = parseOrderDateSafe(b.timestamp)?.getTime() || 0;
+            return tA - tB;
+        });
+    });
+
+    return map;
+};
+
+window.activeTableSettleState = { tableKey: '', mode: 'cash', cashAmt: 0, upiAmt: 0 };
+
+window.openTableCombinedSettleModal = (rawTableKey) => {
+    const tKey = normalizeAdminTableKey(rawTableKey);
+    const grouped = window.getUnpaidOrdersGroupedByTable();
+    const tblData = grouped[tKey];
+
+    if (!tblData || tblData.orders.length === 0) {
+        alert(`Table #${tKey || rawTableKey} par abhi koi unpaid bill pending nahi hai.`);
+        return;
+    }
+
+    window.activeTableSettleState = {
+        tableKey: tKey,
+        mode: tblData.hasUpiPendingAlert ? 'upi' : 'cash',
+        cashAmt: Math.floor(tblData.totalDue / 2),
+        upiAmt: tblData.totalDue - Math.floor(tblData.totalDue / 2)
+    };
+
+    const existing = document.getElementById('qrioTableSettleModal');
+    if (existing) existing.remove();
+
+    const modal = document.createElement('div');
+    modal.id = 'qrioTableSettleModal';
+    modal.style.cssText = 'position:fixed; inset:0; background:rgba(15,23,42,0.58); backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px); z-index:999998; display:flex; align-items:center; justify-content:center; padding:16px; box-sizing:border-box; font-family:"Poppins",sans-serif;';
+    modal.onclick = (e) => { if (e.target === modal) modal.remove(); };
+
+    document.body.appendChild(modal);
+    window.renderTableSettleModalContent();
+};
+
+window.setTableSettleMode = (mode) => {
+    window.activeTableSettleState.mode = mode;
+    window.renderTableSettleModalContent();
+};
+
+window.onTableSplitInputChange = (changedField, rawVal) => {
+    const tKey = window.activeTableSettleState.tableKey;
+    const tblData = window.getUnpaidOrdersGroupedByTable()[tKey];
+    if (!tblData) return;
+
+    const total = tblData.totalDue;
+    let val = Math.max(0, Math.min(total, Math.round(Number(rawVal) || 0)));
+
+    if (changedField === 'cash') {
+        window.activeTableSettleState.cashAmt = val;
+        window.activeTableSettleState.upiAmt = Math.max(0, total - val);
+        const upiInp = document.getElementById('qrioSplitUpiInput');
+        if (upiInp) upiInp.value = window.activeTableSettleState.upiAmt;
+    } else {
+        window.activeTableSettleState.upiAmt = val;
+        window.activeTableSettleState.cashAmt = Math.max(0, total - val);
+        const cashInp = document.getElementById('qrioSplitCashInput');
+        if (cashInp) cashInp.value = window.activeTableSettleState.cashAmt;
+    }
+
+    const summaryEl = document.getElementById('qrioSplitLiveCheck');
+    if (summaryEl) {
+        summaryEl.innerHTML = `Cash: <strong>₹${window.activeTableSettleState.cashAmt}</strong> + UPI: <strong>₹${window.activeTableSettleState.upiAmt}</strong> = <strong>₹${total}</strong>`;
+    }
+};
+
+window.renderTableSettleModalContent = () => {
+    const modal = document.getElementById('qrioTableSettleModal');
+    if (!modal) return;
+
+    const { tableKey, mode, cashAmt, upiAmt } = window.activeTableSettleState;
+    const tblData = window.getUnpaidOrdersGroupedByTable()[tableKey];
+    if (!tblData) {
+        modal.remove();
+        return;
+    }
+
+    const ordersHtml = tblData.orders.map((ord, idx) => {
+        const shortId = (ord.docId || '').slice(-4).toUpperCase();
+        const timeStr = formatShortDateTime(parseOrderDateSafe(ord.timestamp));
+        const pendingBadge = ord.paymentPending === true
+            ? `<span style="background:#fef3c7; color:#b45309; font-size:10px; font-weight:800; padding:2px 7px; border-radius:6px;">UPI Verification Sent</span>`
+            : '';
+        const itemsLines = (ord.items || []).map((it, itemIdx) =>
+            `<div style="display:flex; justify-content:space-between; align-items:center; gap:6px; font-size:12px; color:#334155; padding:5px 0;">
+                <span><b>${it.qty}×</b> ${it.name} ${it.variant || ''}</span>
+                <div style="display:flex; align-items:center; gap:7px;">
+                    <span style="font-weight:700;">₹${(Number(it.price) || 0) * (Number(it.qty) || 1)}</span>
+                    <button type="button" onclick="openSingleDishCancelConfirm('${ord.docId}', ${itemIdx})" title="Cancel dish from bill" style="background:#ffffff; color:#dc2626; border:1.5px solid #fca5a5; border-radius:8px; padding:3px 9px; font-family:'Poppins',sans-serif; font-size:10.5px; font-weight:800; cursor:pointer;">✕ Cancel</button>
+                </div>
+            </div>`
+        ).join('');
+
+        return `
+            <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:14px; padding:11px 13px; margin-bottom:9px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; border-bottom:1px dashed #cbd5e1; padding-bottom:6px; margin-bottom:6px;">
+                    <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                        <span style="background:#0f172a; color:#fff; font-size:10px; font-weight:800; padding:2px 7px; border-radius:6px;">${tblData.orders.length > 1 ? `Round ${idx + 1} • ` : ''}#${shortId}</span>
+                        <span style="font-size:11px; color:#64748b; font-weight:600;">${timeStr}</span>
+                        ${pendingBadge}
+                    </div>
+                    <strong style="font-size:13px; color:#0f172a;">₹${ord.totalAmount}</strong>
+                </div>
+                ${itemsLines}
+            </div>`;
+    }).join('');
+
+    const tabBtn = (id, icon, label) => {
+        const active = mode === id;
+        return `<button type="button" onclick="setTableSettleMode('${id}')" style="flex:1; padding:10px 8px; border-radius:12px; border:${active ? '1.5px solid #FF6B00' : '1px solid #e2e8f0'}; background:${active ? '#fff7ed' : '#ffffff'}; color:${active ? '#FF6B00' : '#475569'}; font-family:'Poppins',sans-serif; font-size:12px; font-weight:800; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:5px;">
+            <i class="ph-fill ${icon}" style="font-size:15px;"></i> ${label}
+        </button>`;
+    };
+
+    let paymentBodyHtml = '';
+    if (mode === 'cash') {
+        paymentBodyHtml = `
+            <button type="button" id="btnConfirmTableSettle" onclick="confirmSettleCombinedTable()" style="width:100%; background:linear-gradient(135deg, #16a34a, #15803d); color:#ffffff; border:none; padding:14px; border-radius:14px; font-family:'Poppins',sans-serif; font-size:14px; font-weight:800; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:8px; box-shadow:0 8px 20px rgba(22,163,74,0.28);">
+                <i class="ph-bold ph-money" style="font-size:19px;"></i> Settle Full ₹${tblData.totalDue} via Cash
+            </button>`;
+    } else if (mode === 'upi') {
+        paymentBodyHtml = `
+            <button type="button" id="btnConfirmTableSettle" onclick="confirmSettleCombinedTable()" style="width:100%; background:linear-gradient(135deg, #2563eb, #1d4ed8); color:#ffffff; border:none; padding:14px; border-radius:14px; font-family:'Poppins',sans-serif; font-size:14px; font-weight:800; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:8px; box-shadow:0 8px 20px rgba(37,99,235,0.28);">
+                <i class="ph-bold ph-qr-code" style="font-size:19px;"></i> Settle Full ₹${tblData.totalDue} via UPI
+            </button>`;
+    } else {
+        paymentBodyHtml = `
+            <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:14px; padding:12px; margin-bottom:10px;">
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:8px;">
+                    <div>
+                        <label style="display:block; font-size:11px; font-weight:800; color:#15803d; margin-bottom:4px;">💵 Cash Received (₹)</label>
+                        <input type="number" id="qrioSplitCashInput" value="${cashAmt}" min="0" max="${tblData.totalDue}" oninput="onTableSplitInputChange('cash', this.value)" style="width:100%; box-sizing:border-box; padding:10px; border-radius:10px; border:1.5px solid #bbf7d0; background:#ffffff; font-family:'Poppins',sans-serif; font-size:15px; font-weight:800; color:#0f172a; outline:none;">
+                    </div>
+                    <div>
+                        <label style="display:block; font-size:11px; font-weight:800; color:#1d4ed8; margin-bottom:4px;">📲 UPI Received (₹)</label>
+                        <input type="number" id="qrioSplitUpiInput" value="${upiAmt}" min="0" max="${tblData.totalDue}" oninput="onTableSplitInputChange('upi', this.value)" style="width:100%; box-sizing:border-box; padding:10px; border-radius:10px; border:1.5px solid #bfdbfe; background:#ffffff; font-family:'Poppins',sans-serif; font-size:15px; font-weight:800; color:#0f172a; outline:none;">
+                    </div>
+                </div>
+                <div id="qrioSplitLiveCheck" style="text-align:center; font-size:11.5px; color:#475569; font-weight:600;">
+                    Cash: <strong>₹${cashAmt}</strong> + UPI: <strong>₹${upiAmt}</strong> = <strong>₹${tblData.totalDue}</strong>
+                </div>
+            </div>
+            <button type="button" id="btnConfirmTableSettle" onclick="confirmSettleCombinedTable()" style="width:100%; background:linear-gradient(135deg, #FF6B00, #FF3B30); color:#ffffff; border:none; padding:14px; border-radius:14px; font-family:'Poppins',sans-serif; font-size:14px; font-weight:800; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:8px; box-shadow:0 8px 20px rgba(255,107,0,0.28);">
+                <i class="ph-bold ph-arrows-split" style="font-size:19px;"></i> Confirm Split Settlement (₹${tblData.totalDue})
+            </button>`;
+    }
+
+    modal.innerHTML = `
+        <div style="background:#ffffff; width:100%; max-width:440px; max-height:90dvh; border-radius:24px; padding:20px; box-sizing:border-box; display:flex; flex-direction:column; box-shadow:0 24px 60px rgba(15,23,42,0.28);">
+            <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #f1f5f9; padding-bottom:12px; margin-bottom:12px;">
+                <div>
+                    <span style="background:#fff7ed; color:#FF6B00; font-size:10.5px; font-weight:800; padding:3px 9px; border-radius:20px;">${tblData.orders.length > 1 ? 'COMBINED TABLE BILL' : 'TABLE BILL'}</span>
+                    <h3 style="margin:5px 0 0 0; font-size:18px; font-weight:800; color:#0f172a;">Table #${tableKey} • ${tblData.orders.length} ${tblData.orders.length === 1 ? 'Order' : 'Orders'}</h3>
+                </div>
+                <div style="display:flex; align-items:center; gap:7px;">
+                    <button type="button" onclick="printCombinedTableBill('${tableKey}')" title="Print Bill" style="background:#f8fafc; color:#0f172a; border:1px solid #e2e8f0; padding:8px 11px; border-radius:10px; font-family:'Poppins',sans-serif; font-size:11.5px; font-weight:800; cursor:pointer; display:inline-flex; align-items:center; gap:5px;">
+                        <i class="ph-bold ph-printer" style="font-size:15px;"></i> Bill
+                    </button>
+                    <button type="button" onclick="document.getElementById('qrioTableSettleModal').remove()" style="width:34px; height:34px; border-radius:10px; border:1px solid #e2e8f0; background:#ffffff; color:#64748b; font-size:16px; font-weight:800; cursor:pointer;">✕</button>
+                </div>
+            </div>
+
+            <div style="overflow-y:auto; flex:1; padding-right:2px; margin-bottom:12px;">
+                ${ordersHtml}
+            </div>
+
+            <div style="background:#fff7ed; border:1px solid #fed7aa; border-radius:14px; padding:11px 14px; margin-bottom:12px;">
+                ${tblData.discountTotal > 0 ? `<div style="display:flex; justify-content:space-between; font-size:11.5px; color:#15803d; font-weight:700; margin-bottom:3px;"><span>Discount Applied</span><span>− ₹${tblData.discountTotal}</span></div>` : ''}
+                ${tblData.gstTotal > 0 ? `<div style="display:flex; justify-content:space-between; font-size:11.5px; color:#7c2d12; font-weight:600; margin-bottom:4px;"><span>Included GST</span><span>₹${tblData.gstTotal}</span></div>` : ''}
+                <div style="display:flex; justify-content:space-between; align-items:center;">
+                    <span style="font-size:13px; font-weight:800; color:#1e293b;">Grand Payable Total</span>
+                    <strong style="font-size:22px; font-weight:900; color:#FF6B00;">₹${tblData.totalDue}</strong>
+                </div>
+            </div>
+
+            <div style="display:flex; gap:7px; margin-bottom:11px;">
+                ${tabBtn('cash', 'ph-money', 'Full Cash')}
+                ${tabBtn('upi', 'ph-qr-code', 'Full UPI')}
+                ${tabBtn('split', 'ph-arrows-split', 'Split Cash+UPI')}
+            </div>
+
+            ${paymentBodyHtml}
+        </div>
+    `;
+};
+
+window.confirmSettleCombinedTable = async () => {
+    const { tableKey, mode, cashAmt, upiAmt } = window.activeTableSettleState;
+    const tblData = window.getUnpaidOrdersGroupedByTable()[tableKey];
+    if (!tblData || tblData.orders.length === 0) return;
+
+    const total = tblData.totalDue;
+    if (mode === 'split') {
+        if ((Number(cashAmt) + Number(upiAmt)) !== total) {
+            alert(`Cash (₹${cashAmt}) + UPI (₹${upiAmt}) ka total ₹${total} hona chahiye!`);
+            return;
+        }
+    }
+
+    const btn = document.getElementById('btnConfirmTableSettle');
+    if (btn) {
+        btn.disabled = true;
+        btn.innerText = 'Settling Table Bill...';
+    }
+
+    try {
+        let remainingCash = mode === 'cash' ? total : (mode === 'split' ? Number(cashAmt) : 0);
+        let remainingUpi = mode === 'upi' ? total : (mode === 'split' ? Number(upiAmt) : 0);
+        const settledAtNow = new Date();
+
+        const updates = tblData.orders.map((ord) => {
+            const ordAmt = Number(ord.totalAmount) || 0;
+            const allocCash = Math.min(ordAmt, remainingCash);
+            remainingCash -= allocCash;
+            const allocUpi = Math.max(0, ordAmt - allocCash);
+            remainingUpi = Math.max(0, remainingUpi - allocUpi);
+
+            let pmLabel = 'Cash';
+            if (allocCash > 0 && allocUpi > 0) pmLabel = `Split (Cash ₹${allocCash} + UPI ₹${allocUpi})`;
+            else if (allocUpi > 0) pmLabel = 'UPI';
+
+            const curStatus = (ord.status || '').toLowerCase();
+            const nextStatus = (curStatus === 'new' || curStatus === 'accepted' || curStatus === 'preparing' || curStatus === 'ready')
+                ? 'Served'
+                : ord.status;
+
+            return updateDoc(doc(db, "orders", ord.docId), {
+                isPaid: true,
+                paymentPending: false,
+                paymentMethod: pmLabel,
+                cashPaidAmount: allocCash,
+                upiPaidAmount: allocUpi,
+                status: nextStatus,
+                paidAt: settledAtNow
+            });
+        });
+
+        await Promise.all(updates);
+
+        try {
+            const restId = window.currentRestaurantId || localStorage.getItem('qrio_rest_id') || '';
+            if (restId && tableKey) {
+                await updateDoc(doc(db, "group_carts", `${restId}_${tableKey}`), {
+                    status: 'ordered',
+                    orderedAt: Date.now()
+                });
+            }
+        } catch (e) {}
+
+        const modal = document.getElementById('qrioTableSettleModal');
+        if (modal) modal.remove();
+
+        if (typeof window.showToast === 'function') {
+            window.showToast(`Table #${tableKey} settled (₹${total}) in Today's Cashbook! ✅`);
+        }
+        window.renderDailyCashbook();
+        window.enhanceTablesViewWithCombinedBilling();
+    } catch (err) {
+        console.error("Table settle error:", err);
+        alert("Settle failed! Check internet connection and try again.");
+        if (btn) {
+            btn.disabled = false;
+            btn.innerText = 'Retry Settlement';
+        }
+    }
+};
+
+window.printCombinedTableBill = (rawTableKey) => {
+    const tKey = normalizeAdminTableKey(rawTableKey);
+    const tblData = window.getUnpaidOrdersGroupedByTable()[tKey];
+    if (!tblData) return;
+
+    const hotelName = (window.getLoggedInRestaurantName ? window.getLoggedInRestaurantName() : '') || 'Restaurant Bill';
+    const nowStr = new Date().toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true });
+
+    const mergedItems = {};
+    tblData.orders.forEach(ord => {
+        (ord.items || []).forEach(it => {
+            const k = `${it.name}_${it.variant || ''}_${it.price}`;
+            if (!mergedItems[k]) {
+                mergedItems[k] = { name: it.name, variant: it.variant || '', price: Number(it.price) || 0, qty: 0 };
+            }
+            mergedItems[k].qty += Number(it.qty) || 1;
+        });
+    });
+
+    const itemRows = Object.values(mergedItems).map(it => `
+        <tr>
+            <td style="padding:5px 0; border-bottom:1px dashed #ddd;">${it.name} ${it.variant}</td>
+            <td style="padding:5px 6px; text-align:center; border-bottom:1px dashed #ddd;">${it.qty}</td>
+            <td style="padding:5px 0; text-align:right; border-bottom:1px dashed #ddd;">₹${it.price * it.qty}</td>
+        </tr>`).join('');
+
+    const printWin = window.open('', '_blank', 'width=380,height=620');
+    if (!printWin) {
+        alert("Popup blocked! Browser settings mein popups allow karein.");
+        return;
+    }
+
+    printWin.document.write(`
+        <html><head><title>Table #${tKey} Bill</title>
+        <style>body{font-family:monospace; padding:16px; max-width:320px; margin:0 auto; color:#111;} table{width:100%; border-collapse:collapse; font-size:12px;}</style>
+        </head><body>
+            <div style="text-align:center; border-bottom:1px dashed #000; padding-bottom:10px; margin-bottom:10px;">
+                <h2 style="margin:0 0 4px 0; font-size:16px;">${hotelName}</h2>
+                <div style="font-size:12px; font-weight:bold;">TABLE #${tKey} BILL</div>
+                <div style="font-size:11px; margin-top:3px;">${nowStr}</div>
+            </div>
+            <table>
+                <thead><tr style="border-bottom:1px solid #000;"><th style="text-align:left;">Item</th><th>Qty</th><th style="text-align:right;">Amt</th></tr></thead>
+                <tbody>${itemRows}</tbody>
+            </table>
+            <div style="margin-top:10px; border-top:1px dashed #000; padding-top:8px; font-size:12px;">
+                ${tblData.discountTotal > 0 ? `<div style="display:flex; justify-content:space-between;"><span>Discount:</span><span>-₹${tblData.discountTotal}</span></div>` : ''}
+                ${tblData.gstTotal > 0 ? `<div style="display:flex; justify-content:space-between;"><span>GST:</span><span>₹${tblData.gstTotal}</span></div>` : ''}
+                <div style="display:flex; justify-content:space-between; font-size:15px; font-weight:bold; margin-top:6px;">
+                    <span>GRAND TOTAL:</span><span>₹${tblData.totalDue}</span>
+                </div>
+            </div>
+            <div style="text-align:center; font-size:11px; margin-top:16px;">Thank you for dining with us!</div>
+            <script>window.onload = function(){ window.print(); };<\/script>
+        </body></html>
+    `);
+    printWin.document.close();
+};
+
+window.enhanceTablesViewWithCombinedBilling = () => {
+    const tablesGrid = document.getElementById('tables-grid');
+    if (!tablesGrid) return;
+
+    const grouped = window.getUnpaidOrdersGroupedByTable();
+    const activeTables = Object.values(grouped).sort((a, b) => Number(a.tableKey) - Number(b.tableKey));
+
+    let strip = document.getElementById('qrio-unsettled-tables-bar');
+    if (activeTables.length === 0) {
+        if (strip) strip.remove();
+    } else {
+        if (!strip) {
+            strip = document.createElement('div');
+            strip.id = 'qrio-unsettled-tables-bar';
+            strip.style.cssText = 'background:#fff7ed; border:1.5px solid #fed7aa; border-radius:16px; padding:12px 14px; margin-bottom:14px; font-family:"Poppins",sans-serif;';
+            tablesGrid.parentElement.insertBefore(strip, tablesGrid);
+        }
+
+        const chipsHtml = activeTables.map(t => `
+            <button type="button" onclick="openTableCombinedSettleModal('${t.tableKey}')" style="background:#ffffff; border:1.5px solid ${t.hasUpiPendingAlert ? '#f59e0b' : '#FF6B00'}; border-radius:12px; padding:8px 12px; display:inline-flex; align-items:center; gap:8px; cursor:pointer; font-family:'Poppins',sans-serif; box-shadow:0 3px 10px rgba(255,107,0,0.08);">
+                <span style="font-size:12.5px; font-weight:800; color:#0f172a;">Table #${t.tableKey}</span>
+                <span style="background:#fff7ed; color:#FF6B00; font-size:11px; font-weight:800; padding:2px 7px; border-radius:6px;">${t.orders.length} ${t.orders.length === 1 ? 'ord' : 'ords'}</span>
+                <strong style="font-size:13px; font-weight:900; color:#16a34a;">₹${t.totalDue}</strong>
+                ${t.hasUpiPendingAlert ? `<span style="width:8px; height:8px; border-radius:50%; background:#f59e0b;" title="UPI Verification Pending"></span>` : ''}
+            </button>`).join('');
+
+        strip.innerHTML = `
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                <span style="font-size:12px; font-weight:800; color:#9a3412; display:flex; align-items:center; gap:6px;">
+                    <i class="ph-fill ph-receipt" style="font-size:16px; color:#FF6B00;"></i> Running Table Bills (${activeTables.length} Active)
+                </span>
+                <span style="font-size:11px; font-weight:700; color:#7c2d12;">Tap table to combine & settle</span>
+            </div>
+            <div style="display:flex; flex-wrap:wrap; gap:8px;">${chipsHtml}</div>
+        `;
+    }
+
+    Array.from(tablesGrid.children).forEach(card => {
+        const headingEl = card.querySelector('h3, h4, strong, b') || card;
+        const match = (headingEl.innerText || '').match(/(?:table|tbl|t)?\s*#?-?\s*([a-z0-9]+)/i);
+        const tKey = match ? normalizeAdminTableKey(match[1]) : '';
+        const tblData = tKey ? grouped[tKey] : null;
+
+        let btn = card.querySelector('.qrio-card-settle-btn');
+        if (!tblData) {
+            if (btn) btn.remove();
+            return;
+        }
+
+        if (!btn) {
+            btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'qrio-card-settle-btn';
+            btn.style.cssText = 'width:100%; margin-top:8px; background:linear-gradient(135deg, #FF6B00, #FF3B30); color:#ffffff; border:none; padding:8px 10px; border-radius:10px; font-family:"Poppins",sans-serif; font-size:11.5px; font-weight:800; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:5px; box-shadow:0 4px 12px rgba(255,107,0,0.22);';
+            card.appendChild(btn);
+        }
+
+        btn.onclick = (e) => {
+            e.stopPropagation();
+            window.openTableCombinedSettleModal(tKey);
+        };
+        btn.innerHTML = `<i class="ph-bold ph-check-circle"></i> Settle ₹${tblData.totalDue} (${tblData.orders.length})`;
+    });
+};
+
+setupPaymentsNavigationBridge();
+window.enhanceTablesViewWithCombinedBilling();
+
+setInterval(() => {
+    setupPaymentsNavigationBridge();
+    window.enhanceTablesViewWithCombinedBilling();
+    const payContainer = document.getElementById('qrio-payments-view');
+    if (payContainer && payContainer.style.display !== 'none' && !payContainer.querySelector('.ph-wallet')) {
+        window.renderDailyCashbook();
+    }
+}, 900);
