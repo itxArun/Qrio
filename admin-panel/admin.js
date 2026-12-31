@@ -7669,7 +7669,7 @@ window.openOrderFullCardPopup = (orderId) => {
                 <div style="display:flex; align-items:center; gap:8px; flex-shrink:0;">
                     <strong style="color:#0f172a;">₹${(Number(it.price) || 0) * (Number(it.qty) || 1)}</strong>
                     ${ord.isPaid !== true ? `
-                        <button type="button" onclick="openSingleDishCancelConfirm('${ord.docId}', ${idx})" style="background:#ffffff; color:#dc2626; border:1.5px solid #fca5a5; border-radius:8px; padding:3px 10px; font-family:'Poppins',sans-serif; font-size:11px; font-weight:800; cursor:pointer; box-shadow:0 1px 4px rgba(0,0,0,0.06);">✕ Cancel</button>
+                        <button type="button" onclick="openSingleDishCancelConfirm('${ord.docId}', ${idx})" title="Cancel dish" style="background:transparent; border:none; padding:2px 4px; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; opacity:0.65;" onmouseover="this.style.opacity='1'" onmouseout="this.style.opacity='0.65'"><svg width="13" height="13" viewBox="0 0 14 14" fill="none" stroke="#0f172a" stroke-width="1.8" stroke-linecap="round"><path d="M2 2L12 12M12 2L2 12"/></svg></button>
                     ` : ''}
                 </div>
             </div>`).join('');
@@ -7864,7 +7864,7 @@ window.renderTableSettleModalContent = () => {
                 <span><b>${it.qty}×</b> ${it.name} ${it.variant || ''}</span>
                 <div style="display:flex; align-items:center; gap:7px;">
                     <span style="font-weight:700;">₹${(Number(it.price) || 0) * (Number(it.qty) || 1)}</span>
-                    <button type="button" onclick="openSingleDishCancelConfirm('${ord.docId}', ${itemIdx})" title="Cancel dish from bill" style="background:#ffffff; color:#dc2626; border:1.5px solid #fca5a5; border-radius:8px; padding:3px 9px; font-family:'Poppins',sans-serif; font-size:10.5px; font-weight:800; cursor:pointer;">✕ Cancel</button>
+                    <button type="button" onclick="openSingleDishCancelConfirm('${ord.docId}', ${itemIdx})" title="Cancel dish from bill" style="background:transparent; border:none; padding:2px 4px; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; opacity:0.65;" onmouseover="this.style.opacity='1'" onmouseout="this.style.opacity='0.65'"><svg width="13" height="13" viewBox="0 0 14 14" fill="none" stroke="#0f172a" stroke-width="1.8" stroke-linecap="round"><path d="M2 2L12 12M12 2L2 12"/></svg></button>
                 </div>
             </div>`
         ).join('');
