@@ -7615,7 +7615,11 @@ window.confirmCancelSingleItem = async () => {
 // =======================================================
 // 👑 COMPACT UNIFORM CARDS (READ MORE) + CLICK-TO-OPEN FULL CARD
 // =======================================================
-window.activeTableDetailKey = '';
+window.activeDetailModalTarget = {
+    type: 'table', // 'table' | 'takeaway'
+    tableKey: '',
+    orderId: ''
+};
 
 window.acceptAllNewRoundsForTable = async (rawTableKey) => {
     const tKey = normalizeAdminTableKey(rawTableKey);
@@ -7719,11 +7723,7 @@ window.sendTableWhatsAppSummary = (rawTableKey) => {
     window.open(waUrl, '_blank');
 };
 
-window.openTableDetailCardModal = (rawTableKey) => {
-    const tKey = normalizeAdminTableKey(rawTableKey);
-    if (!tKey) return;
-    window.activeTableDetailKey = tKey;
-
+function mountDetailModalShell() {
     const existing = document.getElementById('qrioTableDetailModal');
     if (existing) existing.remove();
 
@@ -7732,29 +7732,49 @@ window.openTableDetailCardModal = (rawTableKey) => {
     modal.style.cssText = 'position:fixed; inset:0; background:rgba(15,23,42,0.58); backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px); z-index:999997; display:flex; align-items:center; justify-content:center; padding:16px; box-sizing:border-box; font-family:"Poppins",sans-serif;';
     modal.onclick = (e) => { if (e.target === modal) modal.remove(); };
     document.body.appendChild(modal);
+}
 
+window.openTableDetailCardModal = (rawTableKey) => {
+    const tKey = normalizeAdminTableKey(rawTableKey);
+    if (!tKey) return;
+    window.activeDetailModalTarget = { type: 'table', tableKey: tKey, orderId: '' };
+    mountDetailModalShell();
+    window.renderTableDetailCardModal();
+};
+
+window.openSingleOrderDetailModal = (orderId) => {
+    if (!orderId) return;
+    window.activeDetailModalTarget = { type: 'takeaway', tableKey: '', orderId };
+    mountDetailModalShell();
     window.renderTableDetailCardModal();
 };
 
 window.renderTableDetailCardModal = () => {
     const modal = document.getElementById('qrioTableDetailModal');
     if (!modal) return;
-    const tKey = window.activeTableDetailKey;
 
-    const orders = (window.allOrdersMaster || []).filter(o => {
-        if (!o || (o.status || '').toLowerCase() === 'cancelled') return false;
-        if ((o.orderType || '').toLowerCase() === 'takeaway') return false;
-        const st = (o.status || '').toLowerCase();
-        const isClosed = (st === 'served' || st === 'completed') && o.isPaid === true;
-        return !isClosed && normalizeAdminTableKey(o.tableNumber) === tKey;
-    });
+    const { type, tableKey, orderId } = window.activeDetailModalTarget;
+    let orders = [];
+
+    if (type === 'takeaway') {
+        const single = (window.allOrdersMaster || []).find(o => o && o.docId === orderId && (o.status || '').toLowerCase() !== 'cancelled');
+        if (single) orders = [single];
+    } else {
+        orders = (window.allOrdersMaster || []).filter(o => {
+            if (!o || (o.status || '').toLowerCase() === 'cancelled') return false;
+            if ((o.orderType || '').toLowerCase() === 'takeaway') return false;
+            const st = (o.status || '').toLowerCase();
+            const isClosed = (st === 'served' || st === 'completed') && o.isPaid === true;
+            return !isClosed && normalizeAdminTableKey(o.tableNumber) === tableKey;
+        });
+    }
 
     if (orders.length === 0) {
         modal.remove();
         return;
     }
 
-    // Sort: NEW orders always at the very top, followed by newest timestamp first
+    // Sort: NEW orders always on top, then newest timestamp first
     const sortedOrders = [...orders].sort((a, b) => {
         const aNew = (a.status || '').toLowerCase() === 'new' ? 1 : 0;
         const bNew = (b.status || '').toLowerCase() === 'new' ? 1 : 0;
@@ -7800,27 +7820,34 @@ window.renderTableDetailCardModal = () => {
 
         let badgeBg = '#e2e8f0', badgeCol = '#334155', badgeText = st.toUpperCase();
         let cardBg = '#f8fafc', cardBorder = '#e2e8f0';
+        let roundStepBtn = '';
 
         if (isNew) {
             badgeBg = '#FF6B00'; badgeCol = '#ffffff'; badgeText = '🔔 NEW ORDER';
             cardBg = '#fff7ed'; cardBorder = '#fdba74';
-        } else if (st === 'accepted' || st === 'preparing') {
-            badgeBg = '#dbeafe'; badgeCol = '#1d4ed8'; badgeText = '🍳 IN KITCHEN';
+            roundStepBtn = `<button type="button" onclick="updateSingleRoundStatus('${ord.docId}', 'Accepted')" style="background:#16a34a; color:#fff; border:none; padding:4px 10px; border-radius:7px; font-family:'Poppins',sans-serif; font-size:11px; font-weight:800; cursor:pointer;">✓ Accept</button>`;
+        } else if (st === 'accepted') {
+            badgeBg = '#dbeafe'; badgeCol = '#1d4ed8'; badgeText = '🍳 ACCEPTED';
+            roundStepBtn = `<button type="button" onclick="updateSingleRoundStatus('${ord.docId}', 'Preparing')" style="background:#2563eb; color:#fff; border:none; padding:4px 10px; border-radius:7px; font-family:'Poppins',sans-serif; font-size:11px; font-weight:800; cursor:pointer;">🍳 Cook</button>`;
+        } else if (st === 'preparing') {
+            badgeBg = '#dbeafe'; badgeCol = '#1d4ed8'; badgeText = '🍳 COOKING';
+            roundStepBtn = `<button type="button" onclick="updateSingleRoundStatus('${ord.docId}', 'Ready')" style="background:#16a34a; color:#fff; border:none; padding:4px 10px; border-radius:7px; font-family:'Poppins',sans-serif; font-size:11px; font-weight:800; cursor:pointer;">✅ Ready</button>`;
         } else if (st === 'ready') {
             badgeBg = '#dcfce7'; badgeCol = '#15803d'; badgeText = '✅ READY';
+            roundStepBtn = `<button type="button" onclick="updateSingleRoundStatus('${ord.docId}', 'Served')" style="background:#0f172a; color:#fff; border:none; padding:4px 10px; border-radius:7px; font-family:'Poppins',sans-serif; font-size:11px; font-weight:800; cursor:pointer;">🍽️ Served</button>`;
         } else if (st === 'served') {
             badgeBg = '#f1f5f9'; badgeCol = '#475569'; badgeText = '🍽️ SERVED';
         }
 
         const itemRows = (ord.items || []).map((it, itemIdx) => `
-            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:5px 0; font-size:13px; color:#1e293b;">
-                <span style="font-weight:700;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:6px 0; font-size:13px; color:#1e293b; border-bottom:1px dashed rgba(203,213,225,0.45);">
+                <span style="font-weight:700; min-width:0;">
                     <b>${it.qty} ×</b> ${it.name}${it.variant ? ` <span style="color:#64748b; font-weight:600;">(${it.variant})</span>` : ''}
                 </span>
-                <div style="display:flex; align-items:center; gap:7px; flex-shrink:0;">
+                <div style="display:flex; align-items:center; gap:8px; flex-shrink:0;">
                     <strong style="font-size:13px; color:#0f172a;">₹${(Number(it.price) || 0) * (Number(it.qty) || 1)}</strong>
                     ${ord.isPaid !== true ? `
-                        <button type="button" onclick="openCancelSingleItemModal('${ord.docId}', ${itemIdx})" title="Cancel only this dish" style="width:22px; height:22px; border-radius:6px; border:1px solid #fecaca; background:#ffffff; color:#dc2626; font-size:11px; font-weight:900; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; padding:0;">✕</button>
+                        <button type="button" onclick="openCancelSingleItemModal('${ord.docId}', ${itemIdx})" title="Cancel this dish" style="background:#ffffff; color:#dc2626; border:1px solid #e2e8f0; border-radius:8px; padding:3px 9px; font-family:'Poppins',sans-serif; font-size:11px; font-weight:800; cursor:pointer; display:inline-flex; align-items:center; gap:3px; box-shadow:0 1px 3px rgba(15,23,42,0.06);">✕ Cancel</button>
                     ` : ''}
                 </div>
             </div>
@@ -7828,28 +7855,24 @@ window.renderTableDetailCardModal = () => {
 
         const cancelledRows = Array.isArray(ord.cancelledItems) && ord.cancelledItems.length > 0
             ? ord.cancelledItems.map(c => `
-                <div style="display:flex; justify-content:space-between; font-size:11.5px; color:#dc2626; text-decoration:line-through; padding:3px 0;">
+                <div style="display:flex; justify-content:space-between; font-size:11.5px; color:#dc2626; text-decoration:line-through; padding:4px 0;">
                     <span>❌ ${c.qty}× ${c.name} (${c.reason || 'Cancelled'})</span>
                     <span>Deducted</span>
                 </div>
             `).join('')
             : '';
 
-        const miniAcceptBtn = isNew
-            ? `<button type="button" onclick="updateSingleRoundStatus('${ord.docId}', 'Accepted')" style="background:#16a34a; color:#fff; border:none; padding:4px 10px; border-radius:7px; font-family:'Poppins',sans-serif; font-size:11px; font-weight:800; cursor:pointer;">✓ Accept</button>`
-            : '';
-
         return `
             <div style="background:${cardBg}; border:1.5px solid ${cardBorder}; border-radius:16px; padding:12px 14px; margin-bottom:10px;">
-                <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; padding-bottom:7px; margin-bottom:7px; border-bottom:1px dashed #cbd5e1;">
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; padding-bottom:7px; margin-bottom:5px; border-bottom:1px dashed #cbd5e1;">
                     <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
                         <span style="background:${badgeBg}; color:${badgeCol}; font-size:10px; font-weight:800; padding:2px 8px; border-radius:6px;">${badgeText}</span>
                         <strong style="font-size:12px; color:#0f172a;">#${shortId}</strong>
                         <span style="font-size:11px; color:#64748b; font-weight:600;">• ${timeStr}</span>
                     </div>
-                    <div style="display:flex; align-items:center; gap:6px;">
+                    <div style="display:flex; align-items:center; gap:7px;">
                         <strong style="font-size:13.5px; color:#0f172a;">₹${ord.totalAmount}</strong>
-                        ${miniAcceptBtn}
+                        ${roundStepBtn}
                     </div>
                 </div>
                 ${itemRows}
@@ -7858,13 +7881,28 @@ window.renderTableDetailCardModal = () => {
         `;
     }).join('');
 
+    const titleText = type === 'takeaway'
+        ? `Takeaway #${(sortedOrders[0].docId || '').slice(-4).toUpperCase()}`
+        : `T-${tableKey.padStart(2, '0')}`;
+
+    const printAction = type === 'takeaway'
+        ? `window.printBill('${sortedOrders[0].docId}')`
+        : `printCombinedTableBill('${tableKey}')`;
+
+    const waAction = type === 'takeaway'
+        ? `sendCashbookReceiptWhatsApp('${sortedOrders[0].docId}')`
+        : `sendTableWhatsAppSummary('${tableKey}')`;
+
+    const settleAction = type === 'takeaway'
+        ? `document.getElementById('qrioTableDetailModal').remove(); openSingleOrderSettleModal('${sortedOrders[0].docId}');`
+        : `document.getElementById('qrioTableDetailModal').remove(); openTableCombinedSettleModal('${tableKey}');`;
+
     modal.innerHTML = `
         <div style="background:#ffffff; width:100%; max-width:460px; max-height:88dvh; border-radius:24px; padding:20px; box-sizing:border-box; display:flex; flex-direction:column; box-shadow:0 24px 60px rgba(15,23,42,0.3);">
-            <!-- Modal Header -->
             <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px; border-bottom:1px solid #f1f5f9; padding-bottom:12px; margin-bottom:12px;">
                 <div>
                     <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                        <h3 style="margin:0; font-size:22px; font-weight:900; color:#0f172a;">T-${tKey.padStart(2, '0')}</h3>
+                        <h3 style="margin:0; font-size:22px; font-weight:900; color:#0f172a;">${titleText}</h3>
                         ${dietBadge}
                         ${unpaidTotal > 0
                             ? `<span style="background:#ef4444; color:#fff; font-size:10px; font-weight:800; padding:3px 8px; border-radius:6px;">UNPAID</span>`
@@ -7877,30 +7915,28 @@ window.renderTableDetailCardModal = () => {
                 </div>
 
                 <div style="display:flex; align-items:center; gap:6px;">
-                    <button type="button" onclick="printCombinedTableBill('${tKey}')" title="Print Bill" style="width:34px; height:34px; border-radius:10px; border:1px solid #e2e8f0; background:#f8fafc; color:#0f172a; cursor:pointer; display:inline-flex; align-items:center; justify-content:center;">
+                    <button type="button" onclick="${printAction}" title="Print Bill" style="width:34px; height:34px; border-radius:10px; border:1px solid #e2e8f0; background:#f8fafc; color:#0f172a; cursor:pointer; display:inline-flex; align-items:center; justify-content:center;">
                         <i class="ph-bold ph-printer" style="font-size:16px;"></i>
                     </button>
-                    <button type="button" onclick="sendTableWhatsAppSummary('${tKey}')" title="Send on WhatsApp" style="width:34px; height:34px; border-radius:10px; border:1px solid #bbf7d0; background:#f0fdf4; color:#16a34a; cursor:pointer; display:inline-flex; align-items:center; justify-content:center;">
+                    <button type="button" onclick="${waAction}" title="Send on WhatsApp" style="width:34px; height:34px; border-radius:10px; border:1px solid #bbf7d0; background:#f0fdf4; color:#16a34a; cursor:pointer; display:inline-flex; align-items:center; justify-content:center;">
                         <i class="ph-fill ph-whatsapp-logo" style="font-size:17px;"></i>
                     </button>
                     <button type="button" onclick="document.getElementById('qrioTableDetailModal').remove()" style="width:34px; height:34px; border-radius:10px; border:1px solid #e2e8f0; background:#ffffff; color:#64748b; font-weight:800; cursor:pointer;">✕</button>
                 </div>
             </div>
 
-            <!-- Scrollable Orders List (New Order Always on Top) -->
             <div style="overflow-y:auto; flex:1; padding-right:2px;">
                 ${orderBlocksHtml}
             </div>
 
-            <!-- Bottom Primary Action Bar -->
             <div style="display:flex; gap:8px; margin-top:12px; padding-top:12px; border-top:1px solid #f1f5f9;">
                 ${newCount > 0 ? `
-                    <button type="button" onclick="acceptAllNewRoundsForTable('${tKey}')" style="flex:1; height:42px; border-radius:12px; border:none; background:#16a34a; color:#ffffff; font-family:'Poppins',sans-serif; font-size:13px; font-weight:800; cursor:pointer;">
+                    <button type="button" onclick="${type === 'takeaway' ? `updateSingleRoundStatus('${sortedOrders[0].docId}', 'Accepted')` : `acceptAllNewRoundsForTable('${tableKey}')`}" style="flex:1; height:42px; border-radius:12px; border:none; background:#16a34a; color:#ffffff; font-family:'Poppins',sans-serif; font-size:13px; font-weight:800; cursor:pointer;">
                         ✓ Accept ${newCount > 1 ? `All (${newCount} New)` : 'New Order'}
                     </button>
                 ` : ''}
                 ${unpaidTotal > 0 ? `
-                    <button type="button" onclick="document.getElementById('qrioTableDetailModal').remove(); openTableCombinedSettleModal('${tKey}');" style="flex:1; height:42px; border-radius:12px; border:none; background:linear-gradient(135deg, #FF6B00, #FF3B30); color:#ffffff; font-family:'Poppins',sans-serif; font-size:13px; font-weight:800; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:6px;">
+                    <button type="button" onclick="${settleAction}" style="flex:1; height:42px; border-radius:12px; border:none; background:linear-gradient(135deg, #FF6B00, #FF3B30); color:#ffffff; font-family:'Poppins',sans-serif; font-size:13px; font-weight:800; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:6px;">
                         <i class="ph-bold ph-receipt"></i> Settle ₹${unpaidTotal}
                     </button>
                 ` : ''}
@@ -7958,7 +7994,6 @@ window.renderMasterTableLiveOrders = () => {
     const grid = getLiveOrdersGridContainer();
     if (!grid || grid.offsetParent === null) return;
 
-    // Prevent cards from stretching vertically to match taller sibling cards!
     grid.style.alignItems = 'start';
 
     const searchInput = document.querySelector('input[placeholder*="Filter Table"], input[placeholder*="Search Table"]');
@@ -7993,6 +8028,20 @@ window.renderMasterTableLiveOrders = () => {
         const txt = (el.innerText || '');
         if (!/takeaway/i.test(txt)) {
             el.remove();
+        } else if (!el.dataset.takeawayClickBound) {
+            el.dataset.takeawayClickBound = 'true';
+            el.style.cursor = 'pointer';
+            el.addEventListener('click', (e) => {
+                if (e.target && typeof e.target.closest === 'function' && e.target.closest('button')) return;
+                const idMatch = (el.innerText || '').match(/#([A-Z0-9]{4})/i);
+                if (idMatch) {
+                    const found = (window.allOrdersMaster || []).find(o =>
+                        (o.orderType || '').toLowerCase() === 'takeaway' &&
+                        (o.docId || '').slice(-4).toUpperCase() === idMatch[1].toUpperCase()
+                    );
+                    if (found) window.openSingleOrderDetailModal(found.docId);
+                }
+            });
         }
     });
 
@@ -8069,7 +8118,6 @@ window.renderMasterTableLiveOrders = () => {
 
     const frag = document.createDocumentFragment();
     masterList.forEach(g => {
-        // Put NEW orders on top, then newest timestamp
         const roundsSorted = [...g.orders].sort((a, b) => {
             const aNew = (a.status || '').toLowerCase() === 'new' ? 1 : 0;
             const bNew = (b.status || '').toLowerCase() === 'new' ? 1 : 0;
@@ -8098,7 +8146,6 @@ window.renderMasterTableLiveOrders = () => {
             else topPillHtml = `<span style="background:#64748b; color:#fff; font-size:10px; font-weight:800; padding:3px 9px; border-radius:999px;">🍽️ SERVED</span>`;
         }
 
-        // Flatten items with newest order first so outer card stays compact (max 3 items)
         const allItemsFlat = [];
         roundsSorted.forEach(ord => {
             const isOrdNew = (ord.status || '').toLowerCase() === 'new';
@@ -8114,8 +8161,9 @@ window.renderMasterTableLiveOrders = () => {
 
         const previewRowsHtml = previewSlice.map(it => `
             <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; padding:3px 0; font-size:12px; color:#1e293b;">
-                <span style="font-weight:700; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
+                <span style="font-weight:700; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; display:inline-flex; align-items:center; gap:5px;">
                     <b>${it.qty} ×</b> ${it.name}${it.variant ? ` (${it.variant})` : ''}
+                    ${isMultiOrder && it.isNewOrderItem ? `<span style="background:#fff7ed; color:#FF6B00; border:1px solid #fed7aa; font-size:9px; font-weight:800; padding:0 5px; border-radius:4px;">NEW</span>` : ''}
                 </span>
                 <strong style="font-size:12px; color:#0f172a; flex-shrink:0;">₹${(Number(it.price) || 0) * (Number(it.qty) || 1)}</strong>
             </div>
@@ -8128,7 +8176,6 @@ window.renderMasterTableLiveOrders = () => {
                </div>`
             : '';
 
-        // Tab-Aware Single Bottom Action Button
         let bottomActionHtml = '';
         if (tabKey === 'unpaid' && g.unpaidTotal > 0) {
             bottomActionHtml = `
@@ -8223,4 +8270,235 @@ window.renderMasterTableLiveOrders = () => {
     });
 
     grid.prepend(frag);
+};
+
+// =======================================================
+// 🧾 TABLE-WISE COMBINED BILL & CASH/UPI SPLIT SETTLEMENT
+// =======================================================
+window.getUnpaidOrdersGroupedByTable = () => {
+    const map = {};
+    (window.allOrdersMaster || []).forEach(o => {
+        if (!o || o.isPaid === true) return;
+        const st = (o.status || '').toLowerCase();
+        if (st === 'cancelled') return;
+        if ((o.orderType || '').toLowerCase() === 'takeaway') return;
+
+        const tKey = normalizeAdminTableKey(o.tableNumber);
+        if (!tKey) return;
+
+        if (!map[tKey]) {
+            map[tKey] = {
+                tableKey: tKey,
+                orders: [],
+                totalDue: 0,
+                subTotal: 0,
+                discountTotal: 0,
+                gstTotal: 0,
+                hasUpiPendingAlert: false
+            };
+        }
+        map[tKey].orders.push(o);
+        map[tKey].totalDue += Number(o.totalAmount) || 0;
+        map[tKey].subTotal += Number(o.subTotal) || Number(o.totalAmount) || 0;
+        map[tKey].discountTotal += Number(o.discountAmount) || 0;
+        map[tKey].gstTotal += Number(o.gstAmount) || 0;
+        if (o.paymentPending === true) map[tKey].hasUpiPendingAlert = true;
+    });
+
+    Object.values(map).forEach(group => {
+        group.orders.sort((a, b) => {
+            const tA = parseOrderDateSafe(a.timestamp)?.getTime() || 0;
+            const tB = parseOrderDateSafe(b.timestamp)?.getTime() || 0;
+            return tA - tB;
+        });
+    });
+
+    return map;
+};
+
+window.activeTableSettleState = {
+    tableKey: '',
+    mode: 'cash',
+    cashAmt: 0,
+    upiAmt: 0
+};
+
+window.openTableCombinedSettleModal = (rawTableKey) => {
+    const tKey = normalizeAdminTableKey(rawTableKey);
+    const grouped = window.getUnpaidOrdersGroupedByTable();
+    const tblData = grouped[tKey];
+
+    if (!tblData || tblData.orders.length === 0) {
+        alert(`Table #${tKey || rawTableKey} par abhi koi unpaid bill pending nahi hai.`);
+        return;
+    }
+
+    window.activeTableSettleState = {
+        tableKey: tKey,
+        mode: tblData.hasUpiPendingAlert ? 'upi' : 'cash',
+        cashAmt: Math.floor(tblData.totalDue / 2),
+        upiAmt: tblData.totalDue - Math.floor(tblData.totalDue / 2)
+    };
+
+    const existing = document.getElementById('qrioTableSettleModal');
+    if (existing) existing.remove();
+
+    const modal = document.createElement('div');
+    modal.id = 'qrioTableSettleModal';
+    modal.style.cssText = 'position:fixed; inset:0; background:rgba(15,23,42,0.58); backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px); z-index:999998; display:flex; align-items:center; justify-content:center; padding:16px; box-sizing:border-box; font-family:"Poppins",sans-serif;';
+    modal.onclick = (e) => { if (e.target === modal) modal.remove(); };
+
+    document.body.appendChild(modal);
+    window.renderTableSettleModalContent();
+};
+
+window.setTableSettleMode = (mode) => {
+    window.activeTableSettleState.mode = mode;
+    window.renderTableSettleModalContent();
+};
+
+window.onTableSplitInputChange = (changedField, rawVal) => {
+    const tKey = window.activeTableSettleState.tableKey;
+    const tblData = window.getUnpaidOrdersGroupedByTable()[tKey];
+    if (!tblData) return;
+
+    const total = tblData.totalDue;
+    let val = Math.max(0, Math.min(total, Math.round(Number(rawVal) || 0)));
+
+    if (changedField === 'cash') {
+        window.activeTableSettleState.cashAmt = val;
+        window.activeTableSettleState.upiAmt = Math.max(0, total - val);
+        const upiInp = document.getElementById('qrioSplitUpiInput');
+        if (upiInp) upiInp.value = window.activeTableSettleState.upiAmt;
+    } else {
+        window.activeTableSettleState.upiAmt = val;
+        window.activeTableSettleState.cashAmt = Math.max(0, total - val);
+        const cashInp = document.getElementById('qrioSplitCashInput');
+        if (cashInp) cashInp.value = window.activeTableSettleState.cashAmt;
+    }
+
+    const summaryEl = document.getElementById('qrioSplitLiveCheck');
+    if (summaryEl) {
+        summaryEl.innerHTML = `Cash: <strong>₹${window.activeTableSettleState.cashAmt}</strong> + UPI: <strong>₹${window.activeTableSettleState.upiAmt}</strong> = <strong>₹${total}</strong>`;
+    }
+};
+
+window.renderTableSettleModalContent = () => {
+    const modal = document.getElementById('qrioTableSettleModal');
+    if (!modal) return;
+
+    const { tableKey, mode, cashAmt, upiAmt } = window.activeTableSettleState;
+    const tblData = window.getUnpaidOrdersGroupedByTable()[tableKey];
+    if (!tblData) {
+        modal.remove();
+        return;
+    }
+
+    const ordersHtml = tblData.orders.map((ord, idx) => {
+        const shortId = (ord.docId || '').slice(-4).toUpperCase();
+        const timeStr = formatShortDateTime(parseOrderDateSafe(ord.timestamp));
+        const pendingBadge = ord.paymentPending === true
+            ? `<span style="background:#fef3c7; color:#b45309; font-size:10px; font-weight:800; padding:2px 7px; border-radius:6px;">UPI Verification Sent</span>`
+            : '';
+        const itemsLines = (ord.items || []).map((it, itemIdx) =>
+            `<div style="display:flex; justify-content:space-between; align-items:center; gap:6px; font-size:12px; color:#334155; padding:5px 0;">
+                <span><b>${it.qty}×</b> ${it.name} ${it.variant || ''}</span>
+                <div style="display:flex; align-items:center; gap:7px;">
+                    <span style="font-weight:700;">₹${(Number(it.price) || 0) * (Number(it.qty) || 1)}</span>
+                    <button type="button" onclick="openCancelSingleItemModal('${ord.docId}', ${itemIdx})" title="Cancel dish from bill" style="background:#ffffff; color:#dc2626; border:1px solid #e2e8f0; border-radius:8px; padding:3px 9px; font-family:'Poppins',sans-serif; font-size:10.5px; font-weight:800; cursor:pointer; display:inline-flex; align-items:center; gap:3px; box-shadow:0 1px 3px rgba(15,23,42,0.06);">✕ Cancel</button>
+                </div>
+            </div>`
+        ).join('');
+
+        return `
+            <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:14px; padding:11px 13px; margin-bottom:9px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; border-bottom:1px dashed #cbd5e1; padding-bottom:6px; margin-bottom:6px;">
+                    <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                        <span style="background:#0f172a; color:#fff; font-size:10px; font-weight:800; padding:2px 7px; border-radius:6px;">${tblData.orders.length > 1 ? `Round ${idx + 1} • ` : ''}#${shortId}</span>
+                        <span style="font-size:11px; color:#64748b; font-weight:600;">${timeStr}</span>
+                        ${pendingBadge}
+                    </div>
+                    <strong style="font-size:13px; color:#0f172a;">₹${ord.totalAmount}</strong>
+                </div>
+                ${itemsLines}
+            </div>`;
+    }).join('');
+
+    const tabBtn = (id, icon, label) => {
+        const active = mode === id;
+        return `<button type="button" onclick="setTableSettleMode('${id}')" style="flex:1; padding:10px 8px; border-radius:12px; border:${active ? '1.5px solid #FF6B00' : '1px solid #e2e8f0'}; background:${active ? '#fff7ed' : '#ffffff'}; color:${active ? '#FF6B00' : '#475569'}; font-family:'Poppins',sans-serif; font-size:12px; font-weight:800; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:5px;">
+            <i class="ph-fill ${icon}" style="font-size:15px;"></i> ${label}
+        </button>`;
+    };
+
+    let paymentBodyHtml = '';
+    if (mode === 'cash') {
+        paymentBodyHtml = `
+            <button type="button" id="btnConfirmTableSettle" onclick="confirmSettleCombinedTable()" style="width:100%; background:linear-gradient(135deg, #16a34a, #15803d); color:#ffffff; border:none; padding:14px; border-radius:14px; font-family:'Poppins',sans-serif; font-size:14px; font-weight:800; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:8px; box-shadow:0 8px 20px rgba(22,163,74,0.28);">
+                <i class="ph-bold ph-money" style="font-size:19px;"></i> Settle Full ₹${tblData.totalDue} via Cash
+            </button>`;
+    } else if (mode === 'upi') {
+        paymentBodyHtml = `
+            <button type="button" id="btnConfirmTableSettle" onclick="confirmSettleCombinedTable()" style="width:100%; background:linear-gradient(135deg, #2563eb, #1d4ed8); color:#ffffff; border:none; padding:14px; border-radius:14px; font-family:'Poppins',sans-serif; font-size:14px; font-weight:800; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:8px; box-shadow:0 8px 20px rgba(37,99,235,0.28);">
+                <i class="ph-bold ph-qr-code" style="font-size:19px;"></i> Settle Full ₹${tblData.totalDue} via UPI
+            </button>`;
+    } else {
+        paymentBodyHtml = `
+            <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:14px; padding:12px; margin-bottom:10px;">
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:8px;">
+                    <div>
+                        <label style="display:block; font-size:11px; font-weight:800; color:#15803d; margin-bottom:4px;">💵 Cash Received (₹)</label>
+                        <input type="number" id="qrioSplitCashInput" value="${cashAmt}" min="0" max="${tblData.totalDue}" oninput="onTableSplitInputChange('cash', this.value)" style="width:100%; box-sizing:border-box; padding:10px; border-radius:10px; border:1.5px solid #bbf7d0; background:#ffffff; font-family:'Poppins',sans-serif; font-size:15px; font-weight:800; color:#0f172a; outline:none;">
+                    </div>
+                    <div>
+                        <label style="display:block; font-size:11px; font-weight:800; color:#1d4ed8; margin-bottom:4px;">📲 UPI Received (₹)</label>
+                        <input type="number" id="qrioSplitUpiInput" value="${upiAmt}" min="0" max="${tblData.totalDue}" oninput="onTableSplitInputChange('upi', this.value)" style="width:100%; box-sizing:border-box; padding:10px; border-radius:10px; border:1.5px solid #bfdbfe; background:#ffffff; font-family:'Poppins',sans-serif; font-size:15px; font-weight:800; color:#0f172a; outline:none;">
+                    </div>
+                </div>
+                <div id="qrioSplitLiveCheck" style="text-align:center; font-size:11.5px; color:#475569; font-weight:600;">
+                    Cash: <strong>₹${cashAmt}</strong> + UPI: <strong>₹${upiAmt}</strong> = <strong>₹${tblData.totalDue}</strong>
+                </div>
+            </div>
+            <button type="button" id="btnConfirmTableSettle" onclick="confirmSettleCombinedTable()" style="width:100%; background:linear-gradient(135deg, #FF6B00, #FF3B30); color:#ffffff; border:none; padding:14px; border-radius:14px; font-family:'Poppins',sans-serif; font-size:14px; font-weight:800; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:8px; box-shadow:0 8px 20px rgba(255,107,0,0.28);">
+                <i class="ph-bold ph-arrows-split" style="font-size:19px;"></i> Confirm Split Settlement (₹${tblData.totalDue})
+            </button>`;
+    }
+
+    modal.innerHTML = `
+        <div style="background:#ffffff; width:100%; max-width:440px; max-height:90dvh; border-radius:24px; padding:20px; box-sizing:border-box; display:flex; flex-direction:column; box-shadow:0 24px 60px rgba(15,23,42,0.28);">
+            <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #f1f5f9; padding-bottom:12px; margin-bottom:12px;">
+                <div>
+                    <span style="background:#fff7ed; color:#FF6B00; font-size:10.5px; font-weight:800; padding:3px 9px; border-radius:20px;">${tblData.orders.length > 1 ? 'COMBINED TABLE BILL' : 'TABLE BILL'}</span>
+                    <h3 style="margin:5px 0 0 0; font-size:18px; font-weight:800; color:#0f172a;">Table #${tableKey} • ${tblData.orders.length} ${tblData.orders.length === 1 ? 'Order' : 'Orders'}</h3>
+                </div>
+                <div style="display:flex; align-items:center; gap:7px;">
+                    <button type="button" onclick="printCombinedTableBill('${tableKey}')" title="Print Bill" style="background:#f8fafc; color:#0f172a; border:1px solid #e2e8f0; padding:8px 11px; border-radius:10px; font-family:'Poppins',sans-serif; font-size:11.5px; font-weight:800; cursor:pointer; display:inline-flex; align-items:center; gap:5px;">
+                        <i class="ph-bold ph-printer" style="font-size:15px;"></i> Bill
+                    </button>
+                    <button type="button" onclick="document.getElementById('qrioTableSettleModal').remove()" style="width:34px; height:34px; border-radius:10px; border:1px solid #e2e8f0; background:#ffffff; color:#64748b; font-size:16px; font-weight:800; cursor:pointer;">✕</button>
+                </div>
+            </div>
+
+            <div style="overflow-y:auto; flex:1; padding-right:2px; margin-bottom:12px;">
+                ${ordersHtml}
+            </div>
+
+            <div style="background:#fff7ed; border:1px solid #fed7aa; border-radius:14px; padding:11px 14px; margin-bottom:12px;">
+                ${tblData.discountTotal > 0 ? `<div style="display:flex; justify-content:space-between; font-size:11.5px; color:#15803d; font-weight:700; margin-bottom:3px;"><span>Discount Applied</span><span>− ₹${tblData.discountTotal}</span></div>` : ''}
+                ${tblData.gstTotal > 0 ? `<div style="display:flex; justify-content:space-between; font-size:11.5px; color:#7c2d12; font-weight:600; margin-bottom:4px;"><span>Included GST</span><span>₹${tblData.gstTotal}</span></div>` : ''}
+                <div style="display:flex; justify-content:space-between; align-items:center;">
+                    <span style="font-size:13px; font-weight:800; color:#1e293b;">Grand Payable Total</span>
+                    <strong style="font-size:22px; font-weight:900; color:#FF6B00;">₹${tblData.totalDue}</strong>
+                </div>
+            </div>
+
+            <div style="display:flex; gap:7px; margin-bottom:11px;">
+                ${tabBtn('cash', 'ph-money', 'Full Cash')}
+                ${tabBtn('upi', 'ph-qr-code', 'Full UPI')}
+                ${tabBtn('split', 'ph-arrows-split', 'Split Cash+UPI')}
+            </div>
+
+            ${paymentBodyHtml}
+        </div>
+    `;
 };
