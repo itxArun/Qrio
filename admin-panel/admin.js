@@ -8502,3 +8502,248 @@ window.renderTableSettleModalContent = () => {
         </div>
     `;
 };
+
+// =======================================================
+// 🔔 1. STRICT NEW-ORDER-ONLY BELL (NO SOUND ON REFRESH)
+// =======================================================
+(function initStrictOrderBell() {
+    if (window._qrioBellInit) return;
+    window._qrioBellInit = true;
+
+    const seenIds = new Set();
+    let initialLoaded = false;
+    let audioCtx = null;
+
+    function playBellChime() {
+        const audioEl = document.getElementById('bellSound') || document.getElementById('orderSound') || document.querySelector('audio');
+        if (audioEl && audioEl.src) {
+            audioEl.currentTime = 0;
+            audioEl.play().catch(() => {});
+            return;
+        }
+        try {
+            const Ctx = window.AudioContext || window.webkitAudioContext;
+            if (!Ctx) return;
+            if (!audioCtx) audioCtx = new Ctx();
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            const now = audioCtx.currentTime;
+            [880, 1174.66, 1318.51].forEach((freq, i) => {
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(freq, now + i * 0.14);
+                gain.gain.setValueAtTime(0.001, now + i * 0.14);
+                gain.gain.exponentialRampToValueAtTime(0.3, now + i * 0.14 + 0.03);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.14 + 0.52);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start(now + i * 0.14);
+                osc.stop(now + i * 0.14 + 0.55);
+            });
+        } catch (e) {}
+    }
+
+    ['click', 'touchstart'].forEach(ev => {
+        document.addEventListener(ev, () => {
+            if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+        }, { passive: true });
+    });
+
+    setInterval(() => {
+        const list = Array.isArray(window.allOrdersMaster) ? window.allOrdersMaster : [];
+        if (!initialLoaded) {
+            if (list.length === 0) return;
+            list.forEach(o => { if (o?.docId) seenIds.add(o.docId); });
+            initialLoaded = true;
+            return;
+        }
+        let ringNow = false;
+        list.forEach(o => {
+            if (o?.docId && !seenIds.has(o.docId)) {
+                seenIds.add(o.docId);
+                if ((o.status || '').toLowerCase() === 'new') ringNow = true;
+            }
+        });
+        if (ringNow) playBellChime();
+    }, 1000);
+})();
+
+// =======================================================
+// ❌ 2. CARD CLICK FULL POPUP + WHITE CANCEL DISH BUTTON
+// =======================================================
+window.openSingleDishCancelConfirm = (orderId, itemIndex) => {
+    const ord = (window.allOrdersMaster || []).find(o => o.docId === orderId);
+    const item = ord?.items?.[itemIndex];
+    if (!ord || !item) return;
+
+    const maxQty = Number(item.qty) || 1;
+    let cancelQty = maxQty;
+    let reason = 'Out of Stock';
+
+    const oldModal = document.getElementById('qrioDishCancelModal');
+    if (oldModal) oldModal.remove();
+
+    const box = document.createElement('div');
+    box.id = 'qrioDishCancelModal';
+    box.style.cssText = 'position:fixed; inset:0; background:rgba(15,23,42,0.62); backdrop-filter:blur(5px); z-index:9999999; display:flex; align-items:center; justify-content:center; padding:16px; font-family:"Poppins",sans-serif;';
+    box.onclick = (e) => { if (e.target === box) box.remove(); };
+
+    const draw = () => {
+        const minusAmt = (Number(item.price) || 0) * cancelQty;
+        box.innerHTML = `
+            <div style="background:#fff; width:100%; max-width:370px; border-radius:22px; padding:20px; box-shadow:0 20px 50px rgba(0,0,0,0.28);">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                    <span style="background:#fee2e2; color:#dc2626; font-size:10.5px; font-weight:800; padding:3px 9px; border-radius:20px;">CANCEL DISH</span>
+                    <button type="button" id="qrioCloseDishCancel" style="width:30px; height:30px; border-radius:8px; border:1px solid #e2e8f0; background:#fff; font-weight:800; cursor:pointer;">✕</button>
+                </div>
+                <h3 style="margin:0 0 4px 0; font-size:17px; font-weight:800; color:#0f172a;">${item.name} ${item.variant || ''}</h3>
+                <div style="font-size:12px; color:#64748b; margin-bottom:12px;">Order #${orderId.slice(-4).toUpperCase()} • Minus: <strong style="color:#dc2626;">₹${minusAmt}</strong></div>
+
+                ${maxQty > 1 ? `
+                    <div style="display:flex; justify-content:space-between; align-items:center; background:#f8fafc; border:1px solid #e2e8f0; border-radius:12px; padding:8px 12px; margin-bottom:12px;">
+                        <span style="font-size:12px; font-weight:700;">Cancel Qty (of ${maxQty})</span>
+                        <div style="display:flex; align-items:center; gap:10px;">
+                            <button type="button" id="qrioQtyMinus" style="width:28px; height:28px; border-radius:7px; border:1px solid #cbd5e1; background:#fff; font-weight:900; cursor:pointer;">−</button>
+                            <strong>${cancelQty}</strong>
+                            <button type="button" id="qrioQtyPlus" style="width:28px; height:28px; border-radius:7px; border:1px solid #cbd5e1; background:#fff; font-weight:900; cursor:pointer;">+</button>
+                        </div>
+                    </div>` : ''}
+
+                <div style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:14px;">
+                    ${['Out of Stock', 'Kitchen Busy', 'Customer Request'].map(r => `
+                        <button type="button" data-rsn="${r}" class="qrio-rsn-btn" style="padding:6px 10px; border-radius:9px; border:${reason === r ? '1.5px solid #dc2626' : '1px solid #e2e8f0'}; background:${reason === r ? '#fef2f2' : '#fff'}; color:${reason === r ? '#dc2626' : '#475569'}; font-size:11px; font-weight:700; cursor:pointer;">${r}</button>
+                    `).join('')}
+                </div>
+
+                <button type="button" id="qrioDoDishCancel" style="width:100%; background:#dc2626; color:#fff; border:none; padding:12px; border-radius:12px; font-size:13px; font-weight:800; cursor:pointer;">
+                    Confirm Cancel (${cancelQty}× ${item.name})
+                </button>
+            </div>`;
+
+        box.querySelector('#qrioCloseDishCancel').onclick = () => box.remove();
+        if (box.querySelector('#qrioQtyMinus')) box.querySelector('#qrioQtyMinus').onclick = () => { cancelQty = Math.max(1, cancelQty - 1); draw(); };
+        if (box.querySelector('#qrioQtyPlus')) box.querySelector('#qrioQtyPlus').onclick = () => { cancelQty = Math.min(maxQty, cancelQty + 1); draw(); };
+        box.querySelectorAll('.qrio-rsn-btn').forEach(b => { b.onclick = () => { reason = b.dataset.rsn; draw(); }; });
+
+        box.querySelector('#qrioDoDishCancel').onclick = async (e) => {
+            e.target.disabled = true;
+            e.target.innerText = 'Updating Bill...';
+            try {
+                const updatedItems = ord.items.map(x => ({ ...x }));
+                const log = Array.isArray(ord.cancelledItems) ? [...ord.cancelledItems] : [];
+                log.push({ name: item.name, variant: item.variant || '', qty: cancelQty, price: Number(item.price) || 0, reason, cancelledAt: new Date().toISOString() });
+
+                if (maxQty - cancelQty <= 0) updatedItems.splice(itemIndex, 1);
+                else updatedItems[itemIndex].qty = maxQty - cancelQty;
+
+                const oldSub = Number(ord.subTotal) || ord.items.reduce((s, it) => s + ((Number(it.price) || 0) * (Number(it.qty) || 1)), 0);
+                const oldDisc = Number(ord.discountAmount) || 0;
+                const oldGst = Number(ord.gstAmount) || 0;
+                const gstRate = (oldSub - oldDisc) > 0 ? (oldGst / (oldSub - oldDisc)) : 0;
+                const newSub = updatedItems.reduce((s, it) => s + ((Number(it.price) || 0) * (Number(it.qty) || 1)), 0);
+
+                const payload = updatedItems.length === 0
+                    ? { items: [], cancelledItems: log, subTotal: 0, discountAmount: 0, gstAmount: 0, totalAmount: 0, status: 'Cancelled' }
+                    : (() => {
+                        const newDisc = oldSub > 0 ? Math.min(newSub, Math.round((oldDisc / oldSub) * newSub)) : 0;
+                        const newGst = Math.round(Math.max(0, newSub - newDisc) * gstRate);
+                        return { items: updatedItems, cancelledItems: log, subTotal: newSub, discountAmount: newDisc, gstAmount: newGst, totalAmount: Math.max(0, newSub - newDisc) + newGst };
+                    })();
+
+                await updateDoc(doc(db, "orders", orderId), payload);
+                box.remove();
+                if (typeof window.showToast === 'function') window.showToast(`${cancelQty}× ${item.name} cancelled! ✅`);
+                setTimeout(() => { if (window._activePopupOrderId) window.openOrderFullCardPopup(window._activePopupOrderId); }, 150);
+            } catch (err) {
+                alert('Cancel failed! Internet check karein.');
+                e.target.disabled = false;
+            }
+        };
+    };
+
+    document.body.appendChild(box);
+    draw();
+};
+
+window.openOrderFullCardPopup = (orderId) => {
+    const clickedOrd = (window.allOrdersMaster || []).find(o => o.docId === orderId);
+    if (!clickedOrd) return;
+    window._activePopupOrderId = orderId;
+
+    const tbl = String(clickedOrd.tableNumber || '').trim();
+    const isDineIn = tbl && tbl.toLowerCase() !== 'n/a' && (clickedOrd.orderType || '').toLowerCase() !== 'takeaway';
+
+    // Show all active orders of same table (with NEW ORDER on top), or just this takeaway order
+    const relatedOrders = isDineIn
+        ? (window.allOrdersMaster || []).filter(o =>
+            String(o.tableNumber || '').trim() === tbl &&
+            (o.status || '').toLowerCase() !== 'cancelled' &&
+            !((['served', 'completed'].includes((o.status || '').toLowerCase())) && o.isPaid === true)
+          )
+        : [clickedOrd];
+
+    relatedOrders.sort((a, b) => {
+        const aNew = (a.status || '').toLowerCase() === 'new' ? 1 : 0;
+        const bNew = (b.status || '').toLowerCase() === 'new' ? 1 : 0;
+        return bNew - aNew;
+    });
+
+    const existing = document.getElementById('qrioOrderFullPopup');
+    if (existing) existing.remove();
+
+    const modal = document.createElement('div');
+    modal.id = 'qrioOrderFullPopup';
+    modal.style.cssText = 'position:fixed; inset:0; background:rgba(15,23,42,0.58); backdrop-filter:blur(6px); z-index:999998; display:flex; align-items:center; justify-content:center; padding:16px; font-family:"Poppins",sans-serif;';
+    modal.onclick = (e) => { if (e.target === modal) modal.remove(); };
+
+    const totalAll = relatedOrders.reduce((s, o) => s + (Number(o.totalAmount) || 0), 0);
+
+    const blocksHtml = relatedOrders.map(ord => {
+        const st = (ord.status || 'New').toLowerCase();
+        const isNew = st === 'new';
+        const itemsHtml = (ord.items || []).map((it, idx) => `
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:7px 0; border-bottom:1px dashed #e2e8f0; font-size:13px;">
+                <span style="font-weight:700; color:#1e293b;"><b>${it.qty}×</b> ${it.name} ${it.variant ? `(${it.variant})` : ''}</span>
+                <div style="display:flex; align-items:center; gap:8px; flex-shrink:0;">
+                    <strong style="color:#0f172a;">₹${(Number(it.price) || 0) * (Number(it.qty) || 1)}</strong>
+                    ${ord.isPaid !== true ? `
+                        <button type="button" onclick="openSingleDishCancelConfirm('${ord.docId}', ${idx})" style="background:#ffffff; color:#dc2626; border:1.5px solid #fca5a5; border-radius:8px; padding:3px 10px; font-family:'Poppins',sans-serif; font-size:11px; font-weight:800; cursor:pointer; box-shadow:0 1px 4px rgba(0,0,0,0.06);">✕ Cancel</button>
+                    ` : ''}
+                </div>
+            </div>`).join('');
+
+        return `
+            <div style="background:${isNew ? '#fff7ed' : '#f8fafc'}; border:1.5px solid ${isNew ? '#fdba74' : '#e2e8f0'}; border-radius:16px; padding:12px 14px; margin-bottom:10px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                    <span style="background:${isNew ? '#FF6B00' : '#334155'}; color:#fff; font-size:10px; font-weight:800; padding:2px 8px; border-radius:6px;">${isNew ? '🔔 NEW ORDER' : st.toUpperCase()} • #${ord.docId.slice(-4).toUpperCase()}</span>
+                    <strong style="font-size:13.5px; color:#0f172a;">₹${ord.totalAmount}</strong>
+                </div>
+                ${itemsHtml}
+            </div>`;
+    }).join('');
+
+    modal.innerHTML = `
+        <div style="background:#ffffff; width:100%; max-width:440px; max-height:86dvh; border-radius:24px; padding:20px; display:flex; flex-direction:column; box-shadow:0 24px 60px rgba(15,23,42,0.28);">
+            <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #f1f5f9; padding-bottom:12px; margin-bottom:12px;">
+                <div>
+                    <h3 style="margin:0; font-size:20px; font-weight:900; color:#0f172a;">${isDineIn ? `Table #${tbl}` : `Takeaway #${clickedOrd.docId.slice(-4).toUpperCase()}`}</h3>
+                    <span style="font-size:12px; font-weight:700; color:#64748b;">${relatedOrders.length} ${relatedOrders.length === 1 ? 'Order' : 'Orders'} • Total: <strong style="color:#FF6B00;">₹${totalAll}</strong></span>
+                </div>
+                <button type="button" onclick="document.getElementById('qrioOrderFullPopup').remove()" style="width:34px; height:34px; border-radius:10px; border:1px solid #e2e8f0; background:#fff; color:#64748b; font-weight:800; cursor:pointer;">✕</button>
+            </div>
+            <div style="overflow-y:auto; flex:1;">${blocksHtml}</div>
+        </div>`;
+    document.body.appendChild(modal);
+};
+
+// Tap anywhere on a native order card (outside buttons) to open the full card popup
+document.addEventListener('click', (e) => {
+    if (e.target && typeof e.target.closest === 'function' && e.target.closest('button, a, input, #qrioOrderFullPopup, #qrioDishCancelModal')) return;
+    const card = e.target?.closest?.('div');
+    if (!card) return;
+    const match = (card.innerText || '').match(/Order\s*#([A-Z0-9]{4})/i);
+    if (!match) return;
+    const suffix = match[1].toUpperCase();
+    const found = (window.allOrdersMaster || []).find(o => (o.docId || '').slice(-4).toUpperCase() === suffix);
+    if (found) window.openOrderFullCardPopup(found.docId);
+});
