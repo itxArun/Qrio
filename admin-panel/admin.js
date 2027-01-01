@@ -608,12 +608,20 @@ window.initAdminData = function() {
                 topBadge: `<span style="background:#16a34a; color:#ffffff; padding:4px 11px; border-radius:20px; font-size:10.5px; font-weight:800; display:inline-flex; align-items:center; gap:5px; letter-spacing:0.3px;"><i class="ph-fill ph-check-circle"></i> READY TO SERVE</span>`
             };
         }
-        if (st === 'accepted' || st === 'preparing') {
+        if (st === 'accepted') {
+            return {
+                bg: 'linear-gradient(180deg, #dbeafe 0%, #eff6ff 28%, #ffffff 65%)',
+                border: '#3b82f6',
+                accent: '#2563eb',
+                topBadge: `<span style="background:#2563eb; color:#ffffff; padding:4px 11px; border-radius:20px; font-size:10.5px; font-weight:800; display:inline-flex; align-items:center; gap:5px; letter-spacing:0.3px;"><i class="ph-fill ph-check-circle"></i> ACCEPTED</span>`
+            };
+        }
+        if (st === 'preparing') {
             return {
                 bg: 'linear-gradient(180deg, #ede9fe 0%, #f5f3ff 28%, #ffffff 65%)',
                 border: '#8b5cf6',
                 accent: '#7c3aed',
-                topBadge: `<span style="background:#7c3aed; color:#ffffff; padding:4px 11px; border-radius:20px; font-size:10.5px; font-weight:800; display:inline-flex; align-items:center; gap:5px; letter-spacing:0.3px;"><i class="ph-fill ph-fork-knife"></i> IN KITCHEN</span>`
+                topBadge: `<span style="background:#7c3aed; color:#ffffff; padding:4px 11px; border-radius:20px; font-size:10.5px; font-weight:800; display:inline-flex; align-items:center; gap:5px; letter-spacing:0.3px;"><i class="ph-fill ph-fork-knife"></i> COOKING</span>`
             };
         }
         if (st === 'served' || st === 'completed') {
@@ -7693,47 +7701,39 @@ window.openOrderFullCardPopup = (orderId) => {
         const isNew = st === 'new';
         const isServed = st === 'served' || st === 'completed';
         const isReady = st === 'ready';
-        const isCooking = st === 'accepted' || st === 'preparing';
+        const isPreparing = st === 'preparing';
+        const isAccepted = st === 'accepted';
         const timeStr = formatShortDateTime(parseOrderDateSafe(ord.timestamp));
 
-        // Status-aware card styling (Delivered/Served = Green!)
-        let cardBg = '#f8fafc', cardBorder = '#e2e8f0', badgeBg = '#334155', badgeText = st.toUpperCase(), dividerCol = '#e2e8f0';
+        // Distinct color theme per stage for both round box & food name pill
+        let cardBg = '#fff7ed', cardBorder = '#fdba74', badgeBg = '#FF6B00', badgeText = '🔔 NEW ORDER', dividerCol = '#fed7aa';
+        let foodBg = '#ffedd5', foodText = '#9a3412', foodBorder = '#fdba74';
         let quickStepHtml = '';
 
         if (isServed) {
-            cardBg = '#dcfce7';
-            cardBorder = '#4ade80';
-            badgeBg = '#16a34a';
-            badgeText = '✅ SERVED';
-            dividerCol = '#86efac';
+            cardBg = '#dcfce7'; cardBorder = '#4ade80'; badgeBg = '#16a34a'; badgeText = '✅ SERVED'; dividerCol = '#86efac';
+            foodBg = '#bbf7d0'; foodText = '#14532d'; foodBorder = '#4ade80';
         } else if (isReady) {
-            cardBg = '#ecfdf5';
-            cardBorder = '#34d399';
-            badgeBg = '#059669';
-            badgeText = '🍽️ READY';
-            dividerCol = '#a7f3d0';
+            cardBg = '#ecfdf5'; cardBorder = '#34d399'; badgeBg = '#059669'; badgeText = '🍽️ READY'; dividerCol = '#a7f3d0';
+            foodBg = '#d1fae5'; foodText = '#065f46'; foodBorder = '#6ee7b7';
             quickStepHtml = `<button type="button" onclick="quickStepRoundFromPopup('${ord.docId}', 'Served')" style="background:#16a34a; color:#fff; border:none; padding:3px 9px; border-radius:7px; font-family:'Poppins',sans-serif; font-size:10.5px; font-weight:800; cursor:pointer;">✓ Mark Served</button>`;
-        } else if (isCooking) {
-            cardBg = '#f5f3ff';
-            cardBorder = '#c4b5fd';
-            badgeBg = '#7c3aed';
-            badgeText = st === 'preparing' ? '🍳 PREPARING' : '🍳 ACCEPTED';
-            dividerCol = '#ddd6fe';
-            const nextSt = st === 'accepted' ? 'Preparing' : 'Ready';
-            const nextLbl = st === 'accepted' ? '🔥 Cook' : '✓ Ready';
-            quickStepHtml = `<button type="button" onclick="quickStepRoundFromPopup('${ord.docId}', '${nextSt}')" style="background:#7c3aed; color:#fff; border:none; padding:3px 9px; border-radius:7px; font-family:'Poppins',sans-serif; font-size:10.5px; font-weight:800; cursor:pointer;">${nextLbl}</button>`;
+        } else if (isPreparing) {
+            cardBg = '#f5f3ff'; cardBorder = '#c4b5fd'; badgeBg = '#7c3aed'; badgeText = '🍳 PREPARING'; dividerCol = '#ddd6fe';
+            foodBg = '#ede9fe'; foodText = '#5b21b6'; foodBorder = '#c4b5fd';
+            quickStepHtml = `<button type="button" onclick="quickStepRoundFromPopup('${ord.docId}', 'Ready')" style="background:#7c3aed; color:#fff; border:none; padding:3px 9px; border-radius:7px; font-family:'Poppins',sans-serif; font-size:10.5px; font-weight:800; cursor:pointer;">✓ Ready</button>`;
+        } else if (isAccepted) {
+            cardBg = '#eff6ff'; cardBorder = '#93c5fd'; badgeBg = '#2563eb'; badgeText = '📋 ACCEPTED'; dividerCol = '#bfdbfe';
+            foodBg = '#dbeafe'; foodText = '#1e40af'; foodBorder = '#93c5fd';
+            quickStepHtml = `<button type="button" onclick="quickStepRoundFromPopup('${ord.docId}', 'Preparing')" style="background:#2563eb; color:#fff; border:none; padding:3px 9px; border-radius:7px; font-family:'Poppins',sans-serif; font-size:10.5px; font-weight:800; cursor:pointer;">🔥 Cook</button>`;
         } else if (isNew) {
-            cardBg = '#fff7ed';
-            cardBorder = '#fdba74';
-            badgeBg = '#FF6B00';
-            badgeText = '🔔 NEW ORDER';
-            dividerCol = '#fed7aa';
             quickStepHtml = `<button type="button" onclick="quickStepRoundFromPopup('${ord.docId}', 'Accepted')" style="background:#16a34a; color:#fff; border:none; padding:3px 9px; border-radius:7px; font-family:'Poppins',sans-serif; font-size:10.5px; font-weight:800; cursor:pointer;">✓ Accept</button>`;
         }
 
         const itemsHtml = (ord.items || []).map((it, idx) => `
-            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:7px 0; border-bottom:1px dashed ${dividerCol}; font-size:13px;">
-                <span style="font-weight:700; color:#0f172a;"><b>${it.qty}×</b> ${it.name} ${it.variant ? `(${it.variant})` : ''}</span>
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:6px 0; border-bottom:1px dashed ${dividerCol}; font-size:13px;">
+                <span style="background:${foodBg}; color:${foodText}; border:1px solid ${foodBorder}; padding:4px 10px; border-radius:9px; font-weight:800; display:inline-flex; align-items:center; gap:5px; line-height:1.25;">
+                    <b>${it.qty}×</b> ${it.name} ${it.variant ? `<span style="opacity:0.8; font-weight:700;">(${it.variant})</span>` : ''}
+                </span>
                 <div style="display:flex; align-items:center; gap:8px; flex-shrink:0;">
                     <strong style="color:#0f172a;">₹${(Number(it.price) || 0) * (Number(it.qty) || 1)}</strong>
                     ${ord.isPaid !== true ? `
