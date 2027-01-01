@@ -6583,7 +6583,7 @@ setInterval(normalizeDashboardTimeTextNodes, 500);
 
     const seenOrderIds = new Set();
     let baselineCaptured = false;
-    let bootAtMs = Date.now();
+    const bootAtMs = Date.now();
     let audioCtx = null;
 
     function getBellAudioEl() {
@@ -6601,7 +6601,6 @@ setInterval(normalizeDashboardTimeTextNodes, 500);
             if (audioCtx.state === 'suspended') audioCtx.resume();
 
             const now = audioCtx.currentTime;
-            // Pleasant 2-round restaurant order chime (A5-D6-E6-A6)
             const notes = [880, 1174.66, 1318.51, 1760, 1318.51, 1760];
             notes.forEach((freq, idx) => {
                 const start = now + idx * 0.13;
@@ -6678,11 +6677,10 @@ setInterval(normalizeDashboardTimeTextNodes, 500);
         }
     });
 
-    setInterval(() => {
+    window.checkNewOrderBellNow = function() {
         const list = Array.isArray(window.allOrdersMaster) ? window.allOrdersMaster : null;
         if (!list) return;
 
-        // Wait up to 2.5s for initial Firestore snapshot, then arm bell even if 0 orders existed
         if (!baselineCaptured) {
             if (list.length === 0 && (Date.now() - bootAtMs) < 2500) return;
             list.forEach(o => { if (o && o.docId) seenOrderIds.add(o.docId); });
@@ -6709,10 +6707,13 @@ setInterval(normalizeDashboardTimeTextNodes, 500);
                 window.refreshOpenOrderPopupIfNeeded(true);
             }
         }
-    }, 600);
+    };
+
+    setInterval(window.checkNewOrderBellNow, 600);
 })();
+
 // =======================================================
-// 💰 2. NATIVE DAILY CASHBOOK & PAYMENT HISTORY (ALL-IN-ONE)
+// 💰 2. SHARED HELPERS & DAILY CASHBOOK (COMBINED BATCHES)
 // =======================================================
 window.cashbookState = {
     datePreset: 'today',
@@ -6752,6 +6753,26 @@ function isDifferentCalendarDay(d1, d2) {
     return d1.getFullYear() !== d2.getFullYear() ||
            d1.getMonth() !== d2.getMonth() ||
            d1.getDate() !== d2.getDate();
+}
+
+function mergeOrderItemsList(ordersArr) {
+    const map = {};
+    (ordersArr || []).forEach(ord => {
+        (ord.items || []).forEach(it => {
+            const cleanVar = (it.variant || '').replace(/^\(|\)$/g, '').trim();
+            const key = `${(it.name || '').trim().toLowerCase()}_${cleanVar.toLowerCase()}_${Number(it.price) || 0}`;
+            if (!map[key]) {
+                map[key] = {
+                    name: it.name,
+                    variant: cleanVar,
+                    price: Number(it.price) || 0,
+                    qty: 0
+                };
+            }
+            map[key].qty += Number(it.qty) || 1;
+        });
+    });
+    return Object.values(map);
 }
 
 function getOrderPaymentSplit(o) {
@@ -6847,7 +6868,7 @@ function getFilteredCashbookData() {
         }
     });
 
-    const rows = validOrders.filter(o => {
+    const rawFiltered = validOrders.filter(o => {
         const isPaid = o.isPaid === true;
         const splitInfo = getOrderPaymentSplit(o);
         const createdDate = parseOrderDateSafe(o.timestamp);
@@ -6880,8 +6901,52 @@ function getFilteredCashbookData() {
         return msB - msA;
     });
 
+    // Combine orders settled together in one table batch into 1 clean Cashbook card
+    const rows = [];
+    const batchMap = {};
+    rawFiltered.forEach(o => {
+        const batchId = (o.isPaid === true && o.settlementBatchId) ? String(o.settlementBatchId) : '';
+        if (!batchId) {
+            rows.push(o);
+            return;
+        }
+        if (!batchMap[batchId]) {
+            const split0 = getOrderPaymentSplit(o);
+            const synthetic = {
+                ...o,
+                _isCombinedBatch: true,
+                _batchId: batchId,
+                _batchOrders: [o],
+                totalAmount: Number(o.totalAmount) || 0,
+                subTotal: Number(o.subTotal) || Number(o.totalAmount) || 0,
+                discountAmount: Number(o.discountAmount) || 0,
+                gstAmount: Number(o.gstAmount) || 0,
+                cashPaidAmount: split0.cashAmt,
+                upiPaidAmount: split0.upiAmt,
+                items: [...(o.items || [])]
+            };
+            batchMap[batchId] = synthetic;
+            rows.push(synthetic);
+        } else {
+            const b = batchMap[batchId];
+            const splitN = getOrderPaymentSplit(o);
+            b._batchOrders.push(o);
+            b.totalAmount += Number(o.totalAmount) || 0;
+            b.subTotal += Number(o.subTotal) || Number(o.totalAmount) || 0;
+            b.discountAmount += Number(o.discountAmount) || 0;
+            b.gstAmount += Number(o.gstAmount) || 0;
+            b.cashPaidAmount += splitN.cashAmt;
+            b.upiPaidAmount += splitN.upiAmt;
+            b.items = mergeOrderItemsList(b._batchOrders);
+            if (b.cashPaidAmount > 0 && b.upiPaidAmount > 0) {
+                b.paymentMethod = `Split (Cash ₹${b.cashPaidAmount} + UPI ₹${b.upiPaidAmount})`;
+            }
+        }
+    });
+
     return {
         rows,
+        rawRows: rawFiltered,
         summary: {
             paidTotal, paidCount,
             upiTotal, upiCount,
@@ -6923,6 +6988,82 @@ window.viewAllPendingUnpaid = () => {
     window.renderDailyCashbook();
 };
 
+window.printCashbookBatchBill = (batchId) => {
+    const batchOrders = (window.allOrdersMaster || []).filter(o => o && o.settlementBatchId === batchId);
+    if (batchOrders.length === 0) return;
+
+    const first = batchOrders[0];
+    const tKey = normalizeAdminTableKey(first.tableNumber) || '-';
+    const hotelName = (window.getLoggedInRestaurantName ? window.getLoggedInRestaurantName() : '') || 'Restaurant Bill';
+    const nowStr = new Date().toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true });
+    const mergedItems = mergeOrderItemsList(batchOrders);
+    const totalDue = batchOrders.reduce((s, o) => s + (Number(o.totalAmount) || 0), 0);
+    const discountTotal = batchOrders.reduce((s, o) => s + (Number(o.discountAmount) || 0), 0);
+    const gstTotal = batchOrders.reduce((s, o) => s + (Number(o.gstAmount) || 0), 0);
+
+    const itemRows = mergedItems.map(it => `
+        <tr>
+            <td style="padding:5px 0; border-bottom:1px dashed #ddd;">${it.name}${it.variant ? ` (${it.variant})` : ''}</td>
+            <td style="padding:5px 6px; text-align:center; border-bottom:1px dashed #ddd;">${it.qty}</td>
+            <td style="padding:5px 0; text-align:right; border-bottom:1px dashed #ddd;">₹${it.price * it.qty}</td>
+        </tr>`).join('');
+
+    const printWin = window.open('', '_blank', 'width=380,height=620');
+    if (!printWin) return;
+    printWin.document.write(`
+        <html><head><title>Table #${tKey} Bill</title>
+        <style>body{font-family:monospace; padding:16px; max-width:320px; margin:0 auto; color:#111;} table{width:100%; border-collapse:collapse; font-size:12px;}</style>
+        </head><body>
+            <div style="text-align:center; border-bottom:1px dashed #000; padding-bottom:10px; margin-bottom:10px;">
+                <h2 style="margin:0 0 4px 0; font-size:16px;">${hotelName}</h2>
+                <div style="font-size:12px; font-weight:bold;">TABLE #${tKey} BILL (PAID)</div>
+                <div style="font-size:11px; margin-top:3px;">${nowStr}</div>
+            </div>
+            <table>
+                <thead><tr style="border-bottom:1px solid #000;"><th style="text-align:left;">Item</th><th>Qty</th><th style="text-align:right;">Amt</th></tr></thead>
+                <tbody>${itemRows}</tbody>
+            </table>
+            <div style="margin-top:10px; border-top:1px dashed #000; padding-top:8px; font-size:12px;">
+                ${discountTotal > 0 ? `<div style="display:flex; justify-content:space-between;"><span>Discount:</span><span>-₹${discountTotal}</span></div>` : ''}
+                ${gstTotal > 0 ? `<div style="display:flex; justify-content:space-between;"><span>GST:</span><span>₹${gstTotal}</span></div>` : ''}
+                <div style="display:flex; justify-content:space-between; font-size:15px; font-weight:bold; margin-top:6px;">
+                    <span>GRAND TOTAL:</span><span>₹${totalDue}</span>
+                </div>
+            </div>
+            <div style="text-align:center; font-size:11px; margin-top:16px;">Thank you for dining with us!</div>
+            <script>window.onload = function(){ window.print(); };<\/script>
+        </body></html>
+    `);
+    printWin.document.close();
+};
+
+window.sendCashbookBatchWhatsApp = (batchId) => {
+    const batchOrders = (window.allOrdersMaster || []).filter(o => o && o.settlementBatchId === batchId);
+    if (batchOrders.length === 0) return;
+
+    const first = batchOrders[0];
+    const tKey = normalizeAdminTableKey(first.tableNumber) || '-';
+    const hotelName = (window.getLoggedInRestaurantName ? window.getLoggedInRestaurantName() : '') || 'Restaurant';
+    const mergedItems = mergeOrderItemsList(batchOrders);
+    const totalAmt = batchOrders.reduce((s, o) => s + (Number(o.totalAmount) || 0), 0);
+    const itemLines = mergedItems.map(it => `• ${it.qty}× ${it.name}${it.variant ? ` (${it.variant})` : ''} — ₹${it.price * it.qty}`);
+
+    const msg = [
+        `🧾 *${hotelName} — Table #${tKey} Digital Bill*`,
+        `${batchOrders.length} Orders Combined`,
+        `━━━━━━━━━━━━━━━━━━`,
+        ...itemLines,
+        `━━━━━━━━━━━━━━━━━━`,
+        `*Grand Total: ₹${totalAmt}*`,
+        `Status: *PAID ✅*`,
+        `Thank you for dining with us! 🙏`
+    ].join('\n');
+
+    const rawPhone = String(first.customerPhone || first.phone || '').replace(/\D/g, '');
+    const waPhone = rawPhone.length === 10 ? `91${rawPhone}` : rawPhone;
+    window.open(waPhone ? `https://wa.me/${waPhone}?text=${encodeURIComponent(msg)}` : `https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank');
+};
+
 window.sendCashbookReceiptWhatsApp = (docId) => {
     const o = (window.allOrdersMaster || []).find(item => item.docId === docId);
     if (!o) return;
@@ -6959,9 +7100,9 @@ window.sendCashbookReceiptWhatsApp = (docId) => {
 };
 
 window.exportCashbookCsv = () => {
-    const { rows } = getFilteredCashbookData();
+    const { rawRows } = getFilteredCashbookData();
     const { label } = getCashbookDateRange();
-    if (!rows || rows.length === 0) {
+    if (!rawRows || rawRows.length === 0) {
         alert("Is filter mein export karne ke liye koi transaction nahi hai.");
         return;
     }
@@ -6974,7 +7115,7 @@ window.exportCashbookCsv = () => {
     ];
 
     const csvLines = [headers.map(esc).join(',')];
-    rows.forEach(o => {
+    rawRows.forEach(o => {
         const orderD = parseOrderDateSafe(o.timestamp);
         const paidD = o.isPaid === true ? parseOrderDateSafe(o.paidAt || o.settledAt || o.timestamp) : null;
         const orderStr = orderD ? `${orderD.toLocaleDateString('en-IN')} ${orderD.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true })}` : '';
@@ -7045,9 +7186,10 @@ function buildDailyCashbookHtml() {
            </div>`
         : rows.map(o => {
             const isPaid = o.isPaid === true;
+            const isBatch = o._isCombinedBatch === true && Array.isArray(o._batchOrders) && o._batchOrders.length > 1;
             const splitInfo = getOrderPaymentSplit(o);
             const totalAmt = Number(o.totalAmount) || 0;
-            const shortId = (o.docId || '').slice(-4).toUpperCase();
+            const shortId = isBatch ? `${o._batchOrders.length} Orders` : `#${(o.docId || '').slice(-4).toUpperCase()}`;
             const isTakeaway = (o.orderType || '').toLowerCase() === 'takeaway';
             const placeTag = isTakeaway ? 'Takeaway' : `Table #${o.tableNumber || '-'}`;
 
@@ -7094,6 +7236,9 @@ function buildDailyCashbookHtml() {
                 else if (modeFilter === 'cash') shareSubNote = `<div style="font-size:10.5px; font-weight:800; color:#16a34a;">Cash Share: ₹${splitInfo.cashAmt}</div>`;
             }
 
+            const printClick = isBatch ? `printCashbookBatchBill('${o._batchId}')` : `window.printBill('${o.docId}')`;
+            const waClick = isBatch ? `sendCashbookBatchWhatsApp('${o._batchId}')` : `sendCashbookReceiptWhatsApp('${o.docId}')`;
+
             return `
                 <div style="background:#ffffff; border:1px solid ${borderCol}; border-radius:20px; padding:16px; display:flex; flex-direction:column; justify-content:space-between; gap:12px; box-shadow:0 6px 18px rgba(15,23,42,0.035);">
                     <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px;">
@@ -7104,7 +7249,7 @@ function buildDailyCashbookHtml() {
                             <div style="min-width:0;">
                                 <div style="display:flex; align-items:center; gap:7px; flex-wrap:wrap;">
                                     <strong style="font-size:15px; font-weight:800; color:#0f172a;">${placeTag}</strong>
-                                    <span style="background:#f1f5f9; color:#475569; font-size:11px; font-weight:800; padding:2px 8px; border-radius:6px;">#${shortId}</span>
+                                    <span style="background:${isBatch ? '#fff7ed' : '#f1f5f9'}; color:${isBatch ? '#FF6B00' : '#475569'}; font-size:11px; font-weight:800; padding:2px 8px; border-radius:6px;">${shortId}</span>
                                 </div>
                                 <div style="font-size:12.5px; font-weight:700; color:#334155; margin-top:3px; display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
                                     <span><i class="ph-fill ph-user" style="color:#94a3b8; font-size:12px;"></i> ${custName}</span>
@@ -7144,10 +7289,10 @@ function buildDailyCashbookHtml() {
                                 <button type="button" class="qrio-cb-keep" onclick="openSingleOrderSettleModal('${o.docId}')" style="height:34px; background:linear-gradient(135deg, #FF6B00, #FF3B30); color:#ffffff; border:none; padding:0 12px; border-radius:10px; font-family:'Poppins',sans-serif; font-size:11.5px; font-weight:800; cursor:pointer; display:inline-flex; align-items:center; gap:5px; box-shadow:0 4px 10px rgba(255,107,0,0.22); flex-shrink:0;">
                                     <i class="ph-bold ph-check-circle"></i> Settle
                                 </button>` : ''}
-                            <button type="button" class="qrio-cb-keep qrio-cb-icon-btn" data-bill-id="${o.docId}" onclick="window.printBill(this.dataset.billId)" title="Print / View Bill" style="width:34px; height:34px; min-width:34px; max-width:34px; padding:0; border-radius:10px; border:1px solid #e2e8f0; background:#ffffff; color:#1e293b; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; flex-shrink:0;">
+                            <button type="button" class="qrio-cb-keep qrio-cb-icon-btn" onclick="${printClick}" title="Print / View Bill" style="width:34px; height:34px; min-width:34px; max-width:34px; padding:0; border-radius:10px; border:1px solid #e2e8f0; background:#ffffff; color:#1e293b; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; flex-shrink:0;">
                                 <i class="ph-bold ph-receipt" style="font-size:16px;"></i>
                             </button>
-                            <button type="button" class="qrio-cb-keep qrio-cb-icon-btn qrio-cb-wa-btn" onclick="sendCashbookReceiptWhatsApp('${o.docId}')" title="Send Bill on WhatsApp" style="width:34px; height:34px; min-width:34px; max-width:34px; padding:0; border-radius:10px; border:1px solid #bbf7d0; background:#f0fdf4; color:#16a34a; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; flex-shrink:0;">
+                            <button type="button" class="qrio-cb-keep qrio-cb-icon-btn qrio-cb-wa-btn" onclick="${waClick}" title="Send Bill on WhatsApp" style="width:34px; height:34px; min-width:34px; max-width:34px; padding:0; border-radius:10px; border:1px solid #bbf7d0; background:#f0fdf4; color:#16a34a; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; flex-shrink:0;">
                                 <i class="ph-fill ph-whatsapp-logo" style="font-size:17px;"></i>
                             </button>
                         </div>
@@ -7404,6 +7549,7 @@ window.confirmSingleOrderSettlement = async () => {
         if (typeof window.showToast === 'function') window.showToast(`₹${total} settled in Today's Cashbook! ✅`);
         window.renderDailyCashbook();
         window.enhanceTablesViewWithCombinedBilling();
+        window.renderCombinedUnpaidBillsTab();
     } catch (err) {
         console.error("Single order settle error:", err);
         alert("Payment update failed! Check internet and retry.");
@@ -7557,7 +7703,216 @@ function setupPaymentsNavigationBridge() {
 }
 
 // =======================================================
-// ❌ 5. LIVE AUTO-UPDATING FULL CARD POPUP + THIN CROSS CANCEL
+// 💳 5. COMBINED UNPAID BILLS TAB (1 TABLE = 1 SMART BILL CARD)
+// =======================================================
+window.renderCombinedUnpaidBillsTab = () => {
+    const unpaidList = document.getElementById('admin-unpaid-orders');
+    if (!unpaidList) return;
+
+    const allUnpaid = (window.allOrdersMaster || []).filter(o =>
+        o && o.isPaid !== true && (o.status || '').toLowerCase() !== 'cancelled'
+    );
+
+    const tableGroups = {};
+    const takeawayOrders = [];
+
+    allUnpaid.forEach(o => {
+        const isTakeaway = (o.orderType || '').toLowerCase() === 'takeaway';
+        const tKey = normalizeAdminTableKey(o.tableNumber);
+        if (isTakeaway || !tKey) {
+            takeawayOrders.push(o);
+            return;
+        }
+        if (!tableGroups[tKey]) {
+            tableGroups[tKey] = {
+                tableKey: tKey,
+                orders: [],
+                totalDue: 0,
+                newCount: 0,
+                inKitchenCount: 0,
+                servedCount: 0,
+                custName: '',
+                custPhone: '',
+                hasUpiPending: false,
+                hasVeg: false,
+                hasNonVeg: false,
+                oldestMs: Infinity
+            };
+        }
+        const g = tableGroups[tKey];
+        g.orders.push(o);
+        g.totalDue += Number(o.totalAmount) || 0;
+
+        const st = (o.status || 'new').toLowerCase();
+        if (st === 'new') g.newCount += 1;
+        else if (['accepted', 'preparing', 'ready'].includes(st)) g.inKitchenCount += 1;
+        else g.servedCount += 1;
+
+        if (o.paymentPending === true) g.hasUpiPending = true;
+
+        const nm = String(o.customerName || '').trim();
+        if (nm && !/^(n\/?a|null|undefined|-)$/i.test(nm)) g.custName = nm;
+        const ph = String(o.customerPhone || o.phone || '').trim();
+        if (ph && !/^(n\/?a|null|undefined|-|0+)$/i.test(ph)) g.custPhone = ph;
+
+        const ms = parseOrderDateSafe(o.timestamp)?.getTime() || Date.now();
+        if (ms < g.oldestMs) g.oldestMs = ms;
+
+        (o.items || []).forEach(it => {
+            if ((it.foodType || '').toLowerCase().includes('non') || /\b(chicken|mutton|egg|fish|prawn|non-veg)\b/i.test(it.name || '')) {
+                g.hasNonVeg = true;
+            } else {
+                g.hasVeg = true;
+            }
+        });
+    });
+
+    const sortedGroups = Object.values(tableGroups).sort((a, b) => Number(a.tableKey) - Number(b.tableKey));
+    const totalCombinedCards = sortedGroups.length + takeawayOrders.length;
+    const totalPendingRupees = allUnpaid.reduce((s, o) => s + (Number(o.totalAmount) || 0), 0);
+
+    const bUnpaid = document.getElementById('badge-unpaid-count');
+    if (bUnpaid) bUnpaid.innerText = totalCombinedCards;
+    const unpaidTotalLabel = document.getElementById('unpaid-total-cash-label');
+    if (unpaidTotalLabel) unpaidTotalLabel.innerText = `Total Pending: ₹${totalPendingRupees.toLocaleString('en-IN')}`;
+
+    if (totalCombinedCards === 0) {
+        unpaidList.innerHTML = `<div style="grid-column:1/-1; padding: 50px 20px; text-align: center; color: var(--text-sub);"><i class="ph-duotone ph-seal-check" style="font-size:46px; color:#16a34a; display:block; margin-bottom:10px;"></i><strong style="font-size:15px; color:var(--text-main); display:block;">All Bills Cleared!</strong><span style="font-size:13px;">Zero unpaid orders pending right now.</span></div>`;
+        return;
+    }
+
+    const cardStyle = `background: linear-gradient(180deg, #ffe4e6 0%, #fff1f2 26%, #ffffff 62%) !important; border: 1.5px solid #f43f5e !important; border-radius: 18px !important; padding: 14px !important; box-shadow: 0 6px 18px rgba(244, 63, 94, 0.08) !important; cursor: pointer; display: flex; flex-direction: column; justify-content: space-between;`;
+
+    const tableCardsHtml = sortedGroups.map(g => {
+        g.orders.sort((a, b) => (parseOrderDateSafe(b.timestamp)?.getTime() || 0) - (parseOrderDateSafe(a.timestamp)?.getTime() || 0));
+        const newestDocId = g.orders[0].docId;
+        const diffMins = Math.max(0, Math.floor((Date.now() - g.oldestMs) / 60000));
+        const waitText = diffMins === 0 ? 'Just now' : (diffMins < 60 ? `${diffMins}m ago` : window.formatSmartOrderTime(new Date(g.oldestMs), true));
+
+        let stageSummaryPill = `<span style="background:#e0f2fe; color:#0369a1; padding:3px 9px; border-radius:20px; font-size:10px; font-weight:800;">🍽️ All Served</span>`;
+        if (g.newCount > 0) {
+            stageSummaryPill = `<span style="background:#fef3c7; color:#b45309; border:1px solid #fcd34d; padding:3px 9px; border-radius:20px; font-size:10px; font-weight:800;">🔔 ${g.newCount} New</span>`;
+        } else if (g.inKitchenCount > 0) {
+            stageSummaryPill = `<span style="background:#ede9fe; color:#6d28d9; border:1px solid #ddd6fe; padding:3px 9px; border-radius:20px; font-size:10px; font-weight:800;">🍳 ${g.inKitchenCount} In Kitchen</span>`;
+        }
+
+        const dietPill = (g.hasVeg && g.hasNonVeg)
+            ? `<span style="background:#f3e8ff; color:#7e22ce; border:1px solid #d8b4fe; padding:4px 10px; border-radius:20px; font-size:10.5px; font-weight:800;">MIXED</span>`
+            : (g.hasNonVeg
+                ? `<span style="background:#fee2e2; color:#b91c1c; border:1px solid #fecaca; padding:4px 10px; border-radius:20px; font-size:10.5px; font-weight:800;">NON-VEG</span>`
+                : `<span style="background:#dcfce7; color:#15803d; border:1px solid #bbf7d0; padding:4px 10px; border-radius:20px; font-size:10.5px; font-weight:800;">PURE VEG</span>`);
+
+        const mergedItems = mergeOrderItemsList(g.orders);
+        const totalQty = mergedItems.reduce((s, it) => s + it.qty, 0);
+        const previewHtml = mergedItems.slice(0, 3).map(it => `
+            <div style="display:flex; justify-content:space-between; align-items:center; padding:4px 0; font-size:12.5px; color:#1e293b;">
+                <span style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis; padding-right:8px;"><b>${it.qty} ×</b> ${it.name}${it.variant ? ` <span style="color:#64748b; font-size:11px; font-weight:700;">(${it.variant})</span>` : ''}</span>
+                <strong style="flex-shrink:0;">₹${it.price * it.qty}</strong>
+            </div>`).join('');
+
+        const moreHintHtml = mergedItems.length > 3
+            ? `<div style="margin-top:6px; padding-top:5px; border-top:1px dashed #fecdd3; font-size:11px; font-weight:800; color:#e11d48; text-align:center;">+${mergedItems.length - 3} More Items (Tap to view & cancel)</div>`
+            : '';
+
+        const upiAlertHtml = g.hasUpiPending
+            ? `<div style="background:#fef3c7; border:1px dashed #f59e0b; color:#92400e; font-size:11px; font-weight:800; padding:6px 10px; border-radius:10px; margin-top:8px; text-align:center;">⚠️ UPI Payment Verification Sent</div>`
+            : '';
+
+        return `
+            <div class="order-card premium-hover type-dinein qrio-combined-unpaid-card" data-order-doc="${newestDocId}" data-table-key="${g.tableKey}" style="${cardStyle}">
+                <div>
+                    <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:8px;">
+                        <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
+                            <span style="background:#e11d48; color:#ffffff; padding:4px 10px; border-radius:20px; font-size:10.5px; font-weight:800; display:inline-flex; align-items:center; gap:4px;">
+                                <i class="ph-fill ph-warning-circle"></i> PAYMENT DUE
+                            </span>
+                            ${stageSummaryPill}
+                        </div>
+                        <span style="font-size:11px; font-weight:700; color:#64748b; white-space:nowrap;">⏱️ ${waitText}</span>
+                    </div>
+
+                    <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:10px;">
+                        <div>
+                            <div style="font-size:24px; font-weight:900; color:#0f172a; line-height:1.1; letter-spacing:-0.5px;">T-${g.tableKey.padStart(2, '0')}</div>
+                            <div style="font-size:11px; font-weight:700; color:#64748b; margin-top:2px;">
+                                ${g.orders.length} ${g.orders.length === 1 ? 'Order' : 'Orders'}${g.custName ? ` • 👤 ${g.custName}` : ''}
+                                ${g.custPhone ? ` <a href="tel:${g.custPhone}" onclick="event.stopPropagation()" style="color:#e11d48; margin-left:4px;"><i class="ph-bold ph-phone-call"></i></a>` : ''}
+                            </div>
+                        </div>
+                        ${dietPill}
+                    </div>
+
+                    <div style="background:rgba(255,255,255,0.95); border:1px solid rgba(244,63,94,0.14); border-radius:14px; padding:10px 12px;">
+                        <div style="display:flex; justify-content:space-between; align-items:center; padding-bottom:7px; margin-bottom:6px; border-bottom:1px solid #f1f5f9;">
+                            <span style="font-size:12px; font-weight:800; color:#1e293b; display:inline-flex; align-items:center; gap:5px;">
+                                <i class="ph-fill ph-receipt" style="color:#e11d48; font-size:14px;"></i> Combined Bill (${totalQty})
+                            </span>
+                            <span style="font-size:18px; font-weight:900; color:#e11d48;">₹${g.totalDue}</span>
+                        </div>
+                        ${previewHtml}
+                        ${moreHintHtml}
+                    </div>
+                    ${upiAlertHtml}
+                </div>
+
+                <div style="margin-top:12px; padding-top:10px; border-top:1px dashed rgba(244,63,94,0.25); display:flex; align-items:center; gap:6px;">
+                    <button type="button" onclick="event.stopPropagation(); printCombinedTableBill('${g.tableKey}')" title="Print Combined Bill" style="width:38px; height:38px; min-width:38px; padding:0; border-radius:10px; border:1px solid #cbd5e1; background:#ffffff; color:#0f172a; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; flex-shrink:0;">
+                        <i class="ph-bold ph-receipt" style="font-size:16px;"></i>
+                    </button>
+                    <button type="button" onclick="event.stopPropagation(); sendTableWhatsAppSummary('${g.tableKey}')" title="Send Bill on WhatsApp" style="width:38px; height:38px; min-width:38px; padding:0; border-radius:10px; border:1px solid #86efac; background:#dcfce7; color:#15803d; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; flex-shrink:0;">
+                        <i class="ph-fill ph-whatsapp-logo" style="font-size:17px;"></i>
+                    </button>
+                    <button type="button" onclick="event.stopPropagation(); openTableCombinedSettleModal('${g.tableKey}')" style="flex:1; height:38px; background:#16a34a; color:#ffffff; border:none; padding:0 12px; border-radius:10px; font-family:'Poppins',sans-serif; font-size:12.5px; font-weight:800; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; gap:5px; white-space:nowrap; box-shadow:0 4px 12px rgba(22,163,74,0.25);">
+                        ✓ Settle ₹${g.totalDue}
+                    </button>
+                </div>
+            </div>`;
+    }).join('');
+
+    const takeawayCardsHtml = takeawayOrders.map(o => {
+        const shortId = (o.docId || '').slice(-4).toUpperCase();
+        const itemsArr = o.items || [];
+        const previewHtml = itemsArr.slice(0, 3).map(it => `
+            <div style="display:flex; justify-content:space-between; align-items:center; padding:4px 0; font-size:12.5px; color:#1e293b;">
+                <span><b>${it.qty} ×</b> ${it.name}</span>
+                <strong>₹${(Number(it.price) || 0) * (Number(it.qty) || 1)}</strong>
+            </div>`).join('');
+
+        return `
+            <div class="order-card premium-hover type-takeaway" data-order-doc="${o.docId}" style="${cardStyle}">
+                <div>
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                        <span style="background:#e11d48; color:#ffffff; padding:4px 10px; border-radius:20px; font-size:10.5px; font-weight:800;">PAYMENT DUE</span>
+                        <span style="font-size:11px; font-weight:700; color:#64748b;">${formatShortDateTime(parseOrderDateSafe(o.timestamp))}</span>
+                    </div>
+                    <div style="font-size:22px; font-weight:900; color:#0f172a; margin-bottom:8px;">PARCEL <span style="font-size:12px; color:#64748b;">#${shortId}</span></div>
+                    <div style="background:rgba(255,255,255,0.95); border:1px solid rgba(244,63,94,0.14); border-radius:14px; padding:10px 12px;">
+                        <div style="display:flex; justify-content:space-between; padding-bottom:6px; margin-bottom:6px; border-bottom:1px solid #f1f5f9;">
+                            <span style="font-size:12px; font-weight:800;">Items (${itemsArr.length})</span>
+                            <span style="font-size:18px; font-weight:900; color:#e11d48;">₹${o.totalAmount}</span>
+                        </div>
+                        ${previewHtml}
+                    </div>
+                </div>
+                <div style="margin-top:12px; padding-top:10px; border-top:1px dashed rgba(244,63,94,0.25); display:flex; align-items:center; gap:6px;">
+                    <button type="button" onclick="event.stopPropagation(); window.printBill('${o.docId}')" style="width:38px; height:38px; border-radius:10px; border:1px solid #cbd5e1; background:#ffffff; color:#0f172a; cursor:pointer; display:inline-flex; align-items:center; justify-content:center;">
+                        <i class="ph-bold ph-receipt" style="font-size:16px;"></i>
+                    </button>
+                    <button type="button" onclick="event.stopPropagation(); sendCashbookReceiptWhatsApp('${o.docId}')" style="width:38px; height:38px; border-radius:10px; border:1px solid #86efac; background:#dcfce7; color:#15803d; cursor:pointer; display:inline-flex; align-items:center; justify-content:center;">
+                        <i class="ph-fill ph-whatsapp-logo" style="font-size:17px;"></i>
+                    </button>
+                    <button type="button" onclick="event.stopPropagation(); openSingleOrderSettleModal('${o.docId}')" style="flex:1; height:38px; background:#16a34a; color:#ffffff; border:none; border-radius:10px; font-family:'Poppins',sans-serif; font-size:12.5px; font-weight:800; cursor:pointer;">
+                        ✓ Settle ₹${o.totalAmount}
+                    </button>
+                </div>
+            </div>`;
+    }).join('');
+
+    unpaidList.innerHTML = tableCardsHtml + takeawayCardsHtml;
+};
+
+// =======================================================
+// ❌ 6. LIVE AUTO-UPDATING FULL CARD POPUP + THIN CROSS CANCEL
 // =======================================================
 window.openSingleDishCancelConfirm = (orderId, itemIndex) => {
     const ord = (window.allOrdersMaster || []).find(o => o.docId === orderId);
@@ -7647,6 +8002,7 @@ window.openSingleDishCancelConfirm = (orderId, itemIndex) => {
                     if (document.getElementById('qrioTableSettleModal')) {
                         window.renderTableSettleModalContent();
                     }
+                    window.renderCombinedUnpaidBillsTab();
                 }, 120);
             } catch (err) {
                 alert('Cancel failed! Internet check karein.');
@@ -7665,7 +8021,10 @@ window.quickStepRoundFromPopup = async (orderId, nextStatus) => {
         if (typeof window.showToast === 'function') {
             window.showToast(`Order #${orderId.slice(-4).toUpperCase()} → ${nextStatus} ✅`);
         }
-        setTimeout(() => window.refreshOpenOrderPopupIfNeeded(true), 120);
+        setTimeout(() => {
+            window.refreshOpenOrderPopupIfNeeded(true);
+            window.renderCombinedUnpaidBillsTab();
+        }, 120);
     } catch (e) {
         alert('Status update failed: ' + e.message);
     }
@@ -7675,9 +8034,8 @@ window.openOrderFullCardPopup = (orderId, forceRedraw = true) => {
     const list = window.allOrdersMaster || [];
     const clickedOrd = list.find(o => o && o.docId === orderId);
 
-    // Determine target table or takeaway from clicked order or saved active state
-    let tblKey = clickedOrd ? normalizeAdminTableKey(clickedOrd.tableNumber) : (window._activePopupTableKey || '');
-    let isDineIn = clickedOrd
+    const tblKey = clickedOrd ? normalizeAdminTableKey(clickedOrd.tableNumber) : (window._activePopupTableKey || '');
+    const isDineIn = clickedOrd
         ? (Boolean(tblKey) && (clickedOrd.orderType || '').toLowerCase() !== 'takeaway')
         : Boolean(window._activePopupIsDineIn && tblKey);
 
@@ -7703,7 +8061,6 @@ window.openOrderFullCardPopup = (orderId, forceRedraw = true) => {
         return;
     }
 
-    // Priority sort: New -> Ready -> Preparing -> Accepted -> Served (bottom)
     const statusPriority = { new: 5, ready: 4, preparing: 3, accepted: 2, served: 1, completed: 1 };
     relatedOrders.sort((a, b) => {
         const pA = statusPriority[(a.status || 'new').toLowerCase()] || 2;
@@ -7714,7 +8071,6 @@ window.openOrderFullCardPopup = (orderId, forceRedraw = true) => {
         return tB - tA;
     });
 
-    // Fingerprint check so open modal updates immediately on new order/status change without flicker
     const currentHash = `${isDineIn ? 'T:' + tblKey : 'O:' + orderId}|` + relatedOrders.map(o =>
         `${o.docId}:${o.status}:${o.isPaid}:${o.totalAmount}:${(o.items || []).map(i => i.name + i.qty).join('+')}:${(o.cancelledItems || []).length}`
     ).join('|');
@@ -7862,17 +8218,6 @@ window.refreshOpenOrderPopupIfNeeded = (forceRedraw = false) => {
     }
 };
 
-// Live background sync for open Table Popup & Settle Modal (updates instantly when new order arrives)
-if (!window._qrioLivePopupWatcherBound) {
-    window._qrioLivePopupWatcherBound = true;
-    setInterval(() => {
-        if (document.getElementById('qrioOrderFullPopup')) {
-            window.refreshOpenOrderPopupIfNeeded(false);
-        }
-    }, 500);
-}
-
-// Exact card tap listener
 if (!window._qrioCardPopupListenerBound) {
     window._qrioCardPopupListenerBound = true;
     document.addEventListener('click', (e) => {
@@ -7907,7 +8252,7 @@ if (!window._qrioCardPopupListenerBound) {
 }
 
 // =======================================================
-// 🧾 6. TABLE-WISE COMBINED BILL & CASH/UPI SPLIT SETTLEMENT
+// 🧾 7. TABLE-WISE COMBINED BILL & CASH/UPI SPLIT SETTLEMENT
 // =======================================================
 window.getUnpaidOrdersGroupedByTable = () => {
     const map = {};
@@ -8023,21 +8368,24 @@ window.renderTableSettleModalContent = () => {
         return;
     }
 
+    const thinCrossSvg = `<svg width="13" height="13" viewBox="0 0 14 14" fill="none" stroke="#0f172a" stroke-width="1.8" stroke-linecap="round"><path d="M2 2L12 12M12 2L2 12"/></svg>`;
+
     const ordersHtml = tblData.orders.map((ord, idx) => {
         const shortId = (ord.docId || '').slice(-4).toUpperCase();
         const timeStr = formatShortDateTime(parseOrderDateSafe(ord.timestamp));
         const pendingBadge = ord.paymentPending === true
             ? `<span style="background:#fef3c7; color:#b45309; font-size:10px; font-weight:800; padding:2px 7px; border-radius:6px;">UPI Verification Sent</span>`
             : '';
-        const itemsLines = (ord.items || []).map((it, itemIdx) =>
-            `<div style="display:flex; justify-content:space-between; align-items:center; gap:6px; font-size:12px; color:#334155; padding:5px 0;">
-                <span><b>${it.qty}×</b> ${it.name} ${it.variant || ''}</span>
+        const itemsLines = (ord.items || []).map((it, itemIdx) => {
+            const cleanVar = (it.variant || '').replace(/^\(|\)$/g, '').trim();
+            return `<div style="display:flex; justify-content:space-between; align-items:center; gap:6px; font-size:12px; color:#334155; padding:5px 0;">
+                <span><b>${it.qty}×</b> ${it.name}${cleanVar ? ` (${cleanVar})` : ''}</span>
                 <div style="display:flex; align-items:center; gap:7px;">
                     <span style="font-weight:700;">₹${(Number(it.price) || 0) * (Number(it.qty) || 1)}</span>
-                    <button type="button" onclick="openSingleDishCancelConfirm('${ord.docId}', ${itemIdx})" title="Cancel dish from bill" style="background:transparent; border:none; padding:2px 4px; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; opacity:0.65;" onmouseover="this.style.opacity='1'" onmouseout="this.style.opacity='0.65'"><svg width="13" height="13" viewBox="0 0 14 14" fill="none" stroke="#0f172a" stroke-width="1.8" stroke-linecap="round"><path d="M2 2L12 12M12 2L2 12"/></svg></button>
+                    <button type="button" onclick="openSingleDishCancelConfirm('${ord.docId}', ${itemIdx})" title="Cancel dish from bill" style="background:transparent; border:none; padding:2px 4px; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; opacity:0.65;">${thinCrossSvg}</button>
                 </div>
-            </div>`
-        ).join('');
+            </div>`;
+        }).join('');
 
         return `
             <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:14px; padding:11px 13px; margin-bottom:9px;">
@@ -8085,7 +8433,7 @@ window.renderTableSettleModalContent = () => {
                     </div>
                 </div>
                 <div id="qrioSplitLiveCheck" style="text-align:center; font-size:11.5px; color:#475569; font-weight:600;">
-                    Cash: <strong>₹${cashAmt}</strong> + UPI: <strong>₹${upiAmt}</strong> = <strong>₹${tblData.totalDue}</strong>
+                    Cash: <strong>₹${cashAmt}</strong> + UPI: <strong>₹${upiAmt}</strong> = <strong>₹${total}</strong>
                 </div>
             </div>
             <button type="button" id="btnConfirmTableSettle" onclick="confirmSettleCombinedTable()" style="width:100%; background:linear-gradient(135deg, #FF6B00, #FF3B30); color:#ffffff; border:none; padding:14px; border-radius:14px; font-family:'Poppins',sans-serif; font-size:14px; font-weight:800; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:8px; box-shadow:0 8px 20px rgba(255,107,0,0.28);">
@@ -8155,6 +8503,7 @@ window.confirmSettleCombinedTable = async () => {
         let remainingCash = mode === 'cash' ? total : (mode === 'split' ? Number(cashAmt) : 0);
         let remainingUpi = mode === 'upi' ? total : (mode === 'split' ? Number(upiAmt) : 0);
         const settledAtNow = new Date();
+        const batchId = `TBL_${tableKey}_${Date.now()}`;
 
         const updates = tblData.orders.map((ord) => {
             const ordAmt = Number(ord.totalAmount) || 0;
@@ -8178,6 +8527,7 @@ window.confirmSettleCombinedTable = async () => {
                 paymentMethod: pmLabel,
                 cashPaidAmount: allocCash,
                 upiPaidAmount: allocUpi,
+                settlementBatchId: batchId,
                 status: nextStatus,
                 paidAt: settledAtNow
             });
@@ -8203,6 +8553,7 @@ window.confirmSettleCombinedTable = async () => {
         }
         window.renderDailyCashbook();
         window.enhanceTablesViewWithCombinedBilling();
+        window.renderCombinedUnpaidBillsTab();
     } catch (err) {
         console.error("Table settle error:", err);
         alert("Settle failed! Check internet connection and try again.");
@@ -8213,6 +8564,44 @@ window.confirmSettleCombinedTable = async () => {
     }
 };
 
+window.sendTableWhatsAppSummary = (rawTableKey) => {
+    const tKey = normalizeAdminTableKey(rawTableKey);
+    const tblData = window.getUnpaidOrdersGroupedByTable()[tKey];
+    if (!tblData || tblData.orders.length === 0) return;
+
+    const hotelName = (window.getLoggedInRestaurantName ? window.getLoggedInRestaurantName() : '') || 'Restaurant';
+    const mergedItems = mergeOrderItemsList(tblData.orders);
+    let rawPhone = '';
+    let custName = '';
+
+    tblData.orders.forEach(o => {
+        if (!rawPhone) rawPhone = String(o.customerPhone || o.phone || o.mobile || '').replace(/\D/g, '');
+        const c = String(o.customerName || '').trim();
+        if (c && !/^(n\/?a|null|undefined|-)$/i.test(c)) custName = c;
+    });
+
+    const lines = mergedItems.map(it => `• ${it.qty}× ${it.name}${it.variant ? ` (${it.variant})` : ''} — ₹${it.price * it.qty}`);
+
+    const msg = [
+        `🧾 *${hotelName} — Table #${tKey} Bill*`,
+        custName ? `Customer: *${custName}*` : '',
+        `${tblData.orders.length} Orders Combined`,
+        `━━━━━━━━━━━━━━━━━━`,
+        ...lines,
+        `━━━━━━━━━━━━━━━━━━`,
+        tblData.discountTotal > 0 ? `Discount: -₹${tblData.discountTotal}` : '',
+        tblData.gstTotal > 0 ? `GST: ₹${tblData.gstTotal}` : '',
+        `*Total Payable: ₹${tblData.totalDue}*`,
+        `Thank you for dining with us! 🙏`
+    ].filter(Boolean).join('\n');
+
+    const waPhone = rawPhone.length === 10 ? `91${rawPhone}` : rawPhone;
+    const waUrl = waPhone
+        ? `https://wa.me/${waPhone}?text=${encodeURIComponent(msg)}`
+        : `https://wa.me/?text=${encodeURIComponent(msg)}`;
+    window.open(waUrl, '_blank');
+};
+
 window.printCombinedTableBill = (rawTableKey) => {
     const tKey = normalizeAdminTableKey(rawTableKey);
     const tblData = window.getUnpaidOrdersGroupedByTable()[tKey];
@@ -8220,21 +8609,11 @@ window.printCombinedTableBill = (rawTableKey) => {
 
     const hotelName = (window.getLoggedInRestaurantName ? window.getLoggedInRestaurantName() : '') || 'Restaurant Bill';
     const nowStr = new Date().toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true });
+    const mergedItems = mergeOrderItemsList(tblData.orders);
 
-    const mergedItems = {};
-    tblData.orders.forEach(ord => {
-        (ord.items || []).forEach(it => {
-            const k = `${it.name}_${it.variant || ''}_${it.price}`;
-            if (!mergedItems[k]) {
-                mergedItems[k] = { name: it.name, variant: it.variant || '', price: Number(it.price) || 0, qty: 0 };
-            }
-            mergedItems[k].qty += Number(it.qty) || 1;
-        });
-    });
-
-    const itemRows = Object.values(mergedItems).map(it => `
+    const itemRows = mergedItems.map(it => `
         <tr>
-            <td style="padding:5px 0; border-bottom:1px dashed #ddd;">${it.name} ${it.variant}</td>
+            <td style="padding:5px 0; border-bottom:1px dashed #ddd;">${it.name}${it.variant ? ` (${it.variant})` : ''}</td>
             <td style="padding:5px 6px; text-align:center; border-bottom:1px dashed #ddd;">${it.qty}</td>
             <td style="padding:5px 0; text-align:right; border-bottom:1px dashed #ddd;">₹${it.price * it.qty}</td>
         </tr>`).join('');
@@ -8251,7 +8630,7 @@ window.printCombinedTableBill = (rawTableKey) => {
         </head><body>
             <div style="text-align:center; border-bottom:1px dashed #000; padding-bottom:10px; margin-bottom:10px;">
                 <h2 style="margin:0 0 4px 0; font-size:16px;">${hotelName}</h2>
-                <div style="font-size:12px; font-weight:bold;">TABLE #${tKey} BILL</div>
+                <div style="font-size:12px; font-weight:bold;">TABLE #${tKey} COMBINED BILL</div>
                 <div style="font-size:11px; margin-top:3px;">${nowStr}</div>
             </div>
             <table>
@@ -8337,14 +8716,52 @@ window.enhanceTablesViewWithCombinedBilling = () => {
     });
 };
 
+// Connect Tables View "View / Settle" directly to Combined Table Bill & Split Modal
+if (typeof window.viewTableDetails === 'function' && !window.viewTableDetails._combinedBound) {
+    const origViewTableDetails = window.viewTableDetails;
+    window.viewTableDetails = function(tableNum, ...rest) {
+        const tKey = normalizeAdminTableKey(tableNum);
+        const grouped = window.getUnpaidOrdersGroupedByTable();
+        if (tKey && grouped[tKey] && grouped[tKey].orders.length > 0) {
+            window.openTableCombinedSettleModal(tKey);
+            return;
+        }
+        return origViewTableDetails.apply(this, [tableNum, ...rest]);
+    };
+    window.viewTableDetails._combinedBound = true;
+}
+
+// Instant real-time sync whenever Firestore snapshot updates allOrdersMaster
+if (typeof window.renderPastOrdersList === 'function' && !window.renderPastOrdersList._qrioLiveSyncBound) {
+    const origRenderPastOrders = window.renderPastOrdersList;
+    window.renderPastOrdersList = function(...args) {
+        origRenderPastOrders.apply(this, args);
+        window.renderCombinedUnpaidBillsTab();
+        window.enhanceTablesViewWithCombinedBilling();
+        if (typeof window.checkNewOrderBellNow === 'function') window.checkNewOrderBellNow();
+        if (document.getElementById('qrioOrderFullPopup')) window.refreshOpenOrderPopupIfNeeded(false);
+        const payContainer = document.getElementById('qrio-payments-view');
+        if (payContainer && payContainer.style.display !== 'none') window.renderDailyCashbook();
+    };
+    window.renderPastOrdersList._qrioLiveSyncBound = true;
+}
+
 setupPaymentsNavigationBridge();
+window.renderCombinedUnpaidBillsTab();
 window.enhanceTablesViewWithCombinedBilling();
 
 setInterval(() => {
     setupPaymentsNavigationBridge();
     window.enhanceTablesViewWithCombinedBilling();
+    if (document.getElementById('qrioOrderFullPopup')) {
+        window.refreshOpenOrderPopupIfNeeded(false);
+    }
+    const unpaidList = document.getElementById('admin-unpaid-orders');
+    if (unpaidList && unpaidList.children.length > 0 && !unpaidList.querySelector('.qrio-combined-unpaid-card') && (window.allOrdersMaster || []).some(o => o.isPaid !== true && o.orderType !== 'Takeaway')) {
+        window.renderCombinedUnpaidBillsTab();
+    }
     const payContainer = document.getElementById('qrio-payments-view');
     if (payContainer && payContainer.style.display !== 'none' && !payContainer.querySelector('.ph-wallet')) {
         window.renderDailyCashbook();
     }
-}, 900);
+}, 600);
