@@ -7513,12 +7513,12 @@ function setupPaymentsNavigationBridge() {
 }
 
 // =======================================================
-// ❌ 5. CLICK-TO-OPEN FULL CARD POPUP + WHITE CANCEL DISH BUTTON
+// ❌ 5. CLICK-TO-OPEN FULL CARD POPUP (GREEN SERVED + THIN CROSS)
 // =======================================================
 window.openSingleDishCancelConfirm = (orderId, itemIndex) => {
     const ord = (window.allOrdersMaster || []).find(o => o.docId === orderId);
     const item = ord?.items?.[itemIndex];
-    if (!ord || !item) return;
+    if (!ord || !item || ord.isPaid === true) return;
 
     const maxQty = Number(item.qty) || 1;
     let cancelQty = maxQty;
@@ -7616,6 +7616,22 @@ window.openSingleDishCancelConfirm = (orderId, itemIndex) => {
     draw();
 };
 
+window.quickStepRoundFromPopup = async (orderId, nextStatus) => {
+    try {
+        await updateDoc(doc(db, "orders", orderId), { status: nextStatus });
+        if (typeof window.showToast === 'function') {
+            window.showToast(`Order #${orderId.slice(-4).toUpperCase()} → ${nextStatus} ✅`);
+        }
+        setTimeout(() => {
+            if (document.getElementById('qrioOrderFullPopup') && window._activePopupOrderId) {
+                window.openOrderFullCardPopup(window._activePopupOrderId);
+            }
+        }, 120);
+    } catch (e) {
+        alert('Status update failed: ' + e.message);
+    }
+};
+
 window.openOrderFullCardPopup = (orderId) => {
     const clickedOrd = (window.allOrdersMaster || []).find(o => o.docId === orderId);
     if (!clickedOrd) return;
@@ -7638,38 +7654,90 @@ window.openOrderFullCardPopup = (orderId) => {
         return;
     }
 
-    // Put NEW ORDER always at the top
+    // Priority sort: New -> Ready -> Preparing/Accepted -> Served (at bottom)
+    const statusPriority = { new: 4, ready: 3, preparing: 2, accepted: 2, served: 1, completed: 1 };
     relatedOrders.sort((a, b) => {
-        const aNew = (a.status || '').toLowerCase() === 'new' ? 1 : 0;
-        const bNew = (b.status || '').toLowerCase() === 'new' ? 1 : 0;
-        if (bNew !== aNew) return bNew - aNew;
+        const pA = statusPriority[(a.status || 'new').toLowerCase()] || 2;
+        const pB = statusPriority[(b.status || 'new').toLowerCase()] || 2;
+        if (pB !== pA) return pB - pA;
         const tA = parseOrderDateSafe(a.timestamp)?.getTime() || 0;
         const tB = parseOrderDateSafe(b.timestamp)?.getTime() || 0;
         return tB - tA;
     });
 
-    const existing = document.getElementById('qrioOrderFullPopup');
-    if (existing) existing.remove();
-
-    const modal = document.createElement('div');
-    modal.id = 'qrioOrderFullPopup';
-    modal.style.cssText = 'position:fixed; inset:0; background:rgba(15,23,42,0.58); backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px); z-index:999998; display:flex; align-items:center; justify-content:center; padding:16px; box-sizing:border-box; font-family:"Poppins",sans-serif;';
-    modal.onclick = (e) => { if (e.target === modal) modal.remove(); };
+    let modal = document.getElementById('qrioOrderFullPopup');
+    if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'qrioOrderFullPopup';
+        modal.style.cssText = 'position:fixed; inset:0; background:rgba(15,23,42,0.58); backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px); z-index:999998; display:flex; align-items:center; justify-content:center; padding:16px; box-sizing:border-box; font-family:"Poppins",sans-serif;';
+        modal.onclick = (e) => { if (e.target === modal) modal.remove(); };
+        document.body.appendChild(modal);
+    }
 
     const totalAll = relatedOrders.reduce((s, o) => s + (Number(o.totalAmount) || 0), 0);
     const unpaidAll = relatedOrders.filter(o => o.isPaid !== true).reduce((s, o) => s + (Number(o.totalAmount) || 0), 0);
 
+    let custName = '';
+    let custPhone = '';
+    relatedOrders.forEach(o => {
+        const nm = String(o.customerName || '').trim();
+        if (nm && !/^(n\/?a|null|undefined|-)$/i.test(nm)) custName = nm;
+        const ph = String(o.customerPhone || o.phone || '').trim();
+        if (ph && !/^(n\/?a|null|undefined|-|0+)$/i.test(ph)) custPhone = ph;
+    });
+
+    const thinCrossSvg = `<svg width="13" height="13" viewBox="0 0 14 14" fill="none" stroke="#0f172a" stroke-width="1.8" stroke-linecap="round"><path d="M2 2L12 12M12 2L2 12"/></svg>`;
+
     const blocksHtml = relatedOrders.map(ord => {
         const st = (ord.status || 'New').toLowerCase();
         const isNew = st === 'new';
+        const isServed = st === 'served' || st === 'completed';
+        const isReady = st === 'ready';
+        const isCooking = st === 'accepted' || st === 'preparing';
         const timeStr = formatShortDateTime(parseOrderDateSafe(ord.timestamp));
+
+        // Status-aware card styling (Delivered/Served = Green!)
+        let cardBg = '#f8fafc', cardBorder = '#e2e8f0', badgeBg = '#334155', badgeText = st.toUpperCase(), dividerCol = '#e2e8f0';
+        let quickStepHtml = '';
+
+        if (isServed) {
+            cardBg = '#dcfce7';
+            cardBorder = '#4ade80';
+            badgeBg = '#16a34a';
+            badgeText = '✅ SERVED';
+            dividerCol = '#86efac';
+        } else if (isReady) {
+            cardBg = '#ecfdf5';
+            cardBorder = '#34d399';
+            badgeBg = '#059669';
+            badgeText = '🍽️ READY';
+            dividerCol = '#a7f3d0';
+            quickStepHtml = `<button type="button" onclick="quickStepRoundFromPopup('${ord.docId}', 'Served')" style="background:#16a34a; color:#fff; border:none; padding:3px 9px; border-radius:7px; font-family:'Poppins',sans-serif; font-size:10.5px; font-weight:800; cursor:pointer;">✓ Mark Served</button>`;
+        } else if (isCooking) {
+            cardBg = '#f5f3ff';
+            cardBorder = '#c4b5fd';
+            badgeBg = '#7c3aed';
+            badgeText = st === 'preparing' ? '🍳 PREPARING' : '🍳 ACCEPTED';
+            dividerCol = '#ddd6fe';
+            const nextSt = st === 'accepted' ? 'Preparing' : 'Ready';
+            const nextLbl = st === 'accepted' ? '🔥 Cook' : '✓ Ready';
+            quickStepHtml = `<button type="button" onclick="quickStepRoundFromPopup('${ord.docId}', '${nextSt}')" style="background:#7c3aed; color:#fff; border:none; padding:3px 9px; border-radius:7px; font-family:'Poppins',sans-serif; font-size:10.5px; font-weight:800; cursor:pointer;">${nextLbl}</button>`;
+        } else if (isNew) {
+            cardBg = '#fff7ed';
+            cardBorder = '#fdba74';
+            badgeBg = '#FF6B00';
+            badgeText = '🔔 NEW ORDER';
+            dividerCol = '#fed7aa';
+            quickStepHtml = `<button type="button" onclick="quickStepRoundFromPopup('${ord.docId}', 'Accepted')" style="background:#16a34a; color:#fff; border:none; padding:3px 9px; border-radius:7px; font-family:'Poppins',sans-serif; font-size:10.5px; font-weight:800; cursor:pointer;">✓ Accept</button>`;
+        }
+
         const itemsHtml = (ord.items || []).map((it, idx) => `
-            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:7px 0; border-bottom:1px dashed #e2e8f0; font-size:13px;">
-                <span style="font-weight:700; color:#1e293b;"><b>${it.qty}×</b> ${it.name} ${it.variant ? `(${it.variant})` : ''}</span>
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:7px 0; border-bottom:1px dashed ${dividerCol}; font-size:13px;">
+                <span style="font-weight:700; color:#0f172a;"><b>${it.qty}×</b> ${it.name} ${it.variant ? `(${it.variant})` : ''}</span>
                 <div style="display:flex; align-items:center; gap:8px; flex-shrink:0;">
                     <strong style="color:#0f172a;">₹${(Number(it.price) || 0) * (Number(it.qty) || 1)}</strong>
                     ${ord.isPaid !== true ? `
-                        <button type="button" onclick="openSingleDishCancelConfirm('${ord.docId}', ${idx})" title="Cancel dish" style="background:transparent; border:none; padding:2px 4px; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; opacity:0.65;" onmouseover="this.style.opacity='1'" onmouseout="this.style.opacity='0.65'"><svg width="13" height="13" viewBox="0 0 14 14" fill="none" stroke="#0f172a" stroke-width="1.8" stroke-linecap="round"><path d="M2 2L12 12M12 2L2 12"/></svg></button>
+                        <button type="button" onclick="openSingleDishCancelConfirm('${ord.docId}', ${idx})" title="Cancel dish" style="background:transparent; border:none; padding:2px 4px; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; opacity:0.65;" onmouseover="this.style.opacity='1'" onmouseout="this.style.opacity='0.65'">${thinCrossSvg}</button>
                     ` : ''}
                 </div>
             </div>`).join('');
@@ -7682,13 +7750,16 @@ window.openOrderFullCardPopup = (orderId) => {
             : '';
 
         return `
-            <div style="background:${isNew ? '#fff7ed' : '#f8fafc'}; border:1.5px solid ${isNew ? '#fdba74' : '#e2e8f0'}; border-radius:16px; padding:12px 14px; margin-bottom:10px;">
-                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; gap:6px;">
+            <div style="background:${cardBg}; border:1.5px solid ${cardBorder}; border-radius:16px; padding:12px 14px; margin-bottom:10px; transition:background 0.25s ease;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; gap:6px; flex-wrap:wrap;">
                     <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-                        <span style="background:${isNew ? '#FF6B00' : '#334155'}; color:#fff; font-size:10px; font-weight:800; padding:2px 8px; border-radius:6px;">${isNew ? '🔔 NEW ORDER' : st.toUpperCase()} • #${ord.docId.slice(-4).toUpperCase()}</span>
-                        <span style="font-size:11px; color:#64748b; font-weight:600;">${timeStr}</span>
+                        <span style="background:${badgeBg}; color:#fff; font-size:10px; font-weight:800; padding:2px 8px; border-radius:6px;">${badgeText} • #${ord.docId.slice(-4).toUpperCase()}</span>
+                        <span style="font-size:11px; color:#475569; font-weight:600;">${timeStr}</span>
                     </div>
-                    <strong style="font-size:13.5px; color:#0f172a;">₹${ord.totalAmount}</strong>
+                    <div style="display:flex; align-items:center; gap:7px;">
+                        <strong style="font-size:13.5px; color:#0f172a;">₹${ord.totalAmount}</strong>
+                        ${quickStepHtml}
+                    </div>
                 </div>
                 ${itemsHtml}
                 ${cancelledHtml}
@@ -7703,38 +7774,55 @@ window.openOrderFullCardPopup = (orderId) => {
 
     modal.innerHTML = `
         <div style="background:#ffffff; width:100%; max-width:440px; max-height:86dvh; border-radius:24px; padding:20px; box-sizing:border-box; display:flex; flex-direction:column; box-shadow:0 24px 60px rgba(15,23,42,0.28);">
-            <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #f1f5f9; padding-bottom:12px; margin-bottom:12px;">
+            <div style="display:flex; justify-content:space-between; align-items:flex-start; border-bottom:1px solid #f1f5f9; padding-bottom:12px; margin-bottom:12px;">
                 <div>
                     <h3 style="margin:0; font-size:20px; font-weight:900; color:#0f172a;">${isDineIn ? `Table #${tblKey}` : `Takeaway #${clickedOrd.docId.slice(-4).toUpperCase()}`}</h3>
-                    <span style="font-size:12px; font-weight:700; color:#64748b;">${relatedOrders.length} ${relatedOrders.length === 1 ? 'Order' : 'Orders'} • Total: <strong style="color:#FF6B00;">₹${totalAll}</strong></span>
+                    <div style="font-size:12px; font-weight:700; color:#64748b; margin-top:2px;">
+                        ${relatedOrders.length} ${relatedOrders.length === 1 ? 'Order' : 'Orders'} • Total: <strong style="color:#FF6B00;">₹${totalAll}</strong>
+                        ${custName ? ` • 👤 ${custName}` : ''}
+                        ${custPhone ? ` <a href="tel:${custPhone}" style="color:#2563eb; text-decoration:none; margin-left:4px;" title="Call Customer"><i class="ph-bold ph-phone-call"></i></a>` : ''}
+                    </div>
                 </div>
                 <button type="button" onclick="document.getElementById('qrioOrderFullPopup').remove()" style="width:34px; height:34px; border-radius:10px; border:1px solid #e2e8f0; background:#fff; color:#64748b; font-weight:800; cursor:pointer;">✕</button>
             </div>
             <div style="overflow-y:auto; flex:1;">${blocksHtml}</div>
             ${settleBtnHtml}
         </div>`;
-    document.body.appendChild(modal);
 };
 
-// Non-destructive tap listener on order cards (keeps native cards 100% untouched)
-document.addEventListener('click', (e) => {
-    if (e.target && typeof e.target.closest === 'function' && e.target.closest('button, a, input, #qrioOrderFullPopup, #qrioDishCancelModal, #qrioTableSettleModal, #qrioSingleSettleModal, #qrio-payments-view')) return;
-    let el = e.target;
-    for (let depth = 0; depth < 7 && el && el !== document.body; depth++) {
-        const txt = el.innerText || '';
-        const match = txt.match(/Order\s*#([A-Z0-9]{4})/i);
-        if (match && el.offsetWidth > 180 && el.offsetWidth < 600) {
-            const suffix = match[1].toUpperCase();
-            const found = (window.allOrdersMaster || []).find(o => (o.docId || '').slice(-4).toUpperCase() === suffix);
-            if (found) {
+// Exact card tap listener (uses data-order-doc first, #XXXX fallback)
+if (!window._qrioCardPopupListenerBound) {
+    window._qrioCardPopupListenerBound = true;
+    document.addEventListener('click', (e) => {
+        if (e.target && typeof e.target.closest === 'function' && e.target.closest('button, a, input, #qrioOrderFullPopup, #qrioDishCancelModal, #qrioTableSettleModal, #qrioSingleSettleModal, #qrio-payments-view')) return;
+
+        const docCard = e.target?.closest?.('[data-order-doc]');
+        if (docCard) {
+            const exactId = docCard.getAttribute('data-order-doc');
+            if (exactId) {
                 e.stopPropagation();
-                window.openOrderFullCardPopup(found.docId);
+                window.openOrderFullCardPopup(exactId);
                 return;
             }
         }
-        el = el.parentElement;
-    }
-}, true);
+
+        let el = e.target;
+        for (let depth = 0; depth < 7 && el && el !== document.body; depth++) {
+            const txt = el.innerText || '';
+            const match = txt.match(/Order\s*#([A-Z0-9]{4})/i);
+            if (match && el.offsetWidth > 180 && el.offsetWidth < 600) {
+                const suffix = match[1].toUpperCase();
+                const found = (window.allOrdersMaster || []).find(o => (o.docId || '').slice(-4).toUpperCase() === suffix);
+                if (found) {
+                    e.stopPropagation();
+                    window.openOrderFullCardPopup(found.docId);
+                    return;
+                }
+            }
+            el = el.parentElement;
+        }
+    }, true);
+}
 
 // =======================================================
 // 🧾 6. TABLE-WISE COMBINED BILL & CASH/UPI SPLIT SETTLEMENT
