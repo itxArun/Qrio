@@ -6582,26 +6582,18 @@ setInterval(normalizeDashboardTimeTextNodes, 500);
     window._qrioStrictBellReady = true;
 
     const seenOrderIds = new Set();
-    let initialSnapshotDone = false;
+    let baselineCaptured = false;
+    let bootAtMs = Date.now();
     let audioCtx = null;
 
     function getBellAudioEl() {
-        return document.getElementById('bellSound')
-            || document.getElementById('orderSound')
+        return document.getElementById('orderSound')
+            || document.getElementById('bellSound')
             || document.getElementById('notifSound')
             || document.querySelector('audio');
     }
 
-    function playChimeTone() {
-        const audioEl = getBellAudioEl();
-        if (audioEl && audioEl.src) {
-            try {
-                audioEl.currentTime = 0;
-                const p = audioEl.play();
-                if (p && typeof p.catch === 'function') p.catch(() => {});
-                return;
-            } catch (e) {}
-        }
+    function playMelodicChime() {
         try {
             const Ctx = window.AudioContext || window.webkitAudioContext;
             if (!Ctx) return;
@@ -6609,50 +6601,92 @@ setInterval(normalizeDashboardTimeTextNodes, 500);
             if (audioCtx.state === 'suspended') audioCtx.resume();
 
             const now = audioCtx.currentTime;
-            [880, 1174.66, 1318.51].forEach((freq, idx) => {
+            // Pleasant 2-round restaurant order chime (A5-D6-E6-A6)
+            const notes = [880, 1174.66, 1318.51, 1760, 1318.51, 1760];
+            notes.forEach((freq, idx) => {
+                const start = now + idx * 0.13;
                 const osc = audioCtx.createOscillator();
                 const gain = audioCtx.createGain();
                 osc.type = 'triangle';
-                osc.frequency.setValueAtTime(freq, now + idx * 0.14);
-                gain.gain.setValueAtTime(0.001, now + idx * 0.14);
-                gain.gain.exponentialRampToValueAtTime(0.32, now + idx * 0.14 + 0.03);
-                gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.14 + 0.55);
+                osc.frequency.setValueAtTime(freq, start);
+
+                gain.gain.setValueAtTime(0.001, start);
+                gain.gain.exponentialRampToValueAtTime(0.38, start + 0.025);
+                gain.gain.exponentialRampToValueAtTime(0.001, start + 0.48);
+
                 osc.connect(gain);
                 gain.connect(audioCtx.destination);
-                osc.start(now + idx * 0.14);
-                osc.stop(now + idx * 0.14 + 0.58);
+                osc.start(start);
+                osc.stop(start + 0.5);
             });
         } catch (e) {}
     }
 
-    function unlockAudioContext() {
+    window.playQrioOrderMusic = function(forcePlay = false) {
+        const soundToggle = document.getElementById('soundToggle');
+        if (!forcePlay && soundToggle && soundToggle.checked === false) return;
+
+        const audioEl = getBellAudioEl();
+        if (audioEl && (audioEl.currentSrc || audioEl.src)) {
+            try {
+                audioEl.muted = false;
+                audioEl.volume = 1.0;
+                audioEl.currentTime = 0;
+                const p = audioEl.play();
+                if (p && typeof p.catch === 'function') {
+                    p.catch(() => playMelodicChime());
+                }
+                return;
+            } catch (e) {}
+        }
+        playMelodicChime();
+    };
+
+    function unlockAudioOnGesture() {
         try {
             const Ctx = window.AudioContext || window.webkitAudioContext;
             if (Ctx) {
                 if (!audioCtx) audioCtx = new Ctx();
                 if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
             }
+            const audioEl = getBellAudioEl();
+            if (audioEl && (audioEl.currentSrc || audioEl.src) && !audioEl.dataset.qrioUnlocked) {
+                audioEl.dataset.qrioUnlocked = 'true';
+                const prevVol = audioEl.volume;
+                audioEl.volume = 0;
+                const p = audioEl.play();
+                if (p && typeof p.then === 'function') {
+                    p.then(() => {
+                        audioEl.pause();
+                        audioEl.currentTime = 0;
+                        audioEl.volume = prevVol || 1;
+                    }).catch(() => { audioEl.volume = prevVol || 1; });
+                }
+            }
         } catch (e) {}
     }
 
     ['click', 'touchstart', 'keydown'].forEach(ev => {
-        document.addEventListener(ev, unlockAudioContext, { passive: true });
+        document.addEventListener(ev, unlockAudioOnGesture, { passive: true });
     });
 
     document.addEventListener('click', (e) => {
         const btn = e.target && typeof e.target.closest === 'function' ? e.target.closest('button') : null;
         if (btn && /test\s*bell/i.test(btn.innerText || '')) {
-            unlockAudioContext();
-            playChimeTone();
+            unlockAudioOnGesture();
+            window.playQrioOrderMusic(true);
         }
     });
 
     setInterval(() => {
-        const list = Array.isArray(window.allOrdersMaster) ? window.allOrdersMaster : [];
-        if (!initialSnapshotDone) {
-            if (list.length === 0) return;
+        const list = Array.isArray(window.allOrdersMaster) ? window.allOrdersMaster : null;
+        if (!list) return;
+
+        // Wait up to 2.5s for initial Firestore snapshot, then arm bell even if 0 orders existed
+        if (!baselineCaptured) {
+            if (list.length === 0 && (Date.now() - bootAtMs) < 2500) return;
             list.forEach(o => { if (o && o.docId) seenOrderIds.add(o.docId); });
-            initialSnapshotDone = true;
+            baselineCaptured = true;
             return;
         }
 
@@ -6667,14 +6701,16 @@ setInterval(normalizeDashboardTimeTextNodes, 500);
         });
 
         if (hasBrandNewOrder) {
-            playChimeTone();
+            window.playQrioOrderMusic(false);
             if (typeof window.showToast === 'function') {
                 window.showToast('🔔 New Order Received!');
             }
+            if (typeof window.refreshOpenOrderPopupIfNeeded === 'function') {
+                window.refreshOpenOrderPopupIfNeeded(true);
+            }
         }
-    }, 1000);
+    }, 600);
 })();
-
 // =======================================================
 // 💰 2. NATIVE DAILY CASHBOOK & PAYMENT HISTORY (ALL-IN-ONE)
 // =======================================================
@@ -7521,7 +7557,7 @@ function setupPaymentsNavigationBridge() {
 }
 
 // =======================================================
-// ❌ 5. CLICK-TO-OPEN FULL CARD POPUP (GREEN SERVED + THIN CROSS)
+// ❌ 5. LIVE AUTO-UPDATING FULL CARD POPUP + THIN CROSS CANCEL
 // =======================================================
 window.openSingleDishCancelConfirm = (orderId, itemIndex) => {
     const ord = (window.allOrdersMaster || []).find(o => o.docId === orderId);
@@ -7529,6 +7565,7 @@ window.openSingleDishCancelConfirm = (orderId, itemIndex) => {
     if (!ord || !item || ord.isPaid === true) return;
 
     const maxQty = Number(item.qty) || 1;
+    const cleanVariant = (item.variant || '').replace(/^\(|\)$/g, '').trim();
     let cancelQty = maxQty;
     let reason = 'Out of Stock';
 
@@ -7548,7 +7585,7 @@ window.openSingleDishCancelConfirm = (orderId, itemIndex) => {
                     <span style="background:#fee2e2; color:#dc2626; font-size:10.5px; font-weight:800; padding:3px 9px; border-radius:20px;">CANCEL DISH</span>
                     <button type="button" id="qrioCloseDishCancel" style="width:30px; height:30px; border-radius:8px; border:1px solid #e2e8f0; background:#fff; font-weight:800; cursor:pointer;">✕</button>
                 </div>
-                <h3 style="margin:0 0 4px 0; font-size:17px; font-weight:800; color:#0f172a;">${item.name} ${item.variant || ''}</h3>
+                <h3 style="margin:0 0 4px 0; font-size:17px; font-weight:800; color:#0f172a;">${item.name}${cleanVariant ? ` (${cleanVariant})` : ''}</h3>
                 <div style="font-size:12px; color:#64748b; margin-bottom:12px;">Order #${orderId.slice(-4).toUpperCase()} • Minus: <strong style="color:#dc2626;">₹${minusAmt}</strong></div>
 
                 ${maxQty > 1 ? `
@@ -7583,7 +7620,7 @@ window.openSingleDishCancelConfirm = (orderId, itemIndex) => {
             try {
                 const updatedItems = ord.items.map(x => ({ ...x }));
                 const log = Array.isArray(ord.cancelledItems) ? [...ord.cancelledItems] : [];
-                log.push({ name: item.name, variant: item.variant || '', qty: cancelQty, price: Number(item.price) || 0, reason, cancelledAt: new Date().toISOString() });
+                log.push({ name: item.name, variant: cleanVariant, qty: cancelQty, price: Number(item.price) || 0, reason, cancelledAt: new Date().toISOString() });
 
                 if (maxQty - cancelQty <= 0) updatedItems.splice(itemIndex, 1);
                 else updatedItems[itemIndex].qty = maxQty - cancelQty;
@@ -7606,13 +7643,11 @@ window.openSingleDishCancelConfirm = (orderId, itemIndex) => {
                 box.remove();
                 if (typeof window.showToast === 'function') window.showToast(`${cancelQty}× ${item.name} cancelled! ✅`);
                 setTimeout(() => {
-                    if (document.getElementById('qrioOrderFullPopup') && window._activePopupOrderId) {
-                        window.openOrderFullCardPopup(window._activePopupOrderId);
-                    }
+                    window.refreshOpenOrderPopupIfNeeded(true);
                     if (document.getElementById('qrioTableSettleModal')) {
                         window.renderTableSettleModalContent();
                     }
-                }, 150);
+                }, 120);
             } catch (err) {
                 alert('Cancel failed! Internet check karein.');
                 e.target.disabled = false;
@@ -7630,40 +7665,46 @@ window.quickStepRoundFromPopup = async (orderId, nextStatus) => {
         if (typeof window.showToast === 'function') {
             window.showToast(`Order #${orderId.slice(-4).toUpperCase()} → ${nextStatus} ✅`);
         }
-        setTimeout(() => {
-            if (document.getElementById('qrioOrderFullPopup') && window._activePopupOrderId) {
-                window.openOrderFullCardPopup(window._activePopupOrderId);
-            }
-        }, 120);
+        setTimeout(() => window.refreshOpenOrderPopupIfNeeded(true), 120);
     } catch (e) {
         alert('Status update failed: ' + e.message);
     }
 };
 
-window.openOrderFullCardPopup = (orderId) => {
-    const clickedOrd = (window.allOrdersMaster || []).find(o => o.docId === orderId);
-    if (!clickedOrd) return;
-    window._activePopupOrderId = orderId;
+window.openOrderFullCardPopup = (orderId, forceRedraw = true) => {
+    const list = window.allOrdersMaster || [];
+    const clickedOrd = list.find(o => o && o.docId === orderId);
 
-    const tblKey = normalizeAdminTableKey(clickedOrd.tableNumber);
-    const isDineIn = Boolean(tblKey) && (clickedOrd.orderType || '').toLowerCase() !== 'takeaway';
+    // Determine target table or takeaway from clicked order or saved active state
+    let tblKey = clickedOrd ? normalizeAdminTableKey(clickedOrd.tableNumber) : (window._activePopupTableKey || '');
+    let isDineIn = clickedOrd
+        ? (Boolean(tblKey) && (clickedOrd.orderType || '').toLowerCase() !== 'takeaway')
+        : Boolean(window._activePopupIsDineIn && tblKey);
+
+    if (!clickedOrd && !isDineIn) return;
+
+    window._activePopupOrderId = orderId;
+    window._activePopupTableKey = tblKey;
+    window._activePopupIsDineIn = isDineIn;
 
     const relatedOrders = isDineIn
-        ? (window.allOrdersMaster || []).filter(o =>
+        ? list.filter(o =>
+            o &&
             normalizeAdminTableKey(o.tableNumber) === tblKey &&
             (o.status || '').toLowerCase() !== 'cancelled' &&
             !((['served', 'completed'].includes((o.status || '').toLowerCase())) && o.isPaid === true)
           )
-        : [clickedOrd];
+        : (clickedOrd && (clickedOrd.status || '').toLowerCase() !== 'cancelled' ? [clickedOrd] : []);
 
     if (relatedOrders.length === 0) {
         const old = document.getElementById('qrioOrderFullPopup');
         if (old) old.remove();
+        window._lastOrderPopupHash = '';
         return;
     }
 
-    // Priority sort: New -> Ready -> Preparing/Accepted -> Served (at bottom)
-    const statusPriority = { new: 4, ready: 3, preparing: 2, accepted: 2, served: 1, completed: 1 };
+    // Priority sort: New -> Ready -> Preparing -> Accepted -> Served (bottom)
+    const statusPriority = { new: 5, ready: 4, preparing: 3, accepted: 2, served: 1, completed: 1 };
     relatedOrders.sort((a, b) => {
         const pA = statusPriority[(a.status || 'new').toLowerCase()] || 2;
         const pB = statusPriority[(b.status || 'new').toLowerCase()] || 2;
@@ -7673,12 +7714,29 @@ window.openOrderFullCardPopup = (orderId) => {
         return tB - tA;
     });
 
+    // Fingerprint check so open modal updates immediately on new order/status change without flicker
+    const currentHash = `${isDineIn ? 'T:' + tblKey : 'O:' + orderId}|` + relatedOrders.map(o =>
+        `${o.docId}:${o.status}:${o.isPaid}:${o.totalAmount}:${(o.items || []).map(i => i.name + i.qty).join('+')}:${(o.cancelledItems || []).length}`
+    ).join('|');
+
     let modal = document.getElementById('qrioOrderFullPopup');
+    if (modal && !forceRedraw && window._lastOrderPopupHash === currentHash) {
+        return;
+    }
+    window._lastOrderPopupHash = currentHash;
+
+    const prevScrollTop = modal?.querySelector('.qrio-popup-scroll-area')?.scrollTop || 0;
+
     if (!modal) {
         modal = document.createElement('div');
         modal.id = 'qrioOrderFullPopup';
         modal.style.cssText = 'position:fixed; inset:0; background:rgba(15,23,42,0.58); backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px); z-index:999998; display:flex; align-items:center; justify-content:center; padding:16px; box-sizing:border-box; font-family:"Poppins",sans-serif;';
-        modal.onclick = (e) => { if (e.target === modal) modal.remove(); };
+        modal.onclick = (e) => {
+            if (e.target === modal) {
+                modal.remove();
+                window._lastOrderPopupHash = '';
+            }
+        };
         document.body.appendChild(modal);
     }
 
@@ -7705,7 +7763,6 @@ window.openOrderFullCardPopup = (orderId) => {
         const isAccepted = st === 'accepted';
         const timeStr = formatShortDateTime(parseOrderDateSafe(ord.timestamp));
 
-        // Distinct color theme per stage for both round box & food name pill
         let cardBg = '#fff7ed', cardBorder = '#fdba74', badgeBg = '#FF6B00', badgeText = '🔔 NEW ORDER', dividerCol = '#fed7aa';
         let foodBg = '#ffedd5', foodText = '#9a3412', foodBorder = '#fdba74';
         let quickStepHtml = '';
@@ -7729,10 +7786,12 @@ window.openOrderFullCardPopup = (orderId) => {
             quickStepHtml = `<button type="button" onclick="quickStepRoundFromPopup('${ord.docId}', 'Accepted')" style="background:#16a34a; color:#fff; border:none; padding:3px 9px; border-radius:7px; font-family:'Poppins',sans-serif; font-size:10.5px; font-weight:800; cursor:pointer;">✓ Accept</button>`;
         }
 
-        const itemsHtml = (ord.items || []).map((it, idx) => `
+        const itemsHtml = (ord.items || []).map((it, idx) => {
+            const cleanVar = (it.variant || '').replace(/^\(|\)$/g, '').trim();
+            return `
             <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:6px 0; border-bottom:1px dashed ${dividerCol}; font-size:13px;">
                 <span style="background:${foodBg}; color:${foodText}; border:1px solid ${foodBorder}; padding:4px 10px; border-radius:9px; font-weight:800; display:inline-flex; align-items:center; gap:5px; line-height:1.25;">
-                    <b>${it.qty}×</b> ${it.name} ${it.variant ? `<span style="opacity:0.8; font-weight:700;">(${it.variant})</span>` : ''}
+                    <b>${it.qty}×</b> ${it.name}${cleanVar ? ` <span style="opacity:0.85; font-weight:700;">(${cleanVar})</span>` : ''}
                 </span>
                 <div style="display:flex; align-items:center; gap:8px; flex-shrink:0;">
                     <strong style="color:#0f172a;">₹${(Number(it.price) || 0) * (Number(it.qty) || 1)}</strong>
@@ -7740,7 +7799,8 @@ window.openOrderFullCardPopup = (orderId) => {
                         <button type="button" onclick="openSingleDishCancelConfirm('${ord.docId}', ${idx})" title="Cancel dish" style="background:transparent; border:none; padding:2px 4px; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; opacity:0.65;" onmouseover="this.style.opacity='1'" onmouseout="this.style.opacity='0.65'">${thinCrossSvg}</button>
                     ` : ''}
                 </div>
-            </div>`).join('');
+            </div>`;
+        }).join('');
 
         const cancelledHtml = Array.isArray(ord.cancelledItems) && ord.cancelledItems.length > 0
             ? ord.cancelledItems.map(c => `
@@ -7766,8 +7826,9 @@ window.openOrderFullCardPopup = (orderId) => {
             </div>`;
     }).join('');
 
+    const firstOrdId = relatedOrders[0]?.docId || orderId;
     const settleBtnHtml = unpaidAll > 0
-        ? `<button type="button" onclick="document.getElementById('qrioOrderFullPopup').remove(); ${isDineIn ? `openTableCombinedSettleModal('${tblKey}')` : `openSingleOrderSettleModal('${clickedOrd.docId}')`};" style="width:100%; height:42px; margin-top:10px; border-radius:12px; border:none; background:linear-gradient(135deg, #FF6B00, #FF3B30); color:#ffffff; font-family:'Poppins',sans-serif; font-size:13px; font-weight:800; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:6px;">
+        ? `<button type="button" onclick="document.getElementById('qrioOrderFullPopup').remove(); ${isDineIn ? `openTableCombinedSettleModal('${tblKey}')` : `openSingleOrderSettleModal('${firstOrdId}')`};" style="width:100%; height:42px; margin-top:10px; border-radius:12px; border:none; background:linear-gradient(135deg, #FF6B00, #FF3B30); color:#ffffff; font-family:'Poppins',sans-serif; font-size:13px; font-weight:800; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:6px;">
                <i class="ph-bold ph-receipt"></i> Settle Bill (₹${unpaidAll})
            </button>`
         : '';
@@ -7776,21 +7837,42 @@ window.openOrderFullCardPopup = (orderId) => {
         <div style="background:#ffffff; width:100%; max-width:440px; max-height:86dvh; border-radius:24px; padding:20px; box-sizing:border-box; display:flex; flex-direction:column; box-shadow:0 24px 60px rgba(15,23,42,0.28);">
             <div style="display:flex; justify-content:space-between; align-items:flex-start; border-bottom:1px solid #f1f5f9; padding-bottom:12px; margin-bottom:12px;">
                 <div>
-                    <h3 style="margin:0; font-size:20px; font-weight:900; color:#0f172a;">${isDineIn ? `Table #${tblKey}` : `Takeaway #${clickedOrd.docId.slice(-4).toUpperCase()}`}</h3>
+                    <h3 style="margin:0; font-size:20px; font-weight:900; color:#0f172a;">${isDineIn ? `Table #${tblKey}` : `Takeaway #${firstOrdId.slice(-4).toUpperCase()}`}</h3>
                     <div style="font-size:12px; font-weight:700; color:#64748b; margin-top:2px;">
                         ${relatedOrders.length} ${relatedOrders.length === 1 ? 'Order' : 'Orders'} • Total: <strong style="color:#FF6B00;">₹${totalAll}</strong>
                         ${custName ? ` • 👤 ${custName}` : ''}
                         ${custPhone ? ` <a href="tel:${custPhone}" style="color:#2563eb; text-decoration:none; margin-left:4px;" title="Call Customer"><i class="ph-bold ph-phone-call"></i></a>` : ''}
                     </div>
                 </div>
-                <button type="button" onclick="document.getElementById('qrioOrderFullPopup').remove()" style="width:34px; height:34px; border-radius:10px; border:1px solid #e2e8f0; background:#fff; color:#64748b; font-weight:800; cursor:pointer;">✕</button>
+                <button type="button" onclick="document.getElementById('qrioOrderFullPopup').remove(); window._lastOrderPopupHash='';" style="width:34px; height:34px; border-radius:10px; border:1px solid #e2e8f0; background:#fff; color:#64748b; font-weight:800; cursor:pointer;">✕</button>
             </div>
-            <div style="overflow-y:auto; flex:1;">${blocksHtml}</div>
+            <div class="qrio-popup-scroll-area" style="overflow-y:auto; flex:1;">${blocksHtml}</div>
             ${settleBtnHtml}
         </div>`;
+
+    const scrollArea = modal.querySelector('.qrio-popup-scroll-area');
+    if (scrollArea && prevScrollTop > 0) scrollArea.scrollTop = prevScrollTop;
 };
 
-// Exact card tap listener (uses data-order-doc first, #XXXX fallback)
+window.refreshOpenOrderPopupIfNeeded = (forceRedraw = false) => {
+    const modal = document.getElementById('qrioOrderFullPopup');
+    if (!modal) return;
+    if (window._activePopupOrderId || window._activePopupTableKey) {
+        window.openOrderFullCardPopup(window._activePopupOrderId, forceRedraw);
+    }
+};
+
+// Live background sync for open Table Popup & Settle Modal (updates instantly when new order arrives)
+if (!window._qrioLivePopupWatcherBound) {
+    window._qrioLivePopupWatcherBound = true;
+    setInterval(() => {
+        if (document.getElementById('qrioOrderFullPopup')) {
+            window.refreshOpenOrderPopupIfNeeded(false);
+        }
+    }, 500);
+}
+
+// Exact card tap listener
 if (!window._qrioCardPopupListenerBound) {
     window._qrioCardPopupListenerBound = true;
     document.addEventListener('click', (e) => {
@@ -7801,7 +7883,7 @@ if (!window._qrioCardPopupListenerBound) {
             const exactId = docCard.getAttribute('data-order-doc');
             if (exactId) {
                 e.stopPropagation();
-                window.openOrderFullCardPopup(exactId);
+                window.openOrderFullCardPopup(exactId, true);
                 return;
             }
         }
@@ -7815,7 +7897,7 @@ if (!window._qrioCardPopupListenerBound) {
                 const found = (window.allOrdersMaster || []).find(o => (o.docId || '').slice(-4).toUpperCase() === suffix);
                 if (found) {
                     e.stopPropagation();
-                    window.openOrderFullCardPopup(found.docId);
+                    window.openOrderFullCardPopup(found.docId, true);
                     return;
                 }
             }
